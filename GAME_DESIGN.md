@@ -356,7 +356,7 @@ Some needs are met by **services** rather than goods (water, safety, burial, lea
 #### 11.10.1 Core [DECIDED]
 - **Families have money.** Wealth is real and separate per family; it drives oligarchies, land buyouts, debt and bribery.
 
-#### 11.10.2 How it works [PROPOSED]
+#### 11.10.2 How it works [DECIDED]
 - **Two currencies, two jobs:** **influence** is the player's political voice (11A); **coin** is the economy's money (families and the town treasury). They don't convert directly.
 - **Money is physical.** Early on, silver by weight; once a **mint** exists (era 2–3), coin. Coin sits in the treasury and in family homes, so it can be stolen, looted in war or carried off by emigrating families.
 - **Families earn** by selling backyard surplus at the market, wages from working player buildings, and rent from land they own.
@@ -368,7 +368,7 @@ Some needs are met by **services** rather than goods (water, safety, burial, lea
 - **Prices:** simple supply and demand at the market. Shortages raise prices, which hurts poor families first (unrest fuel).
 - **Debt** (11.8): families borrow from rich families; failing to pay forfeits land. Moneylending is how merchant families rise.
 
-### 11.11 Service buildings [PROPOSED]
+### 11.11 Service buildings [DECIDED]
 
 Buildings that don't produce goods. They **cover an area** (walking distance, so placement matters like everything else), may need **workers**, and either meet a need directly or provide something raw to the houses nearby. Houses outside coverage have that need unmet.
 
@@ -494,10 +494,92 @@ Buildings that don't produce goods. They **cover an area** (walking distance, so
 ### 12.5 Political meddling [PROPOSED]
 - Neighbors can fund a rival family, spread unrest, or back a coup to install a friendly leader. The player can do the same to them.
 
-### 12.6 Combat [DECIDED: light tactical layer]
-- [PROPOSED] Soldiers are villagers; battle deaths take skills and family futures with them, so war always costs knowledge.
-- [PROPOSED] Phone-friendly tactical layer: a few unit groups (e.g. levy, archers, trained warriors; cavalry once horses exist, era 3+), simple terrain (hills, forest, river crossings, walls), a handful of orders (advance, hold, flank, retreat). Battles last a couple of minutes. Unit quality comes from equipment quality and veteran villagers.
-- [OPEN] Exact tactical design.
+### 12.6 Combat [DECIDED: light tactical layer; design below PROPOSED]
+
+Soldiers are villagers; battle deaths take skills and family futures with them, so **war always costs knowledge**. Combat has three layers: **campaign** (the regional map), **battle** (a 2–3 minute tactical fight) and **aftermath** (the chronicle and the map remember).
+
+#### 12.6.1 Flow of a war
+1. **Telegraphed:** a leader "considering war" (8.3), a neighbor massing troops, or the player's own declaration. Envoys can still talk it down.
+2. **Muster** (takes about a season): call up levies, pay warriors, hire mercenaries, gather preserved food.
+3. **Campaign:** armies march on the regional map and choose to **raid**, **besiege** or **meet in the field**.
+4. **Battle:** fought on the tactical layer, or auto-resolved.
+5. **Aftermath:** casualties, captives, loot, terms (12.7), chronicle entries.
+
+#### 12.6.2 The army
+- **Units are groups of 10–30 villagers**, each led by a **captain** (a key villager, 6.1). **At most 5 units per side**, plus siege equipment, so the field stays readable on a phone.
+- Each unit shows three things: **Strength** (how many are standing), **Quality** (equipment quality + veterans, shown as 1–3 marks) and **Morale**.
+
+| Unit | Era | Who | Equipment | Strong against | Weak against |
+|---|---|---|---|---|---|
+| **Levy** | 1 | Any adult called up by policy | Spears, basic tools | Cavalry (when holding) | Warriors |
+| **Archers** | 1 | Hunters make the best archers (skill carries over) | Bows | Anything slow, at range | Cavalry, melee |
+| **Warriors** | 2 | Full-time soldiers from the barracks, paid from the treasury | Weapons, armor | Levy, archers in melee | Archers at range, getting flanked |
+| **Cavalry** | 3 | Riders from rich or military families | Horses, weapons, armor | Archers, flanking, chasing routed units | Levy holding with spears; forest |
+| **Mercenaries** | 4 | Hired with coin; not your villagers | Varies | Same as their type | Loyalty (see 12.6.7) |
+
+- **Siege equipment** is built, not crewed by a unit type: ladders (1), ram (2), siege towers and trebuchets (4, need planks, iron and engineering knowledge).
+
+#### 12.6.3 The battlefield (lanes)
+- The field is **three lanes (left, center, right)** in **portrait view**: your army at the bottom, the enemy at the top. Each lane has a few rows of depth, plus a **reserve slot** behind the line.
+- Each lane has one terrain type, set by where the battle happens:
+
+| Terrain | Effect |
+|---|---|
+| Open | No modifier; cavalry's best ground |
+| Hill | Defense and morale bonus for whoever holds it; archers shoot farther |
+| Forest | Cover from arrows; cavalry can't charge; ambushes possible |
+| River crossing / ford | Attackers slowed and exposed while crossing; bridges are choke points |
+| Walls & gate | Only in sieges (12.6.5) |
+
+- **Flanking is lane-based:** a unit that breaks the enemy in its own lane can **turn into a neighboring lane** and hit that fight from the side (big morale damage). Winning one lane well can win the battle.
+
+#### 12.6.4 Orders & controls
+- **Four orders:** **Advance**, **Hold**, **Flank** (turn into a neighboring lane, only once its own lane is clear) and **Retreat**.
+- Archers shoot automatically at whatever is in range.
+- **Tap a unit, tap an order.** Drag a unit from reserve into a lane to commit it.
+- **Pause any time**, and the game auto-pauses when a captain falls or a unit is about to break.
+- **Each captain has one trait ability per battle**, based on their traits: Rally (brave), Ambush (cunning, forest only), Charge (reckless), Shield wall (stubborn).
+- A battle lasts **one in-game "day" ≈ 2–3 minutes**. The attacker must break the defender by sunset; otherwise the attacker withdraws and the defender holds the field.
+
+#### 12.6.5 Morale decides battles, not killing everyone
+- Units **break and flee long before they're wiped out**. Morale falls with casualties, being flanked, losing the captain, or seeing neighboring units flee. It rises with high ground, veterans, brave captains, **defending home** and shared faith (stronger under a theocracy).
+- **Casualty outcome for each soldier:** killed, wounded (recovers; may gain a lasting injury trait) or **captured** (mostly from fleeing units chased down by cavalry).
+- **Target numbers to tune:** the loser loses about 20–40% of its soldiers (killed or captured), the winner about 5–15%. A town of 50 adults that sends 20 to battle might lose 3–6 people. That's painful but survivable.
+
+#### 12.6.6 Campaigns, raids & sieges
+- **Armies are tokens on the regional map**, marching along routes. Scouts and watchtowers reveal enemy armies sooner.
+- **Seasons matter:** levies away in **harvest** season cost food; **winter** campaigns burn preserved food and bring sickness. Running out of supplies brings morale loss and desertion.
+- **Raid:** fast and small. Burn fields, steal goods, take captives, leave before the defenders gather. No siege needed. The watchtower and walls are the counter.
+- **Siege:** surround a walled town. The attacker either **starves it out** (takes seasons; the defender's granary, cistern and wells decide how long it lasts) or **assaults** it. An assault is a battle where the lanes are **gate, left wall, right wall**: the ram goes to the gate, ladders or siege towers to the walls, and archers on the walls get big bonuses. Defenders can **sally out** to burn siege equipment.
+- **Field battle:** armies meet. The side that arrived first and scouted better **picks the battlefield** (and so the terrain).
+
+#### 12.6.7 Before the battle
+- **Battle preview:** your units against what scouts can see of the enemy, terrain per lane, and a predicted outcome.
+- **"Who's at risk" warning:** lists key or irreplaceable villagers in your units ("Bren's apprentice — the only one who knows ironwork — is in the levy"). You can **exempt** them at a cost: a weaker unit, or resentment from families who still had to send their sons.
+- **Last-chance options:** negotiate (needs an envoy), pay them off (coin or goods), or withdraw.
+- **Auto-resolve** is always available. It uses the same numbers, plus captain skill in place of your orders. Good for lopsided fights; close fights are better played by hand.
+
+#### 12.6.8 Mercenaries (era 4+)
+- **Hired with coin from the treasury**, so they spare your villagers and the knowledge they carry.
+- **Loyalty follows pay:** late wages lead to desertion, looting your own town, or **switching sides**. An unpaid mercenary captain can become a **coup claimant** (9.2). Military rule is often founded this way.
+
+#### 12.6.9 Veterans & memory
+- Surviving soldiers gain **experience**; veterans raise unit quality, and fighting skill can be taught to apprentices like any trade. **Military lineages** form, and feed military rule (8.2).
+- Heroes and cowards from battles become notables (6.1).
+- **The chronicle and both maps remember:** named battles ("The Battle of the Ford, 1247"), battlefield markers on the regional map, memorials, war graves in the cemetery, the Burned Quarter after a raid (10).
+
+#### 12.6.10 Combat by era
+| Era | What's new |
+|---|---|
+| 1. Dark Ages | Levy and hunter-archers; palisades; raids are the main kind of war |
+| 2. Late Dark Ages | Warriors and barracks; leather armor; the ram; first real sieges |
+| 3. Early medieval | Cavalry; stone walls; armor from the armorer |
+| 4. High medieval | Steel weapons and armor; siege towers and trebuchets; mercenaries |
+| 5. Late medieval | Big wars and crises; mercenary companies; sieges of whole towns that can last years |
+
+#### 12.6.11 Still open
+- Exact numbers (unit sizes, morale values, casualty rates): tune in playtesting.
+- Whether there's naval or river combat (current answer: no, rivers are terrain only).
 
 ### 12.7 War outcomes [DECIDED]
 - Towns **can be destroyed** and **people taken** during war.
@@ -542,8 +624,7 @@ Buildings that don't produce goods. They **cover an area** (walking distance, so
 
 - Time scale exact values (approach and starting numbers decided, section 7; tune in playtesting).
 - Setting details (section 13.1).
-- Money details (11.10.2) and service buildings (11.11) to review.
-- Exact tactical combat design (section 12.6).
+- Combat design review (section 12.6) and its exact numbers.
 
 - Art style for phone.
 
