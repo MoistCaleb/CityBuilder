@@ -180,7 +180,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - Quality tiers: crude → fine → masterwork.
 - Quality affects tool durability, how well needs are satisfied, and trade value / diplomatic impression.
 
-### 11.5 Chains by branch [PROPOSED]
+### 11.5 Chains by branch [PROPOSED] (full list in 11.9)
 - **Food:** grain → flour → bread; later ovens, mills, brewing, preserved food for winter and war.
 - **Building:** wood → planks; stone → cut stone; rediscovered mortar and arches.
 - **Metal:** bog iron → crude tools; charcoal → better iron; steel, specialized tools and weapons.
@@ -207,6 +207,140 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - **Consequences**: displaced families become resentful (unrest fuel), move to worse land, emigrate, or join a rival faction. Grudges persist across generations.
 - **Player levers**: land laws (protect smallholders vs. allow free sale), ruling on disputes, reserving zones.
 - **On the map**: neighborhoods visibly change hands; a powerful family's compound grows over the years. Feeds "the map remembers."
+
+### 11.9 Goods & buildings [PROPOSED]
+
+**49 goods** (one slot spare under the 50 cap). Era = when the good first appears (see 13.1). "Backyard" = can be made at home in a family's backyard (see 11.9.1); "—" = player-built only.
+
+#### Raw & extracted (7)
+| Good | Era | Made from | Backyard | Player building | Used for |
+|---|---|---|---|---|---|
+| Wood | 1 | Trees | — | Woodcutter's camp; Forester (replants) | Firewood, charcoal, planks, tools, construction |
+| Stone | 1 | Quarry; ruins | — | Quarry; Ruin salvage camp | Construction, cut stone, mortar |
+| Clay | 1 | Clay banks | — | Clay pit | Pottery, bricks & tiles |
+| Iron ore | 1 | Bog (anywhere wet, slow); hills (era 3) | — | Bog iron diggings; Iron mine (3) | Iron |
+| Salt | 2 | Salt spring or coast (map-dependent), or trade | — | Salt works | Preserved food, cheese |
+| Sand | 3 | Riverbanks | — | Sand pit | Mortar, glass |
+| Coal | 4 | Hills | — | Coal mine | Fuel (alternative to charcoal) |
+
+#### Farm, animals & wild (10)
+| Good | Era | Made from | Backyard | Player building | Used for |
+|---|---|---|---|---|---|
+| Grain | 1 | Fields | — | Farm field | Flour, ale |
+| Vegetables | 1 | Gardens; foraging | Garden | Forager's hut; Market garden | Food (variety) |
+| Livestock | 1 | Animals | Pen (pigs, goats, a few sheep) | Pasture | Meat & hides (via butcher), wool, cheese |
+| Wool | 1 | Sheep | Pen | Pasture | Yarn |
+| Meat | 1 | Game; livestock | — | Hunter's lodge; Butcher | Food, preserved food |
+| Hides | 1 | Game; livestock | — | Hunter's lodge; Butcher | Leather, parchment |
+| Fish | 1 | Rivers, lakes, coast | — | Fishing hut | Food, preserved food |
+| Flax | 2 | Fields | Garden (small) | Flax field | Yarn (alternative to wool) |
+| Honey | 2 | Bees | Garden (hives) | Apiary | Food (variety), medicine, mead (ale variant) |
+| Wax | 2 | Bees | Garden (hives) | Apiary | Candles |
+
+#### Food & drink (5)
+| Good | Era | Made from | Backyard | Player building | Used for |
+|---|---|---|---|---|---|
+| Flour | 1 | Grain | Hand quern | Animal mill (2); Water mill (3); Windmill (4) | Bread |
+| Bread | 1 | Flour + firewood | Home oven | Bakehouse | Food |
+| Cheese | 2 | Livestock (milk) + salt | Pen + dairy | Dairy | Food that keeps through winter |
+| Ale | 2 | Grain (or honey for mead) | Home brewing | Brewery; served at Tavern | Leisure, festivals |
+| Preserved food | 2 | Meat/fish + salt (salting) or firewood (smoking) | Smoking rack | Smokehouse; Salting house | Winter stores, armies, trade |
+
+#### Fuel & building materials (6)
+| Good | Era | Made from | Backyard | Player building | Used for |
+|---|---|---|---|---|---|
+| Firewood | 1 | Wood | — | Woodcutter's camp | Warmth, ovens, kilns |
+| Charcoal | 1 | Wood | — | Charcoal pile | Smelting, smithing |
+| Planks | 2 | Wood | — | Sawpit; Water sawmill (4) | Better houses, furniture, carts |
+| Cut stone | 3 | Stone + **masonry knowledge** | — | Stonemason's yard | Stone buildings, walls, churches |
+| Bricks & tiles | 3 | Clay + fuel | — | Brick kiln | Fireproof roofs and walls |
+| Mortar | 3 | Stone + sand + fuel + **mortar knowledge** | — | Lime kiln | Stone buildings, arches, aqueducts |
+
+#### Metal & military (6)
+| Good | Era | Made from | Backyard | Player building | Used for |
+|---|---|---|---|---|---|
+| Iron | 1 | Iron ore + charcoal (or coal) | — | Bloomery | Tools, weapons, armor, carts |
+| Tools | 1 | Iron + wood | Cottage forge | Smithy | Every worker; quality sets durability and work speed |
+| Weapons | 1 | Iron/steel + wood (bows: wood only) | Cottage forge | Weaponsmith; Bowyer | Soldiers |
+| Carts | 2 | Planks + iron | — | Wheelwright | Haulers, storehouses, trade caravans |
+| Armor | 3 | Iron/steel + leather | — | Armorer | Soldiers |
+| Steel | 4 | Iron + charcoal + **steel knowledge** | — | Finery forge | Best tools, weapons, armor |
+
+#### Textiles & leather (5)
+| Good | Era | Made from | Backyard | Player building | Used for |
+|---|---|---|---|---|---|
+| Yarn | 1 | Wool or flax | Spinning wheel | Spinning house | Cloth |
+| Cloth | 1 | Yarn | Loom | Weaving hall | Clothing, trade |
+| Clothing | 1 | Cloth, dyed cloth or leather | Tailor's corner | Tailor | Warmth; **fine clothes = fine/masterwork clothing from dyed cloth** (status) |
+| Leather | 2 | Hides + water | — | Tannery | Clothing, armor, harness |
+| Dyed cloth | 3 | Cloth + dye plants (grown on site) | — | Dye works | Fine clothes, banners, vestments |
+
+#### Household, faith, knowledge & luxury (8)
+| Good | Era | Made from | Backyard | Player building | Used for |
+|---|---|---|---|---|---|
+| Pottery | 1 | Clay + firewood | Small kiln | Potter's workshop | Household need; storage (less spoilage) |
+| Candles | 2 | Wax | Chandler's bench | Chandlery | Faith (church services), status, scriptorium light |
+| Medicine | 2 | Herbs (grown on site) + honey | Herb garden | Apothecary (3) | Sickness, longer lives, plague (era 5) |
+| Parchment | 2 | Hides | — | Parchment maker | Books, charters, treaties |
+| Relics | 2 | Found in ruins, gifted, or won (not made) | — | Ruin salvage camp; housed in Church | Faith, pilgrims, diplomacy |
+| Furniture | 3 | Planks | Carpenter's bench | Carpenter's workshop | Housing comfort, status |
+| Books | 3 | Parchment + candles + scribe + **writing knowledge** | — | Scriptorium (monastery) | Preserve knowledge, faster teaching, status, diplomacy |
+| Glass | 4 | Sand + fuel + **glass knowledge** | — | Glassworks | Cathedral windows, status |
+
+#### Trade-only (2)
+| Good | Era | Made from | Player building | Used for |
+|---|---|---|---|---|
+| Wine | 3 | Neighbors only | Market; Trading post | Status, faith (mass), festivals |
+| Spices | 4 | Long-distance trade only | Market; Trading post | Status, food variety |
+
+Trade-only goods give diplomacy a reason to exist: some things the town can never make itself.
+
+#### 11.9.1 Home + workshop (backyard) rules
+- Each residential plot gets **one backyard: garden, pen, or cottage workshop**, chosen by the family based on its trade. The player can nudge this with influence.
+- A backyard is **run by one family**: small output (about a third of a player building), no upgrades.
+- **Quality comes from the family's skill**, so a master smith's cottage forge can make masterwork tools. This is where lineages live ("the Ashford forge").
+- **Big, dangerous or shared work is player-built only**: mining, smelting, brick and lime kilns, mills beyond the hand quern, tanning, dyeing, glass, the scriptorium.
+- Early game runs mostly on backyards; player buildings take over volume later (11.7). Families who run a key player building gain political weight.
+
+#### 11.9.2 Quality rules
+- Raw goods have no quality. Crafted goods are crude, fine or masterwork.
+- **Output quality = the worker's skill, capped at one tier above the worst input** (raw inputs count as fine). Crude flour can't make masterwork bread, so quality runs through the whole chain.
+- **Tools multiply everything**: tool quality affects every worker's speed, which makes the smith lineage the most important family in most towns.
+
+#### 11.9.3 Input choices (GregTech flavor)
+| Choice | Options | Trade-off |
+|---|---|---|
+| Milling | Hand quern → animal mill → water mill → windmill | Cheap and anywhere vs. fast but needs livestock, river or knowledge |
+| Smelting fuel | Charcoal vs. coal | Charcoal eats forests; coal is cheaper later but smoky (unrest nearby) and gives worse iron without extra knowledge |
+| Fiber | Wool vs. flax | Wool needs pasture land; flax needs fields and more processing |
+| Preserving | Salting vs. smoking | Salt is map-dependent or imported (diplomacy); smoking burns firewood |
+| Stone | Quarry vs. ruin salvage | Salvage is fast and may turn up relics or knowledge, but runs out |
+| Iron ore | Bog diggings vs. mine | Bog works anywhere wet but is slow; mines need hills and era 3 |
+| Planks | Sawpit vs. water sawmill | Labor-heavy vs. needs a river and knowledge |
+
+#### 11.9.4 Rediscovered knowledge gates
+Learned from the ruins, neighbors or captives (11.3): **cut stone (masonry), mortar, water mill, steel, glass, writing (books)**. Losing every holder of one stops that good, unless it's been written down.
+
+#### 11.9.5 Nuisance buildings
+Families avoid living near these unless their trade needs it (11.2):
+- **Smoky:** charcoal pile, bloomery, brick kiln, lime kiln, coal mine, glassworks.
+- **Noisy:** smithy, weaponsmith, stonemason's yard, sawmill.
+- **Smelly:** tannery, butcher, dye works.
+
+#### 11.9.6 Needs → goods
+| Need | Goods |
+|---|---|
+| Food | Any food; **variety** = 3+ types (bread, vegetables, meat/fish, cheese, honey, preserved food) |
+| Shelter & warmth | Housing materials, firewood, clothing |
+| Work | Tools |
+| Health | Medicine |
+| Leisure | Ale (tavern, festivals) |
+| Faith | Candles, relics, wine (later) |
+| Status | Fine clothes, furniture, pottery (fine+), glass, books, wine, spices |
+
+#### 11.9.7 Still open
+- **Money/coin**: is there currency (family wealth for oligarchies, buyouts, debt), or barter only?
+- **The spare 50th slot**: candidates are silver/jewelry (status, coin), straw/thatch (roofing) or horses (cavalry, faster carts).
 
 ## 11A. Influence
 
@@ -316,7 +450,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 
 - Time scale exact values (approach and starting numbers decided, section 7; tune in playtesting).
 - Setting details (section 13.1).
-- Full list of the 30–50 goods (section 11).
+- Goods list review (section 11.9), money/coin, and the spare 50th goods slot (11.9.7).
 - Exact tactical combat design (section 12.6).
 
 - Art style for phone.
