@@ -26,7 +26,8 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - **Phone first** (iPhone). Touch controls are designed in from day one, not ported.
 - **Landscape first** [DECIDED]. The main target is the wide inner display of a foldable iPhone; regular iPhones also play in landscape. Layouts (town view, battles, menus) are designed horizontal from the start.
 - [PROPOSED] **Portrait "check-in" mode** on the folded outer screen or a regular phone held upright: read the chronicle, review notables, answer pending decisions and seasonal summaries, without the full town view.
-- [PROPOSED] Top-down 2D view. Drag to draw roads, tap to place buildings, tap villagers to inspect.
+- **3D with a tilted camera** [DECIDED] (Manor Lords / Banished style): pinch to zoom, two-finger rotate. Drag to draw roads, tap to place buildings, tap villagers to inspect.
+  - Reason: one model per building, with seasons, eras, damage and fire handled by shaders. In 2D every state would need separate drawings. Realistic lighting is also far easier in 3D.
 - [PROPOSED] Seasons as the main pacing unit, so the game suits short sessions.
 
 ## 4. Player role [DECIDED]
@@ -614,8 +615,26 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
 - [PROPOSED] Eras advance through town development and rediscovered knowledge, not a fixed timer.
 - [PROPOSED] Neighboring settlements advance through eras too.
 
-### 13.2 Setting questions [OPEN]
-- Art style that keeps Dark Ages visuals warm rather than drab.
+### 13.2 Art style [PROPOSED: "grounded painterly"]
+
+#### 13.2.1 The world (3D)
+- **Realism comes from lighting, seasons, weather and terrain**: low sun, long shadows, firelight at dusk, snow building up, autumn color, rain and mist, mud paths worn by footsteps, trees moving in wind. At phone zoom this is what reads as "real", and it's mostly shader and lighting work, not bought assets.
+- **Buildings and people slightly simplified**: clean shapes, soft painted-looking textures, no photo-scanned detail. Easier to keep cohesive, easier to make or adapt, runs better on phones.
+- **Muted earthy palette with warm light**: firelight, candlelit windows and sunsets keep the Dark Ages warm rather than drab.
+
+#### 13.2.2 Color tells the story
+- Early eras: browns, greys, undyed wool.
+- As dye works, glass and wealth arrive (11.9), color spreads: red cloaks, stained glass, painted shutters.
+- A rich family's quarter is visible from a zoomed-out view. **The palette is a progress bar for the whole game.**
+
+#### 13.2.3 Menus & screens (2D)
+- **Illuminated-manuscript style** for the chronicle, family trees, villager portraits and the regional map. Flat illustration is cheap to keep consistent and gives the game a distinct identity.
+
+#### 13.2.4 Keeping assets cohesive
+- **One main asset family**: buy from a single creator or series wherever possible.
+- **Unify in the engine**: one shared color palette for textures, consistent scale, and one lighting and color-grading setup (this does most of the work).
+- **Retexture rather than accept**: keep a bought model's shape, repaint it in the palette.
+- **Grey boxes first**: the prototype (16.1) uses placeholder shapes; assets are bought once the core loop is fun.
 
 ## 14. Ending [DECIDED: both]
 
@@ -628,7 +647,8 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
 - Setting details (section 13.1).
 - Combat exact numbers (section 12.6.11; tune in playtesting).
 
-- Art style for phone.
+- Art style review (section 13.2).
+- Game engine (follows from the 3D decision).
 
 ## 16. Prototype notes (for later)
 
