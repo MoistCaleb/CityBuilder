@@ -1,0 +1,345 @@
+# Civilization Builder — Game Design Doc
+
+> Working title: TBD
+> Status: concept / pre-prototype. Flesh out design before building.
+> Last updated: 2026-12-21
+
+Legend: **[DECIDED]** = locked in · **[PROPOSED]** = current direction, not final · **[OPEN]** = undecided
+
+---
+
+## 1. Elevator pitch
+
+A phone-first town and civilization builder in the vein of **Banished** and **Manor Lords**. The town is its people, across generations. Villagers live, learn trades, marry, age and die, and their families shape how the town grows, what it can produce and who holds power. You play **the town itself**, not a single ruler, and your goal is to keep it thriving across centuries through coups, wars and changing governments.
+
+About 80% town building and economy (Banished, Manor Lords), 20% people and politics (Crusader Kings 3), held together by generations.
+
+## 2. Design pillars [DECIDED]
+
+1. **Organic town growth.** Roads drawn freely; the town takes shape from the people living in it.
+2. **Deep production chains.** Raw goods to finished goods, with real depth (GregTech-style ambition).
+3. **Villager lives.** Named villagers with families, traits, skills, aging and death.
+4. **Diplomacy with other civilizations is a must.** War happens if diplomacy leads there.
+
+## 3. Platform & controls [DECIDED]
+
+- **Phone first** (iPhone). Touch controls are designed in from day one, not ported.
+- [PROPOSED] Top-down 2D view. Drag to draw roads, tap to place buildings, tap villagers to inspect.
+- [PROPOSED] Seasons as the main pacing unit, so the game suits short sessions.
+
+## 4. Player role [DECIDED]
+
+- **You play the town, not a family.**
+- The ruling seat is a **role** that families compete for. The current ruling family can lose power to another family.
+- Losing the ruling family is **not** game over. The goal is keeping the town alive and thriving across centuries.
+- This is the main thing that sets the game apart from CK3 (where losing your dynasty ends the game).
+
+## 5. Villagers
+
+### 5.1 What a villager is [PROPOSED]
+- Name, age, family, and 1–2 **traits** (e.g. strong, clever, devout, greedy, charming).
+- **Skills** that grow with work (ten years of farming makes a good farmer).
+- **Needs** that rise as the town develops: food and shelter → variety, faith, status. Unmet needs lower happiness, which slows work and can make people leave.
+
+### 5.2 Generations [DECIDED concept, details PROPOSED]
+- Children inherit **traits** from parents and **skills** from whoever they apprentice under.
+- **Lineages build up.** A family of smiths three generations deep can make things nobody else can, so families are a resource.
+- **Death matters.** A master who dies without an apprentice takes that knowledge with them. Planning who learns from whom is strategy.
+
+### 5.3 Making them feel alive on a phone [PROPOSED]
+- Tap anyone to see their life: parents, kids, job, mood, one line of what they're thinking.
+- **Town chronicle**: a feed of life events ("Mara the baker married Tom from Eastmere." "Old Bren died; his forge sits cold.").
+- A few **notable villagers** rise to the top each generation (best smith, troublemaker, natural diplomat), so the player follows stories instead of a spreadsheet.
+
+## 6. Control model [DECIDED: hybrid]
+
+- **Policies run the masses**: laws, job quotas, inheritance rules.
+- **Direct control over key people**: notable villagers, heads of important families, diplomatic marriages.
+- Reason: direct control where decisions matter, policies for the busywork. Scales to a big town without heavy tapping on a phone.
+
+| Option | Pros | Cons |
+|---|---|---|
+| Direct control | Plannable lineages; clear cause and effect | Micromanagement at scale; villagers feel like pieces |
+| Policy control | Scales; emergent stories; policies are real choices | Can feel passive; failures harder to read; hard to tune |
+| **Hybrid (chosen)** | Best of both, CK3-style focus on key people | Needs clear rules for who is "key" (see 6.1) |
+
+### 6.1 Who is "key" [DECIDED]
+- **Key status comes from role, not player choice.** A villager is key while they are:
+  - **Ruler or claimant** to the ruling seat.
+  - **Head of a major family** (top ~4–6 families by wealth/influence).
+  - **Notable**: best in their trade, or a standout trait/story (only ironsmith, troublemaker, natural diplomat).
+  - **In an active event**: envoy on a mission, marriage candidate in a deal, faction leader.
+- When the role ends, they drop back to the masses.
+- **Hard cap of ~10 key people**, plus **2 player pin slots** to follow anyone (e.g. a promising kid).
+- **Direct control = life decisions, not tasks.** Choose apprenticeships, arrange marriages, appoint envoys and officials, pick sides in a crisis, send someone to the ruins or a neighbor. No job assignment or moving villagers around.
+- Reason: fits on one "Notables" screen, a cast the player can remember, and power shifts are visible as people enter and leave the list.
+
+## 7. Time scale [DECIDED: approach and starting numbers; exact values tuned in playtesting]
+
+- Must **not** feel like the game is getting out of hand because time moves too fast.
+- **Time slows as the town grows**: early years pass quickly with a few families; later each year takes longer because there's more to manage. Generations still turn over, but pace follows complexity.
+
+### 7.1 Starting numbers
+- **Shorter timeline:** the fictional land's eras 1–5 span **~400–500 years** (not a real-world ~1000).
+- **Short medieval lives:** adulthood at 14–16, generation ≈ 20 years, old age ~50–60 → **~20–25 generations per run**.
+- **Target ~40 hours to the chronicle**, about 1.5–2 hours per generation.
+- **Season length:** ~1–2 min early, slowing to ~3–4 min in a large town.
+- **One year (4 seasons) ≈ 5–15 min** → a natural phone session.
+
+### 7.2 Never losing track
+- Out of control comes from **missing things**, not raw speed.
+- **Auto-pause** on deaths of key people, telegraphed leader actions, crises and diplomatic offers.
+- **Seasonal summary card**: what changed, what needs a decision.
+- **Tune by decisions, not minutes**: aim for **1–3 meaningful decisions per season**. Seasons feel empty → speed up; crowded → slow down.
+
+## 8. Government
+
+### 8.1 Core idea [DECIDED]
+- Government type is **shaped by coups and uprisings**.
+- Government type sets **how much power the player (the town) has** vs. the leader.
+- Some governments keep power in the ruling family; a **bad ruling family can cause problems itself**.
+- Each crisis pushes the town toward certain governments (famine riot → commune; lost war → military rule or puppet state; merchant coup → oligarchy).
+
+### 8.2 Government types [DECIDED: keep all]
+
+| Type | How the leader is chosen / power | Leader agency | Player power | Signature mechanic |
+|---|---|---|---|---|
+| Chieftain | Strongest or most respected leads | Mid | Mid | Rivals can challenge (duel / trial). **Starting government.** |
+| Hereditary lord | Title passes down the ruling family | High | Low | Bad heir = bad era |
+| Tyrant | Seized power by force | Very high | Very low | Rules by fear; unrest builds yearly until it breaks |
+| Council of elders | Oldest family heads vote | Low | Mid–high | Cautious, slow, stable |
+| Guild council | Seats go to the most productive trades | Low | Mid–high | Power follows the economy |
+| Merchant oligarchy | Richest families rule | Mid | Mid | Great trade and diplomacy; corruption and bribery |
+| Theocracy | High priest leads; faith sets laws | High | Low–mid | Unity and morale; forbidden policies and trades; heretic families |
+| Military rule | War captain leads | High | Low | Strong in war; soldiers restless in peace |
+| Town assembly | Every household votes | Very low | Highest | Big decisions take a season of debate; popular families swing votes |
+| Commune | No ruling family; goods shared | None | High | High morale; strained by shortages and slackers |
+| Elected lord | Lord for life, chosen by council | Mid–high | Mid | Lord's stability plus council politics |
+| Puppet state | Installed by a stronger neighbor | Outside power | Very low | Must break free; can result from a lost war |
+
+### 8.3 Leader agency [PROPOSED]
+- Leaders have an **agenda** based on traits (greedy → taxes; ambitious → war; pious → cathedral that drains stone).
+- Leaders act on their own, but big actions are **announced ahead** ("Lord Ashford is considering war with Eastmere").
+- The player can push back by spending **influence**: veto, bribe, block, back a rival, or encourage a coup. Each has a cost (e.g. resentment from the blocked family).
+- **Three rules so it feels fair, not random:**
+  1. **Predictable:** leaders act consistently with their traits.
+  2. **Visible:** big actions are telegraphed.
+  3. **Answerable:** there is always a counter, even if expensive.
+
+## 9. Unrest & coups [PROPOSED]
+
+### 9.1 Sources of tension
+- Unmet needs (hunger, bad housing, no faith or festivals).
+- Unfair policies (heavy taxes, inheritance laws that lock families out, rulers favoring kin).
+- Rival families with agendas (merchants want low taxes, farmers want grain protected, smiths want war contracts).
+- Outside events (lost war, humiliating treaty, bad harvest, a neighbor funding a rival family).
+
+### 9.2 Escalation (telegraphed)
+1. **Grumbling**: chronicle entries, complaints when tapping villagers.
+2. **Factions form**: families openly back a rival claimant; alignments visible.
+3. **Disruption**: strikes, sabotaged workshops, emigration.
+4. **Crisis**: coup, riot or election, depending on government.
+
+### 9.3 Player role in a crisis
+- The player is the town, so the goal is getting through intact.
+- Choose to **back the ruler, back the challenger, or broker a deal**.
+- Violent coups burn buildings and kill skilled villagers; peaceful handovers keep the town whole but bring new policies.
+- **Aftermath:** losing families may hold grudges for generations, emigrate, or plot a comeback.
+
+## 10. The map remembers [PROPOSED]
+
+- Buildings carry history ("The Ashford forge, built by Bren, run by his family for four generations").
+- Streets named after notable villagers; the graveyard grows; old houses are inherited or abandoned.
+- Events leave marks on the map ("The Burned Quarter, 1247").
+- The town itself becomes the family tree. Zoom out and see the history in the layout.
+
+## 11. Economy & production
+
+### 11.1 Scope [DECIDED]
+- Deep production chains are a core pillar.
+- **About 30–50 goods.** Depth comes from **quality and knowledge**, not item count.
+
+### 11.2 Who builds what [DECIDED]
+- **The player builds most production and lifestyle buildings directly**: mills, ovens, charcoal piles, mines, smelters, book makers, religious buildings, markets, wells, taverns, and so on.
+- **Only residential zones are AI-filled.** The player zones them; families build their homes there.
+- [PROPOSED] Each residential plot includes a small family backyard (garden, pen, or cottage workshop) chosen by the family based on its trade. Everything bigger is player-built.
+- **Where families settle is nudged by**: what production is nearby, what the family is good at, and what the family needs.
+  - [PROPOSED] Examples: a baking family settles near the mill and ovens; a devout family near the church; a poor family wherever land is cheapest; families avoid noisy or smoky production (charcoal piles, smelters) unless their trade needs it.
+  - [PROPOSED] The player shapes neighborhoods indirectly by where production buildings go (build a mill and millers/bakers cluster around it).
+- **Powerful, influential families can displace weaker families** and take their land for their own needs.
+
+### 11.3 Knowledge lives in people [PROPOSED]
+- The town can only make what someone knows how to make. If the only iron smelter dies without an apprentice, iron stops.
+- Knowledge sources:
+  - **Teaching**: masters pass skills to apprentices (generations system).
+  - **Ruins**: salvage expeditions and scholars rediscover lost techniques (stonework, aqueducts, better metalwork).
+  - **Neighbors**: trade, marriage, or stealing a craftsman.
+- **Writing it down** (monasteries, scriptoriums in later eras) protects knowledge from dying with people; a big unlock, and a big loss if the monastery burns.
+
+### 11.4 Skill sets quality [PROPOSED]
+- Quality tiers: crude → fine → masterwork.
+- Quality affects tool durability, how well needs are satisfied, and trade value / diplomatic impression.
+
+### 11.5 Chains by branch [PROPOSED]
+- **Food:** grain → flour → bread; later ovens, mills, brewing, preserved food for winter and war.
+- **Building:** wood → planks; stone → cut stone; rediscovered mortar and arches.
+- **Metal:** bog iron → crude tools; charcoal → better iron; steel, specialized tools and weapons.
+- **Cloth:** wool → yarn → cloth → dyed cloth, fine clothes (status needs).
+- **Faith & luxury:** wax, parchment, glass, books, relics (late-game needs, diplomacy).
+- **Input choices (GregTech flavor):** charcoal vs coal, water mill vs animal mill, each with different costs and requirements.
+
+### 11.6 Logistics [PROPOSED]
+- No conveyor belts. Villagers carry goods on foot (Banished-style).
+- **Distance matters**: a mill far from the fields slows everything. Ties production to town layout.
+- Storehouses, carts, later roads and markets reduce the burden.
+
+### 11.7 Production is power [PROPOSED]
+- Early: family backyard workshops (cottage industry). Later: large shared workshops and guilds.
+- Families controlling a key chain gain political weight (votes under a guild council; leverage like strikes).
+
+### 11.8 Land & displacement [PROPOSED]
+- Land is a family resource: plot size and location shape what a family can build.
+- **How displacement can happen** (depends on government):
+  - **Buy out**: rich family pays a struggling family to leave.
+  - **Debt**: a family in debt forfeits land to its creditor.
+  - **Legal seizure**: ruler or council grants land to a favored family.
+  - **Force**: under weak law or tyranny, a family just takes it.
+- **Consequences**: displaced families become resentful (unrest fuel), move to worse land, emigrate, or join a rival faction. Grudges persist across generations.
+- **Player levers**: land laws (protect smallholders vs. allow free sale), ruling on disputes, reserving zones.
+- **On the map**: neighborhoods visibly change hands; a powerful family's compound grows over the years. Feeds "the map remembers."
+
+## 11A. Influence
+
+### 11A.1 Core [DECIDED]
+- **One town-wide pool.** Influence is essentially a currency: the player's main resource as "the town."
+
+### 11A.2 What it represents [PROPOSED]
+- The town's collective voice: how strongly the people back the player against leaders and families. Happy, proud, prosperous town = loud voice.
+
+### 11A.3 Earning [PROPOSED]
+- **Prosperity:** needs met, food stored, people content.
+- **Pride:** monuments, churches, festivals, great buildings, masterwork goods.
+- **Keeping promises:** families make requests ("we need a well in our quarter"); delivering earns influence, ignoring drains it.
+- **Getting through crises:** surviving famine, brokering peaceful handovers.
+- **Traditions:** yearly festivals and customs that grow stronger the longer they run.
+
+### 11A.4 Spending [PROPOSED]
+- Veto or delay a leader's action.
+- Push a policy or law through.
+- Rule on land disputes; protect weaker families.
+- Back a side in a coup or election.
+- Arrange key marriages, including diplomatic ones.
+- Sway where families settle.
+
+### 11A.5 Government sets the price [PROPOSED]
+- **Tyrant / lord:** slow to earn, expensive to spend.
+- **Council:** moderate; can sway votes.
+- **Assembly / commune:** cheap and plentiful, but everything needs a vote, so you need a lot.
+
+### 11A.6 Guardrails [PROPOSED]
+- **Decay** when hoarded, so it gets used.
+- **Spends have side effects**: e.g. blocking a family's land grab costs influence *and* earns that family's resentment. Family opinions/grudges exist as character and story state, **not** as a second currency.
+
+## 12. Diplomacy & war
+
+- [DECIDED] Diplomacy with other civilizations is a must; war is allowed.
+
+### 12.1 Neighbors are real towns [PROPOSED]
+- Neighbors run on the **same systems** as the player's town: families, government, leader, era, coups, famines, bad heirs.
+- Behavior comes from their **leader's traits and government** (merchant oligarchy wants trade; theocracy cares about faith; military ruler looks for weakness).
+- A neighbor's coup can flip its attitude overnight.
+- **3–6 neighbors** on a small regional map (phone-readable).
+
+### 12.2 Envoys are villagers [PROPOSED]
+- Diplomacy is carried out by villagers; charming/clever villagers make good envoys; diplomat lineages are valuable.
+- Envoys can be insulted, imprisoned or killed (chronicle events).
+
+### 12.3 What can be exchanged [PROPOSED]
+- **Goods** (quality matters).
+- **People:** marriages, craftsmen, scholars. Sending a master teaches the neighbor; taking in theirs brings knowledge.
+- **Knowledge:** shared, or stolen via spies or luring craftsmen.
+- **Influence:** spent to push treaties past a reluctant leader or council.
+
+### 12.4 Relations & treaties [PROPOSED]
+- Each neighbor has an **opinion** of the town (trade, marriages, insults, faith, old grudges).
+- Treaties: trade pact, marriage alliance, defensive pact, tribute, vassalage (puppet state).
+- Grudges persist across generations.
+
+### 12.5 Political meddling [PROPOSED]
+- Neighbors can fund a rival family, spread unrest, or back a coup to install a friendly leader. The player can do the same to them.
+
+### 12.6 Combat [DECIDED: light tactical layer]
+- [PROPOSED] Soldiers are villagers; battle deaths take skills and family futures with them, so war always costs knowledge.
+- [PROPOSED] Phone-friendly tactical layer: a few unit groups (e.g. levy, archers, trained warriors), simple terrain (hills, forest, river crossings, walls), a handful of orders (advance, hold, flank, retreat). Battles last a couple of minutes. Unit quality comes from equipment quality and veteran villagers.
+- [OPEN] Exact tactical design.
+
+### 12.7 War outcomes [DECIDED]
+- Towns **can be destroyed** and **people taken** during war.
+- **Captured people** brought into your town may later **coup your town and restore their old realm**, or may not (depends on how they're treated and integrated over generations).
+- A neighbor that is **mostly destroyed becomes a puppet state** and can fight its way back.
+- A neighbor **completely destroyed with no people taken is wiped out** permanently.
+- **If the player's town is completely destroyed, it becomes a puppet state**, not game over. The player fights their way back.
+
+### 12.8 Captives [PROPOSED]
+- Double-edged: captives bring skills and knowledge from their homeland, but carry loyalty to it.
+- Integration over generations (intermarriage, shared faith, fair treatment) reduces restoration risk; mistreatment or segregation raises it.
+- A restoration coup is a special crisis: the captive families' descendants try to re-found their old realm, possibly taking part of your town with them.
+
+## 13. Setting [PROPOSED]
+
+- Start in the **Dark Ages** (after the collapse of a great empire).
+- **Era span [DECIDED]:** starts in the Dark Ages and plays **through the whole medieval era**, compressed to **~400–500 in-game years** (see 7.1).
+- [PROPOSED] A **fictional land inspired by** the Dark Ages, not real history (avoids real nations and religions; important for theocracy and heretic families).
+- [PROPOSED] **Ruins of the fallen empire** hold lost knowledge (best stonework, aqueducts, metalwork) that the town rediscovers by salvaging and training specialists.
+
+### 13.1 Era arc [PROPOSED]
+| Era | Feel | Government focus | Economy focus |
+|---|---|---|---|
+| 1. Dark Ages | Collapse, survival, scattered settlements | Chieftain | Food, wood, salvaging ruins |
+| 2. Late Dark Ages | Kingdoms forming, faith spreading, trade reviving | Lords, early councils, theocracy | First real production chains, rediscovered crafts |
+| 3. Early medieval | Stone towns, charters, first castles | Lords, elected lords, councils | Rediscovered crafts become trades; markets and fairs |
+| 4. High medieval | Cathedrals, guilds, booming trade | Guild councils, oligarchies, theocracy at its peak | Deep chains, specialist lineages, long-distance trade |
+| 5. Late medieval | Crises: plague, famine, revolts, big wars | Assemblies, communes, tyrants rising from chaos | Economy under strain; survival of knowledge tested again |
+
+- [PROPOSED] Eras advance through town development and rediscovered knowledge, not a fixed timer.
+- [PROPOSED] Neighboring settlements advance through eras too.
+
+### 13.2 Setting questions [OPEN]
+- Art style that keeps Dark Ages visuals warm rather than drab.
+
+## 14. Ending [DECIDED: both]
+
+- At the end of the medieval era the game presents **the chronicle**: the town's full history (notable villagers, ruling families, coups, wars, how long the town lasted) with a **legacy score** for comparing runs.
+- The player can then **continue in endless mode**.
+
+## 15. Open questions (master list)
+
+- Time scale exact values (approach and starting numbers decided, section 7; tune in playtesting).
+- Setting details (section 13.1).
+- Full list of the 30–50 goods (section 11).
+- Exact tactical combat design (section 12.6).
+
+- Art style for phone.
+
+## 16. Prototype notes (for later)
+
+- Caleb wants to flesh out the design **before** building anything.
+### 16.1 First prototype [DECIDED]
+- **Runs 3–5 years** (one year can't test generations), built around **one inheritance decision**.
+- Scope:
+  - 5 families; wheat → flour → bread; drawable roads and placeable buildings.
+  - **One aging master baker.** 2–3 kids from different families (different traits) could apprentice. The player picks one.
+  - **The master dies around year 3.** Bread quality and output depend on who was chosen, or whether anyone was.
+  - **A neighbor wants bread.** Trade surplus or offer a marriage (small test of diplomacy and people as a resource).
+  - Basic chronicle feed; tap villagers to inspect.
+- **Judge it by:**
+  1. Do I remember villagers' names after one session?
+  2. Did the apprentice choice feel like it mattered when the master died?
+  3. Did the town feel like it was growing, or like filling a grid?
+  4. Do I want to play another year?
+- If #2 lands, the generations pillar works and it's worth building on.
+
+## 17. Lessons from earlier projects
+
+- Fun has been the hard part on past prototypes. Prototype the core loop small and check whether it's fun before adding systems.
+- Phone controls must be designed in from the start (earlier grid prototype felt bad on phone).
