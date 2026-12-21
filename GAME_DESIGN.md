@@ -30,6 +30,16 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
   - Reason: one model per building, with seasons, eras, damage and fire handled by shaders. In 2D every state would need separate drawings. Realistic lighting is also far easier in 3D.
 - [PROPOSED] Seasons as the main pacing unit, so the game suits short sessions.
 
+### 3.1 Tech [DECIDED: Three.js web app on GitHub Pages; details PROPOSED]
+- **Engine: Three.js**, played as a **web app hosted on GitHub Pages** (repo is public, so Pages is free). Chosen over Godot's web export: prior experience, small download, better behavior in iPhone Safari, and easy updates.
+- [PROPOSED] **Stack:** TypeScript + Vite. A GitHub Actions workflow builds and publishes to Pages on every push to `main`.
+- [PROPOSED] **Simulation separate from rendering:** villagers, economy and politics run in a **Web Worker**; the main thread only draws. Keeps the frame rate smooth as the town grows and makes the simulation testable on its own.
+- [PROPOSED] **Rendering for phones:** instanced meshes for villagers and repeated props, simpler models when zoomed out, one sun with shadows, fog and a color-grading pass (13.2).
+- [PROPOSED] **Installable web app (PWA):** a manifest + service worker so players **Add to Home Screen** for full-screen play (Safari can't go full-screen otherwise), offline play, and safer storage.
+- [PROPOSED] **Saves:** stored in the browser (IndexedDB), plus **export/import to a file**, because Safari can clear website data after a week or so of not visiting.
+- [PROPOSED] **Orientation:** a web page can't force landscape on iPhone, so an upright phone shows the portrait check-in mode (or a "rotate your device" screen until that exists).
+- [PROPOSED] **Device test first:** before the prototype, a grey-box test on the foldable: ~300 blocky villagers walking, a moving sun with shadows, snow building up on placeholder buildings. Confirms Safari performance on the target device.
+
 ## 4. Player role [DECIDED]
 
 - **You play the town, not a family.**
@@ -648,7 +658,6 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
 - Combat exact numbers (section 12.6.11; tune in playtesting).
 
 - Art style review (section 13.2).
-- Game engine (follows from the 3D decision).
 
 ## 16. Prototype notes (for later)
 
