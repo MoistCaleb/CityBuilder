@@ -96,8 +96,8 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - **Shorter timeline:** the fictional land's eras 1–5 span **~400–500 years** (not a real-world ~1000).
 - **Short medieval lives:** adulthood at 14–16, generation ≈ 20 years, old age ~50–60 → **~20–25 generations per run**.
 - **Target ~40 hours to the chronicle**, about 1.5–2 hours per generation.
-- **Season length:** ~1–2 min early, slowing to ~3–4 min in a large town.
-- **One year (4 seasons) ≈ 5–15 min** → a natural phone session.
+- **Season length [DECIDED after first playtest, 2026-12-21]:** a season is **5 days**; a day is **~1 min at 1×** with a short night, so a season is **~5 min at 1×**, a year ~20 min. Playtest: 2-minute seasons of 2–3 days felt far too short (villagers reached their work and it was already night). Speed buttons up to **8×** (a year ≈ 2.5 min) cover the quiet stretches.
+- **Tension with the 40-hour target [OPEN]:** at 1× a 20-year generation is ~7 hours, so most play must happen at 2–8× or the timeline/target must shrink. Options: faster default speed once the town runs itself, auto-speed on quiet seasons, or fewer years per generation.
 
 ### 7.2 Never losing track
 - Out of control comes from **missing things**, not raw speed.
@@ -676,7 +676,7 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
   3. Did the town feel like it was growing, or like filling a grid?
   4. Do I want to play another year?
 - If #2 lands, the generations pillar works and it's worth building on.
-- **Built as specified**, with these details: 2-minute seasons at 1× (speeds up to 4×); villagers walk home at night; bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 2 and dies during Year 3. The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
+- **Built as specified**, with these details: 5-day seasons of ~1 min days at 1× (speeds up to 8×); villagers go inside buildings to work, store and fetch goods, and walk home at night; tapping a building shows construction / batch / field progress bars; bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 2 and dies during Year 3. The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
 
 ## 17. Lessons from earlier projects
 

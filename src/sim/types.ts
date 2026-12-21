@@ -54,7 +54,7 @@ export type Step =
   | { t: 'work'; b: number; secs: number; op: 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' | 'garden' }
   | { t: 'take'; from: number | 'stock'; want: Carry }
   | { t: 'put'; to: number | 'stock' }
-  | { t: 'wait'; secs: number }
+  | { t: 'wait'; secs: number; hide?: boolean }
   | { t: 'enter' }
   | { t: 'exit' }
   | { t: 'away'; secs: number }
@@ -144,7 +144,7 @@ export interface SeasonStats {
 }
 
 export interface SimState {
-  version: 1;
+  version: 2;
   t: number;
   season: number; // absolute season index (0 = spring, year 1)
   rng: number;
@@ -212,6 +212,7 @@ export interface UIState {
   chronicle: Entry[];
   east: SimState['east'];
   workers: Record<number, number[]>; // building id -> villager ids
+  progress: Record<number, number>; // building id -> current work step progress 0..1
   canSend: boolean;
 }
 

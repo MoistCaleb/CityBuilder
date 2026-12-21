@@ -1,13 +1,13 @@
 // Main thread: draws the town, handles touch input and the UI. The simulation runs in a worker.
 import * as THREE from 'three';
-import { DAY_SECS, DEFS, MAP_HALF, SEASON_SECS, START_BUILDINGS, START_ROADS, footprint } from './sim/data';
+import { DAY_SECS, DEFS, MAP_HALF, SEASON_SECS, START_BUILDINGS, START_ROADS, footprint, sunT } from './sim/data';
 import { segDist } from './sim/grid';
 import type { FromSim, Kind, ToSim, UIState } from './sim/types';
 import { createWorld } from './render/world';
 import { TownView } from './render/town';
 import { UI } from './ui/ui';
 
-const SAVE_KEY = 'citybuilder-proto-1';
+const SAVE_KEY = 'citybuilder-proto-2';
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 
 // Keep trees off the starting buildings and roads.
@@ -203,7 +203,7 @@ world.resize();
 function frame(now: number) {
   const running = !cardOpen && speed > 0;
   const t = simT + (running ? Math.min(0.1, (now - simTAt) / 1000) * speed : 0);
-  world.update(t, t / SEASON_SECS, (t % DAY_SECS) / DAY_SECS);
+  world.update(t, t / SEASON_SECS, sunT((t % DAY_SECS) / DAY_SECS));
   world.controls.update();
   town.updateVillagers(now);
   if (state) town.syncBuildings(state.buildings, state.families, t);

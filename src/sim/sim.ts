@@ -2,7 +2,7 @@
 import {
   BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DEFS, EAST_EDGE, EAST_FAMILY, END_SEASON, FIELD,
   EAT, GARDEN_PER_HOUSE, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_BUILDINGS, START_FAMILIES, START_ROADS, START_STOCK,
-  START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, WORK_END, WORK_START, BOY_NAMES, GIRL_NAMES, footprint, front,
+  START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, BOY_NAMES, GIRL_NAMES, footprint, front,
 } from './data';
 import { Grid, N } from './grid';
 import type {
@@ -14,6 +14,8 @@ const QUALITY = ['crude', 'fine', 'masterwork'];
 const qName = (skill: number) => QUALITY[skill >= 75 ? 2 : skill >= 40 ? 1 : 0];
 const emptyStats = (): SeasonStats => ({ baked: [0, 0, 0], flour: 0, wheat: 0, wood: 0, eaten: { bread: 0, veg: 0 }, hungry: 0, notes: [] });
 const breadSum = (b: BreadQ) => b[0] + b[1] + b[2];
+/** A short stop inside a building (storehouse, workshop): the villager disappears through the door. */
+const INSIDE: Step = { t: 'wait', secs: 1.5, hide: true };
 
 export class Sim {
   s!: SimState;
@@ -26,7 +28,7 @@ export class Sim {
   // ---------------------------------------------------------------- setup
   newGame() {
     const s: SimState = {
-      version: 1, t: DAY_SECS * 0.24, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
+      version: 2, t: DAY_SECS * 0.15, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
       villagers: [], buildings: [], families: START_FAMILIES.map((f) => ({ ...f })), roads: [],
       stock: { ...START_STOCK, bread: [...START_STOCK.bread] as BreadQ },
       chronicle: [], east: { opinion: 40, request: null, married: null },
@@ -71,7 +73,7 @@ export class Sim {
 
   load(json: string) {
     const s = JSON.parse(json) as SimState;
-    if (s.version !== 1) throw new Error('old save');
+    if (s.version !== 2) throw new Error('old save');
     this.s = s;
     this.rebuildGrid();
   }
@@ -85,7 +87,7 @@ export class Sim {
 
   private makeBuilding(kind: Kind, x: number, z: number, rot: number): Building {
     const b: Building = {
-      id: this.s.nextId++, kind, x, z, rot, built: 0, quota: DEFS[kind].slots, name: DEFS[kind].label,
+      id: this.s.nextId++, kind, x, z, rot, built: 0, quota: DEFS[kind].quota ?? DEFS[kind].slots, name: DEFS[kind].label,
       history: '', familyId: null, inp: { wheat: 0, flour: 0, wood: 0 }, out: { flour: 0, bread: [0, 0, 0] },
       field: kind === 'field' ? { planted: 0, tended: 0, yieldTotal: 0, remaining: 0 } : null,
       lastWork: -99, made: 0, status: '',
@@ -259,7 +261,7 @@ export class Sim {
       return;
     }
     if (v.inside) { v.plan = [{ t: 'exit' }]; return; }
-    if (v.carry) { const st = this.nearestStore(v.x, v.z); v.plan = [this.walkB(st), { t: 'put', to: 'stock' }]; return; }
+    if (v.carry) { const st = this.nearestStore(v.x, v.z); v.plan = [this.walkB(st), INSIDE, { t: 'put', to: 'stock' }]; return; }
     const b = this.bById(v.jobB);
     switch (v.job) {
       case 'child': {
@@ -279,7 +281,7 @@ export class Sim {
           const a = this.rand() * Math.PI * 2, r = 6 + this.rand() * 8;
           const st = this.nearestStore(b.x, b.z);
           v.plan = [this.walkTo(b.x + Math.cos(a) * r, b.z + Math.sin(a) * r),
-            { t: 'work', b: b.id, secs: CHOP.secs / this.speedFactor(v), op: 'chop' }, this.walkB(st), { t: 'put', to: 'stock' }];
+            { t: 'work', b: b.id, secs: CHOP.secs / this.speedFactor(v), op: 'chop' }, this.walkB(st), INSIDE, { t: 'put', to: 'stock' }];
           return;
         }
         break;
@@ -313,13 +315,13 @@ export class Sim {
     const stockHas = bake ? s.stock.flour >= BAKE.flour && s.stock.wood >= BAKE.wood : s.stock.wheat >= recipe.in;
     const workPoint = this.walkB(b);
     if (outN >= CARRY_MAX || (outN > 0 && !canBatch)) {
-      v.plan = [workPoint, { t: 'take', from: b.id, want: bake ? { bread: [CARRY_MAX, CARRY_MAX, CARRY_MAX] } : { flour: CARRY_MAX } }, this.walkB(store), { t: 'put', to: 'stock' }];
+      v.plan = [workPoint, INSIDE, { t: 'take', from: b.id, want: bake ? { bread: [CARRY_MAX, CARRY_MAX, CARRY_MAX] } : { flour: CARRY_MAX } }, this.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
     } else if (canBatch) {
       const secs = (bake ? BAKE.secs : recipe.secs) / this.speedFactor(v);
       v.plan = [workPoint, { t: 'work', b: b.id, secs, op: 'batch' }];
       b.status = bake ? 'Baking' : quern ? 'Grinding by hand' : 'Grinding';
     } else if (stockHas) {
-      v.plan = [this.walkB(store), { t: 'take', from: 'stock', want: bake ? { flour: CARRY_MAX, wood: 2 } : { wheat: CARRY_MAX } }, workPoint, { t: 'put', to: b.id }];
+      v.plan = [this.walkB(store), INSIDE, { t: 'take', from: 'stock', want: bake ? { flour: CARRY_MAX, wood: 2 } : { wheat: CARRY_MAX } }, workPoint, INSIDE, { t: 'put', to: b.id }];
       b.status = 'Fetching ' + (bake ? 'flour' : 'wheat');
     } else {
       v.plan = [workPoint, { t: 'wait', secs: 6 }];
@@ -344,7 +346,7 @@ export class Sim {
       for (let k = 0; k < CARRY_MAX / FIELD.harvestStep; k++) {
         v.plan.push(this.walkTo(...this.randInField(b)), { t: 'work', b: b.id, secs: FIELD.harvestSecs / sf, op: 'harvest' });
       }
-      v.plan.push(this.walkB(st), { t: 'put', to: 'stock' });
+      v.plan.push(this.walkB(st), INSIDE, { t: 'put', to: 'stock' });
       b.status = 'Harvesting';
     } else {
       b.status = season === 1 ? 'Growing' : season === 2 ? 'Harvested' : 'Fallow';
@@ -637,7 +639,7 @@ export class Sim {
         f.yieldTotal = Math.round(FIELD.baseYield * f.planted * (1 + 0.15 * f.tended / FIELD.tendMax) * (s.bonus.seed ? 1.2 : 1));
         f.remaining = f.yieldTotal;
       }
-      if (s.flags.alliance) { s.stock.wheat += 20; this.log('Eastmere sends 20 wheat, as the marriage pact promised.'); }
+      if (s.flags.alliance) { s.stock.wheat += ALLIANCE_WHEAT; this.log(`Eastmere sends ${ALLIANCE_WHEAT} wheat, as the marriage pact promised.`); }
     }
     if (season === 3) {
       for (const v of this.present()) {
@@ -645,15 +647,15 @@ export class Sim {
       }
     }
     const S = s.season;
-    if (S === 2) this.requestCard(15, 'tools');
+    if (S === 2) this.requestCard(EAST_REQUESTS[0], 'tools');
     if (S === 5) this.marriageCard();
     if (S === 6 && this.bren()?.alive) {
       s.flags.brenFrail = true;
       this.log('Bren Ashford coughs over his ovens. He is slower now.', true);
       s.cards.push({ id: 'frail', kind: 'info', title: 'Bren is failing', body: `<p>Old Bren coughs over his ovens and works slower than he used to. He may not see many more harvests.</p>${this.apprentice() ? `<p>His apprentice <b>${this.fullName(this.apprentice()!)}</b> bakes <b>${qName(this.apprentice()!.skill)}</b> bread (${Math.round(this.apprentice()!.skill)}).</p>` : '<p><b>Nobody is learning his craft.</b></p>'}`, options: [{ id: 'ok', label: 'Continue' }] });
     }
-    if (S === 10) this.requestCard(20, 'seed');
-    if (S === 14) this.requestCard(20, 'family');
+    if (S === 10) this.requestCard(EAST_REQUESTS[1], 'seed');
+    if (S === 14) this.requestCard(EAST_REQUESTS[2], 'family');
     if (S > 0 && S < 12) this.queueApprentice();
     if (S === END_SEASON && !s.flags.endless) s.cards.push(this.endCard());
     this.assignJobs();
@@ -719,7 +721,7 @@ export class Sim {
     lines.push(`Eaten: ${st.eaten.bread} bread, ${st.eaten.veg} vegetables${st.hungry ? ` — <b>${st.hungry} went hungry</b>` : ''}`);
     const mood = this.townMood();
     lines.push(`The town is <b>${moodLabel(mood)}</b> (${Math.round(mood)}).`);
-    const next = ['Spring: plant the fields.', 'Summer: the wheat grows.', 'Autumn: harvest before winter, or the wheat rots.', 'Winter: no farming. Each house burns 4 wood.'][(season + 1) % 4];
+    const next = ['Spring: plant the fields.', 'Summer: the wheat grows.', 'Autumn: harvest before winter, or the wheat rots.', `Winter: no farming. Each house burns ${WINTER_WOOD_PER_HOUSE} wood.`][(season + 1) % 4];
     const tips: string[] = [];
     if (!s.flags.millBuilt && s.season >= 0) tips.push('Alda grinds flour by hand. A mill would grind far more.');
     if (season === 1 && s.buildings.filter((x) => x.kind === 'field').length < 2) tips.push('One field barely feeds the town. A second field gives a surplus for trade.');
@@ -993,7 +995,9 @@ export class Sim {
       ids[i] = v.id;
       const o = i * FRAME_STRIDE;
       pos[o] = v.x; pos[o + 1] = v.z; pos[o + 2] = v.heading;
-      let flags = !v.inside && !v.away ? FLAG_VISIBLE : 0;
+      const st0 = v.plan[0];
+      const indoors = st0 && ((st0.t === 'wait' && st0.hide) || (st0.t === 'work' && st0.op === 'batch' && v.pathI === 0 && !v.path.length));
+      let flags = !v.inside && !v.away && !indoors ? FLAG_VISIBLE : 0;
       const notable = (v.name === 'Bren' && v.familyId === 1) || v.apprentice || (choosing && CANDIDATES.includes(v.name) && !v.gone);
       if (notable) flags |= FLAG_NOTABLE;
       const c = v.carry;
@@ -1007,15 +1011,18 @@ export class Sim {
   uiState(): UIState {
     const s = this.s;
     const workers: Record<number, number[]> = {};
+    const progress: Record<number, number> = {};
     const views: VillagerView[] = [];
     for (const v of this.present()) {
       if (v.jobB != null && v.job !== 'gardener' && v.job !== 'child') (workers[v.jobB] ??= []).push(v.id);
+      const st0 = v.plan[0];
+      if (st0?.t === 'work' && (st0.op === 'batch' || st0.op === 'chop')) progress[st0.b] = Math.max(progress[st0.b] ?? 0, Math.min(1, v.stepT / st0.secs));
       views.push(this.view(v));
     }
     return {
       t: s.t, season: s.season, speed: this.speed, paused: s.cards.length > 0 || this.speed === 0,
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
-      families: s.families, roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, canSend: this.canSend(),
+      families: s.families, roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(),
     };
   }
 

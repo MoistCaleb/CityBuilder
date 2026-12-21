@@ -25,7 +25,7 @@ button:disabled { opacity: 0.4; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 
 /* top bar */
-#top { position: fixed; top: var(--st); left: var(--sl); right: calc(var(--sr) + 92px); display: flex; align-items: center; gap: 8px; padding: 4px 6px; flex-wrap: nowrap; overflow: hidden; }
+#top { position: fixed; top: var(--st); left: var(--sl); right: 94px; display: flex; align-items: center; gap: 8px; padding: 4px 6px; flex-wrap: nowrap; overflow: hidden; }
 #top .date { font-weight: 600; white-space: nowrap; padding: 0 4px; }
 #top .speed { display: flex; gap: 3px; }
 #top .speed button { min-width: 38px; padding: 0 6px; }
@@ -35,7 +35,7 @@ button:disabled { opacity: 0.4; }
 #top .low { color: var(--bad); }
 
 /* right column (kept below the status pill in the top-right corner) */
-#side { position: fixed; top: calc(var(--st) + 112px); right: var(--sr); bottom: var(--sb); width: 232px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+#side { position: fixed; top: calc(var(--st) + 104px); right: 10px; bottom: var(--sb); width: 232px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #side > * { pointer-events: auto; }
 #east { padding: 8px 10px; }
 #east h3, #chron h3, #info h3 { margin: 0 0 4px; font-size: 13px; }
@@ -50,7 +50,7 @@ button:disabled { opacity: 0.4; }
 #chron li small { display: block; color: var(--dim); font-size: 10px; }
 #chron li.big { color: #ffe3a8; }
 #side.collapsed #chron ul { display: none; }
-#side.collapsed #chron { flex: 0; }
+#side.collapsed #chron { flex: 0 0 auto; }
 
 /* info card */
 #info { position: fixed; top: calc(var(--st) + 50px); left: var(--sl); width: 270px; max-height: calc(100% - var(--st) - var(--sb) - 110px); overflow-y: auto; padding: 10px 12px; }
@@ -67,7 +67,7 @@ button:disabled { opacity: 0.4; }
 #info .skill > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 
 /* build bar + mode bar */
-#build { position: fixed; left: var(--sl); bottom: var(--sb); display: flex; gap: 5px; flex-wrap: wrap; max-width: calc(100% - 260px - var(--sl)); }
+#build { position: fixed; left: var(--sl); bottom: var(--sb); display: flex; gap: 5px; flex-wrap: wrap; max-width: calc(100% - 252px - var(--sl)); }
 #build button { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 74px; min-height: 46px; padding: 2px 8px; line-height: 1.15; }
 #build button small { color: var(--dim); font-size: 10px; }
 #mode { position: fixed; left: 50%; transform: translateX(-50%); bottom: var(--sb); display: flex; gap: 6px; align-items: center; padding: 6px; }

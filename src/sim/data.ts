@@ -1,10 +1,18 @@
 // Tuning data and the starting town.
 import type { Kind } from './types';
 
-export const SEASON_SECS = 120; // one season at 1x speed
-export const DAY_SECS = 60; // two days per season
-export const WORK_START = 0.22; // fraction of the day
-export const WORK_END = 0.84;
+export const DAY_SECS = 60; // one day at 1x speed
+export const DAYS_PER_SEASON = 5;
+export const SEASON_SECS = DAY_SECS * DAYS_PER_SEASON; // 5 minutes at 1x
+export const WORK_START = 0.16; // fraction of the day: dawn
+export const WORK_END = 0.86; // dusk; night is the short remainder
+
+/** Maps time of day to sun position so daylight matches working hours (short nights). */
+export function sunT(dayT: number) {
+  if (dayT < WORK_START) return (dayT / WORK_START) * 0.25;
+  if (dayT <= WORK_END) return 0.25 + ((dayT - WORK_START) / (WORK_END - WORK_START)) * 0.5;
+  return 0.75 + ((dayT - WORK_END) / (1 - WORK_END)) * 0.25;
+}
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
 export const END_SEASON = 20; // the prototype ends after year 5
 
@@ -20,6 +28,7 @@ export interface Def {
   cost: number; // wood
   work: number; // builder-seconds to finish
   slots: number;
+  quota?: number; // default workers wanted, if fewer than slots
   desc: string;
 }
 
@@ -29,7 +38,7 @@ export const DEFS: Record<Kind, Def> = {
   field: { label: 'Wheat field', w: 12, d: 10, cost: 0, work: 12, slots: 2, desc: 'Plant in spring, harvest in autumn. Unharvested wheat rots in winter.' },
   mill: { label: 'Mill', w: 5, d: 5, cost: 15, work: 30, slots: 2, desc: 'Grinds wheat into flour, much faster than a hand quern.' },
   bakehouse: { label: 'Bakehouse', w: 6, d: 5, cost: 20, work: 30, slots: 2, desc: 'Bakes flour and firewood into bread. Quality depends on the baker.' },
-  woodcutter: { label: 'Woodcutter', w: 4, d: 4, cost: 5, work: 15, slots: 1, desc: 'Cuts wood for building, ovens and winter fires.' },
+  woodcutter: { label: 'Woodcutter', w: 4, d: 4, cost: 5, work: 15, slots: 2, quota: 1, desc: 'Cuts wood for building, ovens and winter fires.' },
 };
 
 export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse'];
@@ -38,12 +47,12 @@ export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 's
 export const MILL = { in: 5, out: 5, secs: 8 };
 export const QUERN = { in: 5, out: 5, secs: 26 }; // hand quern at home
 export const BAKE = { flour: 5, wood: 1, out: 10, secs: 14 };
-export const CHOP = { secs: 12, out: 6 };
-export const FIELD = { plantWork: 40, tendMax: 40, baseYield: 45, harvestSecs: 4, harvestStep: 5 };
-export const GARDEN_PER_HOUSE = 2;
+export const CHOP = { secs: 12, out: 4 };
+export const FIELD = { plantWork: 110, tendMax: 110, baseYield: 125, harvestSecs: 4, harvestStep: 5 };
+export const GARDEN_PER_HOUSE = 5;
 export const GARDEN_PER_GARDENER = 3;
-export const WINTER_WOOD_PER_HOUSE = 4;
-export const EAT = { adult: 3, child: 1.5, vegShare: 0.3 };
+export const WINTER_WOOD_PER_HOUSE = 10;
+export const EAT = { adult: 8.5, child: 4.25, vegShare: 0.3 };
 export const SPOIL = { bread: 0.35, veg: 0.25 };
 
 export const TRAITS: Record<string, { desc: string; speed?: number; learn?: number }> = {
@@ -136,7 +145,9 @@ export const START_ROADS: number[][] = [
   [16, 0, 18, 7, 20, 13],
 ];
 
-export const START_STOCK = { wheat: 40, flour: 10, wood: 40, veg: 20, bread: [10, 30, 0] as [number, number, number] };
+export const START_STOCK = { wheat: 110, flour: 25, wood: 80, veg: 50, bread: [25, 80, 0] as [number, number, number] };
+export const EAST_REQUESTS = [40, 55, 55];
+export const ALLIANCE_WHEAT = 55;
 
 /** Front direction for a quarter-turn rotation. */
 export function front(rot: number): [number, number] {

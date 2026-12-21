@@ -1,5 +1,5 @@
 // DOM interface: top bar, Eastmere panel, chronicle, info cards, build bar, event cards.
-import { BUILDABLE, DEFS, DAY_SECS, SEASONS, TRAITS } from '../sim/data';
+import { BUILDABLE, DEFS, DAY_SECS, DAYS_PER_SEASON, FIELD, SEASON_SECS, SEASONS, TRAITS, sunT } from '../sim/data';
 import { moodLabel } from '../sim/sim';
 import type { Building, Card, Kind, UIState, VillagerView } from '../sim/types';
 
@@ -118,12 +118,13 @@ export class UI {
   private renderTop(s: UIState) {
     const st = s.stock;
     const bread = st.bread[0] + st.bread[1] + st.bread[2];
-    const dayT = (s.t % DAY_SECS) / DAY_SECS;
-    const night = dayT < 0.2 || dayT > 0.85;
+    const dayT = sunT((s.t % DAY_SECS) / DAY_SECS);
+    const night = dayT < 0.24 || dayT > 0.76;
+    const day = Math.floor((s.t % SEASON_SECS) / DAY_SECS) + 1;
     const sp = (v: number, l: string) => `<button data-act="speed" data-v="${v}" class="${s.speed === v ? 'on' : ''}">${l}</button>`;
     const low = (n: number, lim: number) => (n < lim ? ' class="low"' : '');
-    this.set('top', `<span class="date">${night ? '🌙' : '☀️'} ${SEASONS[s.season % 4]}, Year ${Math.floor(s.season / 4) + 1}</span>
-      <span class="speed">${sp(0, '⏸')}${sp(1, '1×')}${sp(2, '2×')}${sp(4, '4×')}</span>
+    this.set('top', `<span class="date">${night ? '🌙' : '☀️'} ${SEASONS[s.season % 4]}, Year ${Math.floor(s.season / 4) + 1} <small class="dim">day ${day}/${DAYS_PER_SEASON}</small></span>
+      <span class="speed">${sp(0, '⏸')}${sp(1, '1×')}${sp(2, '2×')}${sp(4, '4×')}${sp(8, '8×')}</span>
       <span class="res">
         <span${low(st.wheat, 10)}>🌾 ${Math.floor(st.wheat)}</span>
         <span${low(st.flour, 5)}>Flour ${Math.floor(st.flour)}</span>
@@ -202,7 +203,9 @@ export class UI {
     const def = DEFS[b.kind];
     const workers = (s.workers[b.id] ?? []).map((id) => s.villagers.find((v) => v.id === id)).filter((v): v is VillagerView => !!v);
     const lines: string[] = [];
-    if (b.built < 1) lines.push(`Under construction: ${Math.round(b.built * 100)}%`);
+    const bar = (label: string, f: number) => `${label}: <b>${Math.round(f * 100)}%</b><div class="skill"><i style="width:${Math.round(f * 100)}%"></i></div>`;
+    if (b.built < 1) lines.push(bar(workers.length ? 'Construction' : 'Construction (waiting for builders)', b.built));
+    else if (s.progress[b.id] != null) lines.push(bar(b.kind === 'bakehouse' ? 'Current batch of bread' : b.kind === 'woodcutter' ? 'Chopping' : 'Current batch', s.progress[b.id]));
     if (b.kind === 'house') {
       const fam = s.families.find((f) => f.id === b.familyId);
       const people = s.villagers.filter((v) => v.home === b.name);
@@ -214,7 +217,8 @@ export class UI {
     if (b.kind === 'mill') lines.push(`Wheat ${b.inp.wheat} → Flour ${b.out.flour}`);
     if (b.field && b.built >= 1) {
       const season = s.season % 4;
-      lines.push(season === 0 ? `Planted: ${Math.round(b.field.planted * 100)}%` : season === 2 ? `Wheat left to harvest: ${b.field.remaining}` : season === 1 ? 'The wheat is growing.' : 'Fallow for winter.');
+      const f = b.field;
+      lines.push(season === 0 ? bar('Planted', f.planted) : season === 2 ? (f.yieldTotal ? bar('Harvested', 1 - f.remaining / f.yieldTotal) + `<span class="dim">${f.remaining} wheat still in the field</span>` : 'Nothing was planted this year.') : season === 1 ? bar('Tended', f.tended / FIELD.tendMax) : 'Fallow for winter.');
     }
     if (b.status && b.built >= 1 && b.kind !== 'house') lines.push(`<span class="dim">${b.status}</span>`);
     if (b.made) lines.push(`<span class="dim">Made so far: ${b.made}</span>`);
