@@ -38,7 +38,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - [PROPOSED] **Installable web app (PWA):** a manifest + service worker so players **Add to Home Screen** for full-screen play (Safari can't go full-screen otherwise), offline play, and safer storage.
 - [PROPOSED] **Saves:** stored in the browser (IndexedDB), plus **export/import to a file**, because Safari can clear website data after a week or so of not visiting.
 - [PROPOSED] **Orientation:** a web page can't force landscape on iPhone, so an upright phone shows the portrait check-in mode (or a "rotate your device" screen until that exists).
-- [PROPOSED] **Device test first:** before the prototype, a grey-box test on the foldable: ~300 blocky villagers walking, a moving sun with shadows, snow building up on placeholder buildings. Confirms Safari performance on the target device.
+- **Device test: passed** (2026-12-21). Grey-box town on the foldable: steady 60 fps with 300, 600 and 1000 villagers, shadows, seasons and snow, both in Safari and as a Home Screen app. Inner display is 951 × 669 pt in landscape (aspect ≈ 1.42, nearly tablet-shaped), so layouts can use more vertical space than a typical phone game. Device details are in `CLAUDE.md`.
 
 ## 4. Player role [DECIDED]
 

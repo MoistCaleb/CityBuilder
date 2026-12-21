@@ -6,7 +6,12 @@ Phone-first medieval town builder. The design lives in `GAME_DESIGN.md` (legend:
 - **Primary device: the owner's "iPhone Duo"**, a foldable iPhone. Play happens on the **wide inner display in landscape**.
 - Folded (outer screen) or any phone held upright = portrait. Portrait is reserved for a later "check-in" mode (chronicle, notables, decisions); until then it shows a "turn your phone sideways" screen.
 - Played in **iPhone Safari**, ideally added to the Home Screen (full-screen, safer storage). Safari can't force landscape or go full-screen on a normal page.
-- Exact screen sizes: not yet recorded. The device test's stats overlay shows viewport, devicePixelRatio and screen size; record them here once the owner reports them.
+- **Measured sizes** (device test, 2026-12-21), in CSS points, devicePixelRatio **3**:
+  - Inner display, landscape, **Home Screen app: 951 × 669** (full screen). Aspect ≈ 1.42 — much squarer than a normal phone in landscape (~2.1), closer to a small tablet.
+  - Inner display, landscape, **Safari: 951 × 585** (Safari's toolbar takes ~84 pt at the top).
+  - Outer display (folded), portrait: **≈ 466 × 678**. Note `screen.width/height` reports these outer-display numbers even when unfolded, so don't use `screen.*` to detect the inner display; use `window.innerWidth/innerHeight`.
+  - Home Screen app: the status pill (time, battery, Wi-Fi) floats over the **top-right corner**, about 75 × 115 pt. Keep UI out of that corner; the top-left is clear.
+- **Performance:** steady **60 fps** at 300, 600 and 1000 villagers with shadows on and 2× render resolution (1902 × 1338 render). Native 3× not yet tried. Three.js on this device is confirmed.
 
 ## Tech
 - Three.js + TypeScript + Vite, deployed to GitHub Pages by `.github/workflows/deploy.yml` on push to `main`.
