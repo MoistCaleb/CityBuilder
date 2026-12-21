@@ -24,6 +24,8 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 ## 3. Platform & controls [DECIDED]
 
 - **Phone first** (iPhone). Touch controls are designed in from day one, not ported.
+- **Landscape first** [DECIDED]. The main target is the wide inner display of a foldable iPhone; regular iPhones also play in landscape. Layouts (town view, battles, menus) are designed horizontal from the start.
+- [PROPOSED] **Portrait "check-in" mode** on the folded outer screen or a regular phone held upright: read the chronicle, review notables, answer pending decisions and seasonal summaries, without the full town view.
 - [PROPOSED] Top-down 2D view. Drag to draw roads, tap to place buildings, tap villagers to inspect.
 - [PROPOSED] Seasons as the main pacing unit, so the game suits short sessions.
 
@@ -494,7 +496,7 @@ Buildings that don't produce goods. They **cover an area** (walking distance, so
 ### 12.5 Political meddling [PROPOSED]
 - Neighbors can fund a rival family, spread unrest, or back a coup to install a friendly leader. The player can do the same to them.
 
-### 12.6 Combat [DECIDED: light tactical layer; design below PROPOSED]
+### 12.6 Combat [DECIDED]
 
 Soldiers are villagers; battle deaths take skills and family futures with them, so **war always costs knowledge**. Combat has three layers: **campaign** (the regional map), **battle** (a 2–3 minute tactical fight) and **aftermath** (the chronicle and the map remember).
 
@@ -520,7 +522,7 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
 - **Siege equipment** is built, not crewed by a unit type: ladders (1), ram (2), siege towers and trebuchets (4, need planks, iron and engineering knowledge).
 
 #### 12.6.3 The battlefield (lanes)
-- The field is **three lanes (left, center, right)** in **portrait view**: your army at the bottom, the enemy at the top. Each lane has a few rows of depth, plus a **reserve slot** behind the line.
+- The field is **three lanes (top, middle, bottom)** in **landscape view**: your army on the left, the enemy on the right, advancing across the screen. Each lane has a few columns of depth, plus a **reserve slot** behind your line.
 - Each lane has one terrain type, set by where the battle happens:
 
 | Terrain | Effect |
@@ -624,7 +626,7 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
 
 - Time scale exact values (approach and starting numbers decided, section 7; tune in playtesting).
 - Setting details (section 13.1).
-- Combat design review (section 12.6) and its exact numbers.
+- Combat exact numbers (section 12.6.11; tune in playtesting).
 
 - Art style for phone.
 
