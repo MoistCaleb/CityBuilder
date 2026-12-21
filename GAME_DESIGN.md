@@ -157,7 +157,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 
 ### 11.1 Scope [DECIDED]
 - Deep production chains are a core pillar.
-- **About 30–50 goods.** Depth comes from **quality and knowledge**, not item count.
+- **About 50–55 goods** (54 in 11.9; raised from 30–50 to fit silver, jewelry, coin, straw and horses). Depth comes from **quality and knowledge**, not item count.
 
 ### 11.2 Who builds what [DECIDED]
 - **The player builds most production and lifestyle buildings directly**: mills, ovens, charcoal piles, mines, smelters, book makers, religious buildings, markets, wells, taverns, and so on.
@@ -208,11 +208,11 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - **Player levers**: land laws (protect smallholders vs. allow free sale), ruling on disputes, reserving zones.
 - **On the map**: neighborhoods visibly change hands; a powerful family's compound grows over the years. Feeds "the map remembers."
 
-### 11.9 Goods & buildings [PROPOSED]
+### 11.9 Goods & buildings [DECIDED]
 
-**49 goods** (one slot spare under the 50 cap). Era = when the good first appears (see 13.1). "Backyard" = can be made at home in a family's backyard (see 11.9.1); "—" = player-built only.
+**54 goods.** Era = when the good first appears (see 13.1). "Backyard" = can be made at home in a family's backyard (see 11.9.1); "—" = player-built only.
 
-#### Raw & extracted (7)
+#### Raw & extracted (8)
 | Good | Era | Made from | Backyard | Player building | Used for |
 |---|---|---|---|---|---|
 | Wood | 1 | Trees | — | Woodcutter's camp; Forester (replants) | Firewood, charcoal, planks, tools, construction |
@@ -220,13 +220,15 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 | Clay | 1 | Clay banks | — | Clay pit | Pottery, bricks & tiles |
 | Iron ore | 1 | Bog (anywhere wet, slow); hills (era 3) | — | Bog iron diggings; Iron mine (3) | Iron |
 | Salt | 2 | Salt spring or coast (map-dependent), or trade | — | Salt works | Preserved food, cheese |
+| Silver | 2 | Hills (map-dependent); ruins; trade | — | Silver mine; Ruin salvage camp | Coin, jewelry |
 | Sand | 3 | Riverbanks | — | Sand pit | Mortar, glass |
 | Coal | 4 | Hills | — | Coal mine | Fuel (alternative to charcoal) |
 
-#### Farm, animals & wild (10)
+#### Farm, animals & wild (12)
 | Good | Era | Made from | Backyard | Player building | Used for |
 |---|---|---|---|---|---|
 | Grain | 1 | Fields | — | Farm field | Flour, ale |
+| Straw | 1 | Byproduct of grain harvest | — | Farm field | Thatch roofs, bedding, animal fodder |
 | Vegetables | 1 | Gardens; foraging | Garden | Forager's hut; Market garden | Food (variety) |
 | Livestock | 1 | Animals | Pen (pigs, goats, a few sheep) | Pasture | Meat & hides (via butcher), wool, cheese |
 | Wool | 1 | Sheep | Pen | Pasture | Yarn |
@@ -236,6 +238,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 | Flax | 2 | Fields | Garden (small) | Flax field | Yarn (alternative to wool) |
 | Honey | 2 | Bees | Garden (hives) | Apiary | Food (variety), medicine, mead (ale variant) |
 | Wax | 2 | Bees | Garden (hives) | Apiary | Candles |
+| Horses | 3 | Breeding stock + grain/straw fodder | — | Stud farm; Stables | Cavalry, horse carts (faster hauling), plowing, faster envoys |
 
 #### Food & drink (5)
 | Good | Era | Made from | Backyard | Player building | Used for |
@@ -265,6 +268,12 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 | Carts | 2 | Planks + iron | — | Wheelwright | Haulers, storehouses, trade caravans |
 | Armor | 3 | Iron/steel + leather | — | Armorer | Soldiers |
 | Steel | 4 | Iron + charcoal + **steel knowledge** | — | Finery forge | Best tools, weapons, armor |
+
+#### Money & precious goods (2)
+| Good | Era | Made from | Backyard | Player building | Used for |
+|---|---|---|---|---|---|
+| Coin | 2 | Silver | — | Mint | Money (11.10). Before a mint exists, silver by weight is used. |
+| Jewelry | 3 | Silver (+ glass beads later) | Goldsmith's bench | Goldsmith | Status, dowries, diplomatic gifts, stored wealth |
 
 #### Textiles & leather (5)
 | Good | Era | Made from | Backyard | Player building | Used for |
@@ -317,6 +326,8 @@ Trade-only goods give diplomacy a reason to exist: some things the town can neve
 | Stone | Quarry vs. ruin salvage | Salvage is fast and may turn up relics or knowledge, but runs out |
 | Iron ore | Bog diggings vs. mine | Bog works anywhere wet but is slow; mines need hills and era 3 |
 | Planks | Sawpit vs. water sawmill | Labor-heavy vs. needs a river and knowledge |
+| Roofing | Straw thatch vs. bricks & tiles | Thatch is cheap and early but catches fire easily (11.11) |
+| Hauling | On foot → hand carts → horse carts | Each step faster, but costs carts, horses and fodder |
 
 #### 11.9.4 Rediscovered knowledge gates
 Learned from the ruins, neighbors or captives (11.3): **cut stone (masonry), mortar, water mill, steel, glass, writing (books)**. Losing every holder of one stops that good, unless it's been written down.
@@ -336,11 +347,92 @@ Families avoid living near these unless their trade needs it (11.2):
 | Health | Medicine |
 | Leisure | Ale (tavern, festivals) |
 | Faith | Candles, relics, wine (later) |
-| Status | Fine clothes, furniture, pottery (fine+), glass, books, wine, spices |
+| Status | Fine clothes, furniture, jewelry, pottery (fine+), glass, books, wine, spices |
 
-#### 11.9.7 Still open
-- **Money/coin**: is there currency (family wealth for oligarchies, buyouts, debt), or barter only?
-- **The spare 50th slot**: candidates are silver/jewelry (status, coin), straw/thatch (roofing) or horses (cavalry, faster carts).
+Some needs are met by **services** rather than goods (water, safety, burial, learning): see 11.11.
+
+### 11.10 Money
+
+#### 11.10.1 Core [DECIDED]
+- **Families have money.** Wealth is real and separate per family; it drives oligarchies, land buyouts, debt and bribery.
+
+#### 11.10.2 How it works [PROPOSED]
+- **Two currencies, two jobs:** **influence** is the player's political voice (11A); **coin** is the economy's money (families and the town treasury). They don't convert directly.
+- **Money is physical.** Early on, silver by weight; once a **mint** exists (era 2–3), coin. Coin sits in the treasury and in family homes, so it can be stolen, looted in war or carried off by emigrating families.
+- **Families earn** by selling backyard surplus at the market, wages from working player buildings, and rent from land they own.
+- **Families spend** on needs and luxuries at the market, land, dowries, bribes and paying off debt.
+- **Family wealth tiers** (poor, comfortable, rich) set where families can settle, which status needs they have, and their political weight (merchant oligarchy seats go to the richest).
+- **Town treasury:** filled by taxes (rate set by policy or the leader). Pays wages for workers in player buildings and services, soldiers, trade with neighbors, tribute and ransoms. An empty treasury means unpaid workers: unrest, strikes, emigration.
+- **Who controls the treasury follows the government's "player power" column (8.2):** under an assembly or commune the player spends it; under a lord or tyrant the leader does, and a greedy leader skims.
+- **Building:** the player still builds with **materials and labor** (Banished-style), not coin. Coin pays for people, not bricks.
+- **Prices:** simple supply and demand at the market. Shortages raise prices, which hurts poor families first (unrest fuel).
+- **Debt** (11.8): families borrow from rich families; failing to pay forfeits land. Moneylending is how merchant families rise.
+
+### 11.11 Service buildings [PROPOSED]
+
+Buildings that don't produce goods. They **cover an area** (walking distance, so placement matters like everything else), may need **workers**, and either meet a need directly or provide something raw to the houses nearby. Houses outside coverage have that need unmet.
+
+#### 11.11.1 Water & sanitation
+| Building | Era | Workers | Provides | Notes |
+|---|---|---|---|---|
+| Well | 1 | None | Water to nearby houses | Water is coverage, not a hauled good. Brewery, tannery, dye works and bakehouse need a well or river nearby. Firefighting draws from it. |
+| Cistern | 2 | None | Water storage | Keeps wells working through drought and siege |
+| Aqueduct & fountain | 3 | 1 keeper | Water to a whole quarter | Needs **mortar knowledge**; a big pride building |
+| Latrines / cesspit | 2 | 1 (gong farmer) | Sanitation | Reduces disease; without them plague spreads faster (era 5). Smelly. |
+| Bathhouse | 3 | 1–2 | Health, leisure | Uses firewood and water |
+
+#### 11.11.2 Safety
+| Building | Era | Workers | Provides | Notes |
+|---|---|---|---|---|
+| Fire watch / bucket post | 1 | 1–2 | Fire response nearby | Needs a well in range. Fire spreads between wooden and thatch buildings; tiles and stone slow it. |
+| Watchtower | 1 | 1 | Early warning of raids, sees fires | Extends what the player can see on the map |
+| Palisade / stone walls & gate | 1 / 3 | Guards at gates | Defense | Stone walls need cut stone and mortar. Terrain in battles (12.6). |
+| Barracks | 2 | Soldiers | Trains and houses soldiers | Soldiers are villagers taken from other work |
+| Jail | 2 | 1 jailer | Holds criminals, captives, rebels | How captives are treated here affects their future loyalty (12.8) |
+
+#### 11.11.3 Life & death
+| Building | Era | Workers | Provides | Notes |
+|---|---|---|---|---|
+| Cemetery | 1 | 1 gravedigger | Burial | Without one: unhappiness and disease. **Grows visibly with every death**; family plots and notable graves are tappable (10, "the map remembers"). When full, a new one is needed. |
+| Healer's hut → Hospital | 1 / 3 | 1–3 | Care for the sick and injured | Uses medicine; hospital often run by the church |
+| Midwife | 1 | 1 | Safer births | Fewer mothers and infants lost; more children grow up |
+| Apprentice hall / school | 3 | 1 teacher | Faster skill growth for children | Teaching beyond family lines; books make it better |
+
+#### 11.11.4 Faith
+| Building | Era | Workers | Provides | Notes |
+|---|---|---|---|---|
+| Shrine | 1 | None | Basic faith | Early, small radius |
+| Chapel → Church → Cathedral | 2 / 3 / 4 | 1 / 2 / 4+ priests | Faith, festivals, pride | Uses candles, relics, wine. Cathedral is a multi-generation project. |
+| Monastery | 2 | Monks | Faith, scriptorium, hospital | Where knowledge is written down; a huge loss if it burns |
+
+#### 11.11.5 Commerce & storage
+| Building | Era | Workers | Provides | Notes |
+|---|---|---|---|---|
+| Stockpile → Storehouse | 1 / 1 | Haulers | Storage | Shortens hauling trips |
+| Granary / root cellar | 1 | None | Food storage | Slows spoilage; better with pottery |
+| Market | 2 | Traders (families' stalls) | Where families buy and sell | Center of the money economy (11.10); a magnet for merchant families |
+| Trading post | 2 | 1–2 | Trade with neighbors | Wine, spices and envoys pass through here |
+| Inn | 2 | 1–2 | Lodging for travelers and envoys | Foreign envoys stay here; better inn = better first impression |
+
+#### 11.11.6 Leisure & community
+| Building | Era | Workers | Provides | Notes |
+|---|---|---|---|---|
+| Tavern | 2 | 1–2 | Leisure | Serves ale; where grumbling and plots start (9.2) |
+| Festival green | 1 | None | Festivals, traditions | Traditions grow stronger the longer they run (11A.3) |
+
+#### 11.11.7 Government & law
+| Building | Era | Workers | Provides | Notes |
+|---|---|---|---|---|
+| Seat of power | 1 | Ruler, officials | Government | **Changes with government type**: longhouse (chieftain), manor hall (lord), temple (theocracy), guildhall (guild council), town hall (assembly), fort (military rule). A coup can mean a new seat and an old one left empty. |
+| Courthouse | 3 | 1 judge | Rules on land disputes | Cheaper influence cost for land rulings nearby |
+| Notice post / town crier | 1 | 1 crier | Faster news | Laws and announcements reach families faster |
+
+#### 11.11.8 Infrastructure
+| Building | Era | Workers | Provides | Notes |
+|---|---|---|---|---|
+| Roads (dirt → paved) | 1 / 3 | None | Faster walking | Paved roads need cut stone |
+| Bridge | 1 | None | River crossings | Wooden early, stone later; key ground in battles |
+| Ferry | 1 | 1 | River crossing before a bridge | |
 
 ## 11A. Influence
 
@@ -404,7 +496,7 @@ Families avoid living near these unless their trade needs it (11.2):
 
 ### 12.6 Combat [DECIDED: light tactical layer]
 - [PROPOSED] Soldiers are villagers; battle deaths take skills and family futures with them, so war always costs knowledge.
-- [PROPOSED] Phone-friendly tactical layer: a few unit groups (e.g. levy, archers, trained warriors), simple terrain (hills, forest, river crossings, walls), a handful of orders (advance, hold, flank, retreat). Battles last a couple of minutes. Unit quality comes from equipment quality and veteran villagers.
+- [PROPOSED] Phone-friendly tactical layer: a few unit groups (e.g. levy, archers, trained warriors; cavalry once horses exist, era 3+), simple terrain (hills, forest, river crossings, walls), a handful of orders (advance, hold, flank, retreat). Battles last a couple of minutes. Unit quality comes from equipment quality and veteran villagers.
 - [OPEN] Exact tactical design.
 
 ### 12.7 War outcomes [DECIDED]
@@ -450,7 +542,7 @@ Families avoid living near these unless their trade needs it (11.2):
 
 - Time scale exact values (approach and starting numbers decided, section 7; tune in playtesting).
 - Setting details (section 13.1).
-- Goods list review (section 11.9), money/coin, and the spare 50th goods slot (11.9.7).
+- Money details (11.10.2) and service buildings (11.11) to review.
 - Exact tactical combat design (section 12.6).
 
 - Art style for phone.
