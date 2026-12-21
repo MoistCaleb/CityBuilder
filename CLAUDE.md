@@ -15,5 +15,7 @@ Phone-first medieval town builder. The design lives in `GAME_DESIGN.md` (legend:
 
 ## Tech
 - Three.js + TypeScript + Vite, deployed to GitHub Pages by `.github/workflows/deploy.yml` on push to `main`.
-- Simulation runs in a Web Worker (`src/sim.worker.ts`); the main thread only renders.
+- Simulation runs in a Web Worker (`src/sim/worker.ts` → `src/sim/sim.ts`); the main thread only renders (`src/render/`) and runs the DOM UI (`src/ui/`). All sim state is plain JSON (saved to localStorage each season).
+- `index.html` is the game; `test.html` is the device performance test.
+- To balance-test the sim without a browser: import `Sim` from `src/sim/sim.ts` in a small script, auto-answer `sim.s.cards`, call `sim.tick(0.05)` in a loop, and run it with `npx tsx`.
 - `npm run dev` to develop, `npm run build` to type-check and build into `dist/`.

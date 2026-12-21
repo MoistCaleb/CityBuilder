@@ -1,0 +1,1070 @@
+// The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import {
+  BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DEFS, EAST_EDGE, EAST_FAMILY, END_SEASON, FIELD,
+  EAT, GARDEN_PER_HOUSE, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_BUILDINGS, START_FAMILIES, START_ROADS, START_STOCK,
+  START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, WORK_END, WORK_START, BOY_NAMES, GIRL_NAMES, footprint, front,
+} from './data';
+import { Grid, N } from './grid';
+import type {
+  BreadQ, Building, Card, Carry, FromSim, Job, Kind, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
+} from './types';
+import { CARRY_CODES, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from './types';
+
+const QUALITY = ['crude', 'fine', 'masterwork'];
+const qName = (skill: number) => QUALITY[skill >= 75 ? 2 : skill >= 40 ? 1 : 0];
+const emptyStats = (): SeasonStats => ({ baked: [0, 0, 0], flour: 0, wheat: 0, wood: 0, eaten: { bread: 0, veg: 0 }, hungry: 0, notes: [] });
+const breadSum = (b: BreadQ) => b[0] + b[1] + b[2];
+
+export class Sim {
+  s!: SimState;
+  grid = new Grid();
+  speed = 1;
+  private lastCardId = '';
+
+  constructor(private post: (m: FromSim, transfer?: Transferable[]) => void) {}
+
+  // ---------------------------------------------------------------- setup
+  newGame() {
+    const s: SimState = {
+      version: 1, t: DAY_SECS * 0.24, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
+      villagers: [], buildings: [], families: START_FAMILIES.map((f) => ({ ...f })), roads: [],
+      stock: { ...START_STOCK, bread: [...START_STOCK.bread] as BreadQ },
+      chronicle: [], east: { opinion: 40, request: null, married: null },
+      flags: { gardenWork: 0 }, bonus: { tools: false, seed: false }, stats: emptyStats(),
+      totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0,
+    };
+    this.s = s;
+    for (const b of START_BUILDINGS) {
+      const nb = this.makeBuilding(b.kind, b.x, b.z, b.rot);
+      nb.built = 1;
+      nb.name = b.name;
+      nb.history = b.history;
+      nb.familyId = b.fam ?? null;
+    }
+    for (const r of START_ROADS) s.roads.push({ id: s.nextId++, pts: [...r] });
+    const keyToId: Record<string, number> = {};
+    for (const sv of START_VILLAGERS) keyToId[sv.key] = s.nextId++;
+    for (const sv of START_VILLAGERS) {
+      const home = s.buildings.find((b) => b.familyId === sv.fam)!;
+      const v = this.makeVillager(keyToId[sv.key], sv.name, sv.fam, sv.male, sv.age, home.id);
+      v.traits = sv.traits;
+      v.skill = sv.skill ?? 0;
+      v.spouseId = sv.spouse ? keyToId[sv.spouse] : null;
+      v.parents = (sv.parents ?? []).map((k) => keyToId[k]);
+    }
+    this.rebuildGrid();
+    s.brenDeathT = SEASON_SECS * (8 + Math.floor(this.rand() * 3) + 0.3 + this.rand() * 0.4);
+    this.log('Spring, Year 1. Five families keep the old town alive.', true);
+    this.log("The Harrows' mill burned last winter. Alda grinds grain by hand.");
+    this.log('Old Bren Ashford is the only one who knows how to bake fine bread.');
+    s.cards.push({
+      id: 'intro', kind: 'intro', title: 'Five families, one baker',
+      body: `<p>You are the town. Families live, work, age and die; the town goes on.</p>
+        <p><b>Old Bren Ashford</b> is 58 and the only one who knows how to bake fine bread. When he dies, his craft dies with him, unless someone has learned it.</p>
+        <p>Grain becomes flour at the mill, flour becomes bread at the bakehouse. Villagers carry everything on foot, so <b>distance matters</b>; roads make them faster.</p>
+        <p class="dim">One finger pans, pinch zooms, twist rotates. Tap anyone to see their life. The game pauses for big moments.</p>`,
+      options: [{ id: 'ok', label: 'Begin' }],
+    });
+    this.queueApprentice();
+    this.assignJobs();
+  }
+
+  load(json: string) {
+    const s = JSON.parse(json) as SimState;
+    if (s.version !== 1) throw new Error('old save');
+    this.s = s;
+    this.rebuildGrid();
+  }
+
+  rand() {
+    let t = (this.s.rng = (this.s.rng + 0x6d2b79f5) | 0);
+    t = Math.imul(t ^ (t >>> 15), 1 | t);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  private makeBuilding(kind: Kind, x: number, z: number, rot: number): Building {
+    const b: Building = {
+      id: this.s.nextId++, kind, x, z, rot, built: 0, quota: DEFS[kind].slots, name: DEFS[kind].label,
+      history: '', familyId: null, inp: { wheat: 0, flour: 0, wood: 0 }, out: { flour: 0, bread: [0, 0, 0] },
+      field: kind === 'field' ? { planted: 0, tended: 0, yieldTotal: 0, remaining: 0 } : null,
+      lastWork: -99, made: 0, status: '',
+    };
+    this.s.buildings.push(b);
+    return b;
+  }
+
+  private makeVillager(id: number, name: string, familyId: number, male: boolean, age: number, homeId: number): Villager {
+    const home = this.s.buildings.find((b) => b.id === homeId)!;
+    const [dx, dz] = this.door(home);
+    const v: Villager = {
+      id, name, familyId, male, age, traits: [], skill: 0, mood: 60, grief: 0, hungry: 0, sick: 0, alive: true, gone: false,
+      job: null, jobB: null, apprentice: false, spouseId: null, parents: [], homeId,
+      x: dx + (this.rand() - 0.5) * 2, z: dz + (this.rand() - 0.5) * 2, heading: 0, path: [], pathI: 0,
+      inside: false, away: false, carry: null, plan: [], stepT: 0, learnT: 0, bornT: this.s.t,
+    };
+    this.s.villagers.push(v);
+    return v;
+  }
+
+  rebuildGrid() {
+    const g = this.grid;
+    g.block.fill(0); g.road.fill(0); g.field.fill(0);
+    for (const b of this.s.buildings) {
+      const [w, d] = footprint(b.kind, b.rot);
+      g.rect(b.kind === 'field' ? g.field : g.block, b.x, b.z, w, d, 1);
+    }
+    for (const r of this.s.roads) g.rasterRoad(r.pts, 1);
+  }
+
+  // ---------------------------------------------------------------- helpers
+  get year() { return Math.floor(this.s.season / 4) + 1; }
+  dateLabel(season = this.s.season) { return `${SEASONS[season % 4]}, Year ${Math.floor(season / 4) + 1}`; }
+  log(text: string, big = false) {
+    this.s.chronicle.push({ date: this.dateLabel(), text, big });
+    if (this.s.chronicle.length > 200) this.s.chronicle.shift();
+  }
+  vById(id: number | null) { return id == null ? undefined : this.s.villagers.find((v) => v.id === id); }
+  bById(id: number | null) { return id == null ? undefined : this.s.buildings.find((b) => b.id === id); }
+  fullName(v: Villager) { return `${v.name} ${this.s.families.find((f) => f.id === v.familyId)?.name ?? ''}`.trim(); }
+  present() { return this.s.villagers.filter((v) => v.alive && !v.gone); }
+  bren() { return this.s.villagers.find((v) => v.name === 'Bren' && v.familyId === 1); }
+  apprentice() { return this.present().find((v) => v.apprentice); }
+  isWorkHours() { const d = (this.s.t % DAY_SECS) / DAY_SECS; return d >= WORK_START && d <= WORK_END; }
+
+  door(b: Building): [number, number] {
+    const [w, d] = footprint(b.kind, b.rot);
+    const [fx, fz] = front(b.rot);
+    const depth = fx ? w : d;
+    return [b.x + fx * (depth / 2 + 1), b.z + fz * (depth / 2 + 1)];
+  }
+  randInField(b: Building): [number, number] {
+    const [w, d] = footprint(b.kind, b.rot);
+    return [b.x + (this.rand() - 0.5) * (w - 2), b.z + (this.rand() - 0.5) * (d - 2)];
+  }
+  nearestStore(x: number, z: number) {
+    let best: Building | undefined, bd = Infinity;
+    for (const b of this.s.buildings) {
+      if (b.kind !== 'storehouse' || b.built < 1) continue;
+      const d = Math.hypot(b.x - x, b.z - z);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best!;
+  }
+  speedFactor(v: Villager) {
+    let f = 0.8 + 0.4 * (v.mood / 100);
+    for (const t of v.traits) f *= TRAITS[t]?.speed ?? 1;
+    if (this.s.bonus.tools) f *= 1.15;
+    if (v.name === 'Bren' && v.familyId === 1 && this.s.flags.brenFrail) f *= 0.7;
+    return f;
+  }
+  qualityOf(skill: number): 0 | 1 | 2 {
+    const r = skill + (this.rand() - 0.5) * 16;
+    return r < 40 ? 0 : r < 75 ? 1 : 2;
+  }
+
+  // ---------------------------------------------------------------- main loop
+  tick(dt: number) {
+    const s = this.s;
+    if (s.cards.length || this.speed === 0) return;
+    s.t += dt;
+    if (Math.floor(s.t / SEASON_SECS) > s.season) {
+      this.endSeason();
+      s.season++;
+      this.startSeason();
+      this.post({ type: 'save', data: JSON.stringify(s), label: this.dateLabel() });
+    }
+    const bren = this.bren();
+    if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
+    for (const v of s.villagers) if (v.alive && !v.gone) this.updateVillager(v, dt);
+    const ready = this.canSend();
+    if (ready && !s.flags.sendReady) this.post({ type: 'toast', text: 'Enough fine bread for Eastmere. Send it from the Eastmere panel.' });
+    s.flags.sendReady = ready;
+  }
+
+  private updateVillager(v: Villager, dt: number) {
+    if (!v.plan.length) this.plan(v);
+    const st = v.plan[0];
+    if (!st) return;
+    switch (st.t) {
+      case 'walk': {
+        if (!v.path.length) { v.path = this.grid.findPath(v.x, v.z, st.x, st.z); v.pathI = 0; }
+        let budget = this.grid.speedAt(v.x, v.z) * (v.age < 10 ? 0.8 : 1) * dt;
+        while (budget > 0 && v.pathI * 2 < v.path.length) {
+          const tx = v.path[v.pathI * 2], tz = v.path[v.pathI * 2 + 1];
+          const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
+          if (d <= budget) { v.x = tx; v.z = tz; budget -= d; v.pathI++; }
+          else { v.x += (dx / d) * budget; v.z += (dz / d) * budget; v.heading = Math.atan2(dx, dz); budget = 0; }
+          if (d > 0.01) v.heading = Math.atan2(dx, dz);
+        }
+        if (v.pathI * 2 >= v.path.length) this.nextStep(v);
+        break;
+      }
+      case 'work': {
+        const b = this.bById(st.b);
+        if (b) b.lastWork = this.s.t;
+        v.stepT += dt;
+        if (v.apprentice && st.op === 'batch') {
+          const bren = this.bren();
+          if (bren?.alive && bren.plan[0]?.t === 'work' && (bren.plan[0] as { b: number }).b === st.b) v.learnT += dt;
+        }
+        if (v.stepT >= st.secs) { this.doWork(v, st.op, b); this.nextStep(v); }
+        break;
+      }
+      case 'wait':
+        v.stepT += dt;
+        if (v.stepT >= st.secs) this.nextStep(v);
+        break;
+      case 'away':
+        v.away = true;
+        v.stepT += dt;
+        if (v.stepT >= st.secs) { v.away = false; v.carry = null; this.nextStep(v); }
+        break;
+      case 'take': this.doTake(v, st.from, st.want); this.nextStep(v); break;
+      case 'put': this.doPut(v, st.to); this.nextStep(v); break;
+      case 'enter': v.inside = true; this.nextStep(v); break;
+      case 'exit': {
+        v.inside = false;
+        const home = this.bById(v.homeId);
+        if (home) { const [x, z] = this.door(home); v.x = x; v.z = z; }
+        this.nextStep(v);
+        break;
+      }
+      case 'depart':
+        v.gone = true;
+        v.plan = [];
+        this.assignJobs();
+        break;
+    }
+  }
+
+  private nextStep(v: Villager) {
+    v.plan.shift();
+    v.stepT = 0;
+    v.path = [];
+    v.pathI = 0;
+    if (!v.plan.length && v.job === 'envoy') { v.job = null; this.assignJobs(); }
+  }
+
+  // ---------------------------------------------------------------- planning
+  private walkTo(x: number, z: number): Step { return { t: 'walk', x, z }; }
+  private walkB(b: Building): Step { const [x, z] = this.door(b); return this.walkTo(x, z); }
+
+  private plan(v: Villager) {
+    const home = this.bById(v.homeId);
+    if (v.job === 'envoy') { v.job = null; this.assignJobs(); return; }
+    if (v.sick > 0 || !this.isWorkHours()) {
+      if (!v.inside && home) v.plan = [this.walkB(home), { t: 'enter' }];
+      else v.plan = [{ t: 'wait', secs: 3 }];
+      return;
+    }
+    if (v.inside) { v.plan = [{ t: 'exit' }]; return; }
+    if (v.carry) { const st = this.nearestStore(v.x, v.z); v.plan = [this.walkB(st), { t: 'put', to: 'stock' }]; return; }
+    const b = this.bById(v.jobB);
+    switch (v.job) {
+      case 'child': {
+        const [hx, hz] = home ? this.door(home) : [v.x, v.z];
+        v.plan = [this.walkTo(hx + (this.rand() - 0.5) * 12, hz + (this.rand() - 0.5) * 12), { t: 'wait', secs: 2 + this.rand() * 4 }];
+        return;
+      }
+      case 'baker':
+      case 'miller':
+        if (b) return this.planProduce(v, b);
+        break;
+      case 'farmer':
+        if (b) return this.planFarm(v, b);
+        break;
+      case 'woodcutter':
+        if (b) {
+          const a = this.rand() * Math.PI * 2, r = 6 + this.rand() * 8;
+          const st = this.nearestStore(b.x, b.z);
+          v.plan = [this.walkTo(b.x + Math.cos(a) * r, b.z + Math.sin(a) * r),
+            { t: 'work', b: b.id, secs: CHOP.secs / this.speedFactor(v), op: 'chop' }, this.walkB(st), { t: 'put', to: 'stock' }];
+          return;
+        }
+        break;
+      case 'builder':
+        if (b && b.built < 1) {
+          const target: Step = b.kind === 'field' ? this.walkTo(...this.randInField(b)) : this.walkB(b);
+          v.plan = [target, { t: 'work', b: b.id, secs: 6, op: 'build' }];
+          return;
+        }
+        break;
+    }
+    this.planGarden(v);
+  }
+
+  private planGarden(v: Villager) {
+    const home = this.bById(v.homeId);
+    if (!home) { v.plan = [{ t: 'wait', secs: 5 }]; return; }
+    const [fx, fz] = front(home.rot);
+    const gx = home.x - fx * 4.5 + (this.rand() - 0.5) * 4, gz = home.z - fz * 4.5 + (this.rand() - 0.5) * 4;
+    v.plan = [this.walkTo(gx, gz), { t: 'work', b: home.id, secs: 6, op: 'garden' }];
+  }
+
+  private planProduce(v: Villager, b: Building) {
+    const s = this.s;
+    const bake = b.kind === 'bakehouse';
+    const quern = b.kind === 'house';
+    const recipe = quern ? QUERN : MILL;
+    const outN = bake ? breadSum(b.out.bread) : b.out.flour;
+    const canBatch = bake ? b.inp.flour >= BAKE.flour && b.inp.wood >= BAKE.wood : b.inp.wheat >= recipe.in;
+    const store = this.nearestStore(b.x, b.z);
+    const stockHas = bake ? s.stock.flour >= BAKE.flour && s.stock.wood >= BAKE.wood : s.stock.wheat >= recipe.in;
+    const workPoint = this.walkB(b);
+    if (outN >= CARRY_MAX || (outN > 0 && !canBatch)) {
+      v.plan = [workPoint, { t: 'take', from: b.id, want: bake ? { bread: [CARRY_MAX, CARRY_MAX, CARRY_MAX] } : { flour: CARRY_MAX } }, this.walkB(store), { t: 'put', to: 'stock' }];
+    } else if (canBatch) {
+      const secs = (bake ? BAKE.secs : recipe.secs) / this.speedFactor(v);
+      v.plan = [workPoint, { t: 'work', b: b.id, secs, op: 'batch' }];
+      b.status = bake ? 'Baking' : quern ? 'Grinding by hand' : 'Grinding';
+    } else if (stockHas) {
+      v.plan = [this.walkB(store), { t: 'take', from: 'stock', want: bake ? { flour: CARRY_MAX, wood: 2 } : { wheat: CARRY_MAX } }, workPoint, { t: 'put', to: b.id }];
+      b.status = 'Fetching ' + (bake ? 'flour' : 'wheat');
+    } else {
+      v.plan = [workPoint, { t: 'wait', secs: 6 }];
+      b.status = 'Waiting for ' + (bake ? (s.stock.flour < BAKE.flour ? 'flour' : 'firewood') : 'wheat');
+    }
+  }
+
+  private planFarm(v: Villager, b: Building) {
+    const f = b.field!;
+    const season = this.s.season % 4;
+    const sf = this.speedFactor(v);
+    if (b.built < 1) { v.plan = [this.walkTo(...this.randInField(b)), { t: 'wait', secs: 5 }]; return; }
+    if (season === 0 && f.planted < 1) {
+      v.plan = [this.walkTo(...this.randInField(b)), { t: 'work', b: b.id, secs: 5 / sf, op: 'plant' }];
+      b.status = 'Planting';
+    } else if ((season === 0 || season === 1) && f.planted > 0 && f.tended < FIELD.tendMax) {
+      v.plan = [this.walkTo(...this.randInField(b)), { t: 'work', b: b.id, secs: 5 / sf, op: 'tend' }];
+      b.status = 'Tending';
+    } else if (season === 2 && f.remaining > 0) {
+      const st = this.nearestStore(b.x, b.z);
+      v.plan = [];
+      for (let k = 0; k < CARRY_MAX / FIELD.harvestStep; k++) {
+        v.plan.push(this.walkTo(...this.randInField(b)), { t: 'work', b: b.id, secs: FIELD.harvestSecs / sf, op: 'harvest' });
+      }
+      v.plan.push(this.walkB(st), { t: 'put', to: 'stock' });
+      b.status = 'Harvesting';
+    } else {
+      b.status = season === 1 ? 'Growing' : season === 2 ? 'Harvested' : 'Fallow';
+      this.planGarden(v);
+    }
+  }
+
+  // ---------------------------------------------------------------- actions
+  private doWork(v: Villager, op: string, b: Building | undefined) {
+    const s = this.s;
+    if (!b) return;
+    switch (op) {
+      case 'batch':
+        if (b.kind === 'bakehouse') {
+          if (b.inp.flour < BAKE.flour || b.inp.wood < BAKE.wood) return;
+          b.inp.flour -= BAKE.flour; b.inp.wood -= BAKE.wood;
+          const q = this.qualityOf(v.skill);
+          b.out.bread[q] += BAKE.out; s.stats.baked[q] += BAKE.out; s.totals.baked[q] += BAKE.out; b.made += BAKE.out;
+        } else {
+          const r = b.kind === 'house' ? QUERN : MILL;
+          if (b.inp.wheat < r.in) return;
+          b.inp.wheat -= r.in; b.out.flour += r.out; s.stats.flour += r.out; b.made += r.out;
+        }
+        break;
+      case 'build':
+        if (b.built < 1) {
+          b.built = Math.min(1, b.built + (6 * this.speedFactor(v)) / DEFS[b.kind].work);
+          if (b.built >= 1) this.completeBuilding(b);
+        }
+        break;
+      case 'plant':
+        b.field!.planted = Math.min(1, b.field!.planted + 5 / FIELD.plantWork);
+        break;
+      case 'tend':
+        b.field!.tended = Math.min(FIELD.tendMax, b.field!.tended + 5);
+        break;
+      case 'harvest': {
+        const n = Math.min(FIELD.harvestStep, b.field!.remaining);
+        if (n <= 0) return;
+        b.field!.remaining -= n;
+        v.carry = v.carry ?? {};
+        v.carry.wheat = (v.carry.wheat ?? 0) + n;
+        s.stats.wheat += n;
+        b.made += n;
+        break;
+      }
+      case 'chop':
+        v.carry = { wood: CHOP.out };
+        s.stats.wood += CHOP.out;
+        b.made += CHOP.out;
+        break;
+      case 'garden':
+        s.flags.gardenWork = (s.flags.gardenWork as number) + 6;
+        break;
+    }
+  }
+
+  private doTake(v: Villager, from: number | 'stock', want: Carry) {
+    const c: Carry = v.carry ?? {};
+    if (from === 'stock') {
+      const st = this.s.stock;
+      for (const k of ['wheat', 'flour', 'wood', 'veg'] as const) {
+        const n = Math.min(want[k] ?? 0, st[k]);
+        if (n > 0) { st[k] -= n; c[k] = (c[k] ?? 0) + n; }
+      }
+    } else {
+      const b = this.bById(from);
+      if (!b) return;
+      if (want.flour) { const n = Math.min(want.flour, b.out.flour); b.out.flour -= n; c.flour = (c.flour ?? 0) + n; }
+      if (want.bread) {
+        const bread: BreadQ = c.bread ?? [0, 0, 0];
+        let room = CARRY_MAX * 2;
+        for (let q = 2; q >= 0; q--) { const n = Math.min(room, b.out.bread[q]); b.out.bread[q] -= n; bread[q] += n; room -= n; }
+        c.bread = bread;
+      }
+    }
+    v.carry = Object.keys(c).length ? c : null;
+  }
+
+  private doPut(v: Villager, to: number | 'stock') {
+    const c = v.carry;
+    if (!c) return;
+    if (to === 'stock') this.depositToStock(c);
+    else {
+      const b = this.bById(to);
+      if (b) { b.inp.wheat += c.wheat ?? 0; b.inp.flour += c.flour ?? 0; b.inp.wood += c.wood ?? 0; }
+    }
+    v.carry = null;
+  }
+
+  private depositToStock(c: Carry) {
+    const st = this.s.stock;
+    st.wheat += c.wheat ?? 0; st.flour += c.flour ?? 0; st.wood += c.wood ?? 0; st.veg += c.veg ?? 0;
+    if (c.bread) for (let q = 0; q < 3; q++) st.bread[q] += c.bread[q];
+  }
+
+  private completeBuilding(b: Building) {
+    b.built = 1;
+    const sameKind = this.s.buildings.filter((o) => o.kind === b.kind && o.built >= 1).length;
+    b.name = sameKind > 1 ? `${DEFS[b.kind].label} ${sameKind}` : `The new ${DEFS[b.kind].label.toLowerCase()}`;
+    b.history = `Built in ${this.dateLabel()}.`;
+    this.log(`${b.name} is finished.`);
+    this.s.stats.notes.push(`Finished: ${b.name}.`);
+    if (b.kind === 'mill' && !this.s.flags.millBuilt) {
+      this.s.flags.millBuilt = true;
+      this.log('The Harrows have a mill again.');
+    }
+    this.assignJobs();
+  }
+
+  // ---------------------------------------------------------------- jobs
+  assignJobs() {
+    const s = this.s;
+    const season = s.season % 4;
+    const pool: Villager[] = [];
+    for (const v of this.present()) {
+      if (v.job === 'envoy') continue;
+      if (v.age < 14 && !v.apprentice) { this.setJob(v, 'child', null); continue; }
+      pool.push(v);
+    }
+    const taken = new Set<number>();
+    const fill = (b: Building | null, job: Job, n: number, pref: (v: Villager) => number, forced: Villager[] = []) => {
+      for (const v of forced) { if (n <= 0) break; if (taken.has(v.id)) continue; taken.add(v.id); this.setJob(v, job, b?.id ?? v.homeId); n--; }
+      const cands = pool.filter((v) => !taken.has(v.id) && !(v.age < 14 && !v.apprentice));
+      cands.sort((a, c) => score(a) - score(c));
+      function score(v: Villager) { return (v.job === job && v.jobB === (b?.id ?? v.homeId) ? -100 : 0) + pref(v); }
+      for (const v of cands.slice(0, Math.max(0, n))) { taken.add(v.id); this.setJob(v, job, b?.id ?? v.homeId); }
+    };
+    const famPref = (fam: number) => (v: Villager) => (v.familyId === fam ? -50 : 0) + (v.age > 55 ? 20 : 0);
+    const built = (k: Kind) => s.buildings.filter((b) => b.kind === k && b.built >= 1);
+
+    // Bakers: Bren and his apprentice always work his ovens.
+    const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
+    for (const b of built('bakehouse')) {
+      const forced = b === ash ? [this.bren(), this.apprentice()].filter((v): v is Villager => !!v?.alive && !v.gone) : [];
+      fill(b, 'baker', b.quota, (v) => -v.skill + (v.familyId === 1 ? -20 : 0) + (v.apprentice ? 999 : 0), forced);
+    }
+    // Millers: the mill, or Alda's hand quern at home until there is one.
+    const mills = built('mill');
+    if (mills.length) for (const b of mills) fill(b, 'miller', b.quota, famPref(4));
+    else {
+      const harrowHome = s.buildings.find((b) => b.kind === 'house' && b.familyId === 4);
+      const cand = pool.filter((v) => !taken.has(v.id) && v.familyId === 4).sort((a, c) => (a.name === 'Alda' ? -1 : 0) - (c.name === 'Alda' ? -1 : 0))[0]
+        ?? pool.filter((v) => !taken.has(v.id))[0];
+      if (cand) { taken.add(cand.id); this.setJob(cand, 'miller', harrowHome?.id ?? cand.homeId); }
+    }
+    if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota, (v) => (v.familyId === 2 || v.familyId === 3 || v.familyId === 6 ? -50 : 0));
+    let builders = 3;
+    for (const b of s.buildings.filter((o) => o.built < 1)) {
+      const n = Math.min(builders, 2);
+      fill(b, 'builder', n, (v) => (v.age > 55 ? 30 : 0));
+      builders -= n;
+      if (builders <= 0) break;
+    }
+    for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota, famPref(5));
+    for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
+  }
+
+  private setJob(v: Villager, job: Job, b: number | null) {
+    if (v.job === job && v.jobB === b) return;
+    v.job = job;
+    v.jobB = b;
+    if (!v.inside && !v.away) {
+      if (v.carry) { this.depositToStock(v.carry); v.carry = null; }
+      v.plan = []; v.path = []; v.stepT = 0;
+    }
+  }
+
+  // ---------------------------------------------------------------- seasons
+  private endSeason() {
+    const s = this.s;
+    const season = s.season % 4;
+    const st = s.stats;
+    const people = this.present();
+    const houses = s.buildings.filter((b) => b.kind === 'house' && b.familyId != null && people.some((v) => v.homeId === b.id));
+
+    if (season !== 3) {
+      const veg = houses.length * GARDEN_PER_HOUSE + Math.floor((s.flags.gardenWork as number) / 25);
+      s.stock.veg += veg;
+      st.notes.push(`Gardens gave ${veg} vegetables.`);
+    }
+    s.flags.gardenWork = 0;
+    let cold = false;
+    if (season === 3) {
+      const need = houses.length * WINTER_WOOD_PER_HOUSE;
+      if (s.stock.wood >= need) s.stock.wood -= need;
+      else { cold = true; s.stock.wood = 0; st.notes.push('There was not enough firewood. Houses went cold.'); this.log('A cold winter: the woodpiles ran out.'); }
+    }
+    if (season === 2) {
+      for (const b of s.buildings) {
+        if (b.field && b.field.remaining > 5) {
+          st.notes.push(`${b.field.remaining} wheat was never harvested from the ${b.name.toLowerCase()} and rotted.`);
+          this.log(`${b.field.remaining} wheat rotted in the ${b.name.toLowerCase()}.`);
+        }
+        if (b.field) b.field.remaining = 0;
+      }
+    }
+
+    // Eating: children first. Some vegetables for variety, then bread (crude first), then more vegetables.
+    const eaters = [...people].sort((a, c) => a.age - c.age);
+    let qualityPts = 0, breadEaten = 0, vegEaten = 0;
+    const hungry = new Set<number>();
+    for (const v of eaters) {
+      let need = v.age < 14 ? EAT.child : EAT.adult;
+      const vegFirst = Math.min(need * EAT.vegShare, s.stock.veg);
+      s.stock.veg -= vegFirst; need -= vegFirst; vegEaten += vegFirst;
+      for (let q = 0; q < 3 && need > 0; q++) {
+        const n = Math.min(need, s.stock.bread[q]);
+        s.stock.bread[q] -= n; need -= n; breadEaten += n; qualityPts += n * [0, 8, 15][q];
+      }
+      if (need > 0) { const n = Math.min(need, s.stock.veg); s.stock.veg -= n; need -= n; vegEaten += n; }
+      if (need > 0.01) hungry.add(v.id);
+    }
+    // Bread goes stale and vegetables rot.
+    let stale = 0;
+    for (let q = 0; q < 3; q++) { const keep = Math.floor(s.stock.bread[q] * (1 - SPOIL.bread)); stale += Math.floor(s.stock.bread[q]) - keep; s.stock.bread[q] = keep; }
+    s.stock.veg = Math.floor(s.stock.veg * (1 - SPOIL.veg));
+    if (stale > 0) st.notes.push(`${stale} bread went stale.`);
+    st.eaten = { bread: Math.round(breadEaten), veg: Math.round(vegEaten) };
+    st.hungry = hungry.size;
+    const qb = breadEaten ? qualityPts / breadEaten : 0;
+    const variety = breadEaten > 0 && vegEaten > 0 ? 5 : 0;
+    const fedShare = people.length ? 1 - hungry.size / people.length : 1;
+    if (hungry.size) this.log(`${hungry.size} went hungry this ${SEASONS[season].toLowerCase()}.`);
+
+    for (const v of people) {
+      const isHungry = hungry.has(v.id);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief;
+      if (v.traits.includes('Cheerful')) target += 6;
+      v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
+      v.grief *= 0.5;
+      v.hungry = isHungry ? v.hungry + 1 : 0;
+      if (v.sick > 0) v.sick--;
+      // Learning the craft
+      const bren = this.bren();
+      if (v.apprentice && bren?.alive) {
+        if (v.learnT > 10) {
+          const rate = Math.max(...v.traits.map((t) => TRAITS[t]?.learn ?? 0), 8);
+          const before = v.skill;
+          v.skill = Math.min(bren.skill, v.skill + rate);
+          if (before < 40 && v.skill >= 40) this.log(`${v.name} can now bake fine bread.`);
+          if (before < 75 && v.skill >= 75) this.log(`${v.name} bakes as well as Bren himself.`, true);
+        }
+      } else if (v.job === 'baker' && v.skill < 60) v.skill = Math.min(60, v.skill + 3);
+      v.learnT = 0;
+    }
+    // Hunger and old age
+    for (const v of people) {
+      if (!v.alive) continue;
+      if (v.hungry >= 2 && this.rand() < (v.age < 10 || v.age > 55 ? 0.4 : 0.2)) { this.die(v, 'hunger'); continue; }
+      if (v.sick > 0 && this.rand() < (cold || hungry.has(v.id) ? 0.15 : 0.04)) { this.die(v, 'sickness'); continue; }
+      const isBren = v.name === 'Bren' && v.familyId === 1;
+      if (!isBren && v.age >= 55 && this.rand() < 0.012 * (v.age - 54)) this.die(v, 'old age');
+    }
+    // Births
+    for (const mother of people) {
+      if (!mother.alive || mother.male || mother.age < 18 || mother.age > 40) continue;
+      const father = this.vById(mother.spouseId);
+      if (!father?.alive || father.gone) continue;
+      if (this.rand() < 0.07) this.birth(mother, father);
+    }
+    // Eastmere deadline
+    const req = s.east.request;
+    if (req && req.deadline === s.season) {
+      if (req.accepted) {
+        s.east.opinion = Math.max(0, s.east.opinion - 20);
+        this.log('We never sent the bread we promised Eastmere. Their headman will not forget.', true);
+        st.notes.push('We broke our promise to Eastmere.');
+      }
+      s.east.request = null;
+    }
+    s.cards.push(this.summaryCard(season, st));
+  }
+
+  private startSeason() {
+    const s = this.s;
+    const season = s.season % 4;
+    s.stats = emptyStats();
+    if (season === 0) {
+      for (const v of this.present()) {
+        v.age += 1;
+        if (v.age === 14) this.log(`${this.fullName(v)} comes of age and starts work.`);
+      }
+      for (const b of s.buildings) if (b.field) Object.assign(b.field, { planted: 0, tended: 0, yieldTotal: 0, remaining: 0 });
+    }
+    if (season === 2) {
+      for (const b of s.buildings) {
+        if (!b.field) continue;
+        const f = b.field;
+        f.yieldTotal = Math.round(FIELD.baseYield * f.planted * (1 + 0.15 * f.tended / FIELD.tendMax) * (s.bonus.seed ? 1.2 : 1));
+        f.remaining = f.yieldTotal;
+      }
+      if (s.flags.alliance) { s.stock.wheat += 20; this.log('Eastmere sends 20 wheat, as the marriage pact promised.'); }
+    }
+    if (season === 3) {
+      for (const v of this.present()) {
+        if (v.traits.includes('Frail') && this.rand() < 0.35) { v.sick = 1; this.log(`${v.name} has fallen sick with the winter cough.`); }
+      }
+    }
+    const S = s.season;
+    if (S === 2) this.requestCard(15, 'tools');
+    if (S === 5) this.marriageCard();
+    if (S === 6 && this.bren()?.alive) {
+      s.flags.brenFrail = true;
+      this.log('Bren Ashford coughs over his ovens. He is slower now.', true);
+      s.cards.push({ id: 'frail', kind: 'info', title: 'Bren is failing', body: `<p>Old Bren coughs over his ovens and works slower than he used to. He may not see many more harvests.</p>${this.apprentice() ? `<p>His apprentice <b>${this.fullName(this.apprentice()!)}</b> bakes <b>${qName(this.apprentice()!.skill)}</b> bread (${Math.round(this.apprentice()!.skill)}).</p>` : '<p><b>Nobody is learning his craft.</b></p>'}`, options: [{ id: 'ok', label: 'Continue' }] });
+    }
+    if (S === 10) this.requestCard(20, 'seed');
+    if (S === 14) this.requestCard(20, 'family');
+    if (S > 0 && S < 12) this.queueApprentice();
+    if (S === END_SEASON && !s.flags.endless) s.cards.push(this.endCard());
+    this.assignJobs();
+  }
+
+  private queueApprentice() {
+    const s = this.s;
+    const bren = this.bren();
+    if (!bren?.alive || this.apprentice()) return;
+    const cands = this.present().filter((v) => CANDIDATES.includes(v.name) && !v.apprentice);
+    if (!cands.length) return;
+    const hint = (v: Villager) => {
+      if (v.name === 'Tilly') return 'Clever, Frail: learns fast, works slowly, may fall sick in winter.';
+      if (v.name === 'Osric') return 'Strong, Slow learner: bakes fast, learns slowly. The Fenwicks lose a field hand.';
+      return 'Charming, Steady: learns at an even pace. Eastmere has noticed her.';
+    };
+    s.cards.push({
+      id: 'apprentice', kind: 'decision', title: 'Bren needs an apprentice',
+      body: `<p>Old Bren Ashford is ${bren.age}. His own son died young, and nobody else knows how to bake fine bread.</p><p>Whoever works at his side will learn his craft, and carry it when he is gone.</p>`,
+      options: [
+        ...cands.map((v) => ({ id: String(v.id), label: `${this.fullName(v)}, ${v.age}`, hint: hint(v) })),
+        { id: 'later', label: 'Not yet', hint: 'Bren will ask again next season.' },
+      ],
+    });
+  }
+
+  private requestCard(need: number, reward: 'tools' | 'seed' | 'family') {
+    const s = this.s;
+    if (s.east.opinion < 15) { this.log('Eastmere sends no envoy this year. They have not forgotten.'); return; }
+    s.east.request = { need, reward, accepted: false, deadline: s.season };
+    const what = reward === 'tools' ? 'a cart of iron tools (everyone works 15% faster)'
+      : reward === 'seed' ? 'good seed grain (fields yield 20% more)'
+        : 'a family of their own to settle in our empty cottage';
+    s.cards.push({
+      id: 'request', kind: 'decision', title: 'An envoy from Eastmere',
+      body: `<p>Eastmere's headman asks for <b>${need} fine bread</b> (fine or masterwork) before winter.</p><p>In return they offer <b>${what}</b>.</p><p class="dim">Send it from the Eastmere panel once you have the bread. Masterwork bread impresses them.</p>`,
+      options: [{ id: 'accept', label: 'Promise the bread' }, { id: 'refuse', label: 'Refuse', hint: 'Eastmere will think less of us.' }],
+    });
+  }
+
+  private marriageCard() {
+    const wren = this.present().find((v) => v.name === 'Wren');
+    const piers = this.present().find((v) => v.name === 'Piers');
+    if (!wren) return;
+    const opts = [{ id: 'wren', label: 'Agree: Wren goes to Eastmere', hint: wren.apprentice ? 'She is Bren\'s apprentice. Her skill leaves with her.' : 'A lasting alliance: Eastmere will send wheat every autumn.' }];
+    if (piers) opts.push({ id: 'piers', label: 'Offer Piers Harrow instead', hint: 'They may take it as an insult unless they think well of us.' });
+    opts.push({ id: 'refuse', label: 'Refuse', hint: 'Eastmere will be offended.' });
+    this.s.cards.push({
+      id: 'marriage', kind: 'decision', title: 'A match for Eastmere',
+      body: `<p>Eastmere's headman seeks a match for his son, and he has heard of <b>Wren Harrow</b>: charming, ${wren.age} years old.</p><p>A marriage would bind our towns together. Wren would leave to live in Eastmere.</p>`,
+      options: opts,
+    });
+  }
+
+  private summaryCard(season: number, st: SeasonStats): Card {
+    const s = this.s;
+    const b = st.baked;
+    const lines: string[] = [];
+    lines.push(breadSum(b) ? `Bread baked: <b>${breadSum(b)}</b> (${b[0]} crude, ${b[1]} fine, ${b[2]} masterwork)` : 'No bread was baked.');
+    if (st.flour) lines.push(`Flour ground: ${st.flour}`);
+    if (st.wheat) lines.push(`Wheat harvested: ${st.wheat}`);
+    if (st.wood) lines.push(`Wood cut: ${st.wood}`);
+    lines.push(`Eaten: ${st.eaten.bread} bread, ${st.eaten.veg} vegetables${st.hungry ? ` — <b>${st.hungry} went hungry</b>` : ''}`);
+    const mood = this.townMood();
+    lines.push(`The town is <b>${moodLabel(mood)}</b> (${Math.round(mood)}).`);
+    const next = ['Spring: plant the fields.', 'Summer: the wheat grows.', 'Autumn: harvest before winter, or the wheat rots.', 'Winter: no farming. Each house burns 4 wood.'][(season + 1) % 4];
+    const tips: string[] = [];
+    if (!s.flags.millBuilt && s.season >= 0) tips.push('Alda grinds flour by hand. A mill would grind far more.');
+    if (season === 1 && s.buildings.filter((x) => x.kind === 'field').length < 2) tips.push('One field barely feeds the town. A second field gives a surplus for trade.');
+    if (season === 2 && s.stock.wood < 20) tips.push('Woodpiles are low for winter.');
+    return {
+      id: `summary-${s.season}`, kind: 'summary', title: `${this.dateLabel()} ends`,
+      body: `<ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>${st.notes.length ? `<ul class="notes">${st.notes.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}<p class="next">Next — ${next}</p>${tips.length ? `<p class="tip">Tip: ${tips[0]}</p>` : ''}`,
+      options: [{ id: 'ok', label: 'Continue' }],
+    };
+  }
+
+  private endCard(): Card {
+    const s = this.s;
+    const t = s.totals;
+    const appr = this.present().find((v) => v.job === 'baker' && v.name !== 'Bren');
+    return {
+      id: 'end', kind: 'end', title: 'Five years have passed',
+      body: `<p>The town has <b>${this.present().length}</b> people. ${t.births} were born and ${t.deaths} died.</p>
+        <p>Bread baked: ${breadSum(t.baked)} (${t.baked[0]} crude, ${t.baked[1]} fine, ${t.baked[2]} masterwork).</p>
+        <p>${appr ? `${this.fullName(appr)} keeps the ovens now, baking ${qName(appr.skill)} bread.` : 'Nobody kept Bren\'s craft alive.'} Eastmere's opinion of us: ${Math.round(s.east.opinion)}.</p>
+        <p class="dim">Prototype questions:</p>
+        <ol class="dim"><li>Do you remember villagers' names?</li><li>Did the apprentice choice matter when Bren died?</li><li>Did the town feel like it was growing, or like filling a grid?</li><li>Do you want to play another year?</li></ol>`,
+      options: [{ id: 'continue', label: 'Keep playing' }, { id: 'new', label: 'New game' }],
+    };
+  }
+
+  townMood() {
+    const p = this.present();
+    return p.length ? p.reduce((a, v) => a + v.mood, 0) / p.length : 0;
+  }
+
+  // ---------------------------------------------------------------- life events
+  private die(v: Villager, cause: string) {
+    const s = this.s;
+    v.alive = false;
+    v.plan = [];
+    if (v.carry) { this.depositToStock(v.carry); v.carry = null; }
+    s.totals.deaths++;
+    const wasApprentice = v.apprentice;
+    v.apprentice = false;
+    const text = cause === 'old age' ? `${this.fullName(v)} died at ${v.age}.` : `${this.fullName(v)} died of ${cause}, aged ${v.age}.`;
+    this.log(text, true);
+    s.stats.notes.push(text);
+    for (const o of this.present()) if (o.familyId === v.familyId || o.id === v.spouseId) o.grief += 25;
+    if (wasApprentice) {
+      this.log("Bren has lost his apprentice. His craft has no heir.");
+      s.cards.push({ id: 'death', kind: 'death', title: `${this.fullName(v)} has died`, body: `<p>${text}</p><p>Bren's apprentice is gone, and everything Bren taught went with them.</p>`, options: [{ id: 'ok', label: 'Continue' }] });
+    }
+    this.assignJobs();
+  }
+
+  private brenDies(bren: Villager) {
+    const s = this.s;
+    const appr = this.apprentice();
+    bren.alive = false;
+    bren.plan = [];
+    s.totals.deaths++;
+    s.flags.brenDead = true;
+    for (const o of this.present()) if (o.familyId === 1) o.grief += 30;
+    const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
+    let body = `<p>Old Bren Ashford died at ${bren.age}, in the ${SEASONS[s.season % 4].toLowerCase()} of Year ${this.year}. Thirty years he kept the ovens warm.</p>`;
+    if (appr) {
+      appr.apprentice = false;
+      const q = qName(appr.skill);
+      body += `<p><b>${this.fullName(appr)}</b>, his apprentice, takes over the ovens. ${appr.name} bakes <b>${q}</b> bread (skill ${Math.round(appr.skill)}).</p>`;
+      this.log(`Old Bren Ashford died at ${bren.age}. ${this.fullName(appr)} takes over his ovens.`, true);
+      if (ash) ash.history += ` Bren baked here until his death in Year ${this.year}; ${this.fullName(appr)} took over.`;
+    } else {
+      body += '<p><b>Nobody learned his craft.</b> Edda knows a little; whoever bakes now will bake crude bread, and slowly.</p>';
+      this.log(`Old Bren Ashford died at ${bren.age}. His ovens sit cold; nobody learned his craft.`, true);
+      if (ash) ash.history += ` Bren baked here until his death in Year ${this.year}. Nobody learned his craft.`;
+    }
+    s.stats.notes.push('Old Bren Ashford died.');
+    s.cards.push({ id: 'death', kind: 'death', title: 'Old Bren is dead', body, options: [{ id: 'ok', label: 'Continue' }] });
+    this.assignJobs();
+  }
+
+  private birth(mother: Villager, father: Villager) {
+    const s = this.s;
+    const male = this.rand() < 0.5;
+    const pool = male ? BOY_NAMES : GIRL_NAMES;
+    const used = new Set(s.villagers.map((v) => v.name));
+    const name = pool.find((n) => !used.has(n)) ?? pool[Math.floor(this.rand() * pool.length)];
+    const baby = this.makeVillager(s.nextId++, name, father.familyId, male, 0, father.homeId);
+    baby.parents = [father.id, mother.id];
+    baby.x = mother.x; baby.z = mother.z;
+    s.totals.births++;
+    const text = `A ${male ? 'son' : 'daughter'}, ${name}, was born to ${father.name} and ${mother.name} ${s.families.find((f) => f.id === father.familyId)?.name}.`;
+    this.log(text);
+    s.stats.notes.push(text);
+  }
+
+  // ---------------------------------------------------------------- commands
+  handle(msg: ToSim) {
+    switch (msg.type) {
+      case 'speed': this.speed = msg.value; break;
+      case 'place': this.place(msg.kind, msg.x, msg.z, msg.rot); break;
+      case 'road': this.addRoad(msg.pts); break;
+      case 'undoRoad': {
+        const r = this.s.roads[this.s.roads.length - 1];
+        if (r && this.s.roads.length > START_ROADS.length) { this.s.roads.pop(); this.rebuildGrid(); }
+        break;
+      }
+      case 'decide': this.decide(msg.card, msg.option); break;
+      case 'quota': {
+        const b = this.bById(msg.id);
+        if (b) { b.quota = Math.max(0, Math.min(DEFS[b.kind].slots, b.quota + msg.delta)); this.assignJobs(); }
+        break;
+      }
+      case 'sendBread': this.sendBread(); break;
+    }
+  }
+
+  place(kind: Kind, x: number, z: number, rot: number) {
+    if (!BUILDABLE.includes(kind)) return;
+    const [w, d] = footprint(kind, rot);
+    if (!this.grid.rectFree(x, z, w, d)) { this.post({ type: 'toast', text: "Can't build there." }); return; }
+    const cost = DEFS[kind].cost;
+    if (this.s.stock.wood < cost) { this.post({ type: 'toast', text: `Needs ${cost} wood.` }); return; }
+    this.s.stock.wood -= cost;
+    const b = this.makeBuilding(kind, x, z, rot);
+    b.status = 'Waiting for builders';
+    this.grid.rect(kind === 'field' ? this.grid.field : this.grid.block, x, z, w, d, 1);
+    this.post({ type: 'toast', text: `${DEFS[kind].label} placed. Builders are on their way.` });
+    this.assignJobs();
+  }
+
+  addRoad(pts: number[]) {
+    if (pts.length < 4) return;
+    let len = 0;
+    for (let i = 0; i + 3 < pts.length; i += 2) len += Math.hypot(pts[i + 2] - pts[i], pts[i + 3] - pts[i + 1]);
+    if (len < 2) return;
+    this.s.roads.push({ id: this.s.nextId++, pts });
+    this.grid.rasterRoad(pts, 1);
+  }
+
+  decide(cardId: string, option: string) {
+    const s = this.s;
+    const card = s.cards[0];
+    if (!card || card.id !== cardId) return;
+    s.cards.shift();
+    switch (cardId) {
+      case 'apprentice': {
+        if (option === 'later') { this.log('Bren works alone. He grumbles about it.'); break; }
+        const v = this.vById(Number(option));
+        if (!v?.alive || v.gone) break;
+        v.apprentice = true;
+        this.log(`Bren Ashford takes ${this.fullName(v)} as his apprentice.`, true);
+        if (v.name === 'Osric') for (const o of this.present()) if (o.familyId === 3 && o !== v) o.mood -= 6;
+        this.assignJobs();
+        break;
+      }
+      case 'request': {
+        const r = s.east.request;
+        if (!r) break;
+        if (option === 'accept') { r.accepted = true; this.log(`We promised Eastmere ${r.need} fine bread before winter.`); }
+        else { s.east.opinion = Math.max(0, s.east.opinion - 10); s.east.request = null; this.log("We refused Eastmere's request."); }
+        break;
+      }
+      case 'marriage': {
+        const wren = this.present().find((v) => v.name === 'Wren');
+        const piers = this.present().find((v) => v.name === 'Piers');
+        if (option === 'wren' && wren) {
+          this.sendAway(wren);
+          s.east.opinion = Math.min(100, s.east.opinion + 25);
+          s.east.married = this.fullName(wren);
+          s.flags.alliance = true;
+          this.log("Wren Harrow leaves to marry the son of Eastmere's headman. The towns are bound by marriage.", true);
+          if (wren.apprentice) { wren.apprentice = false; this.log('Bren has lost his apprentice to Eastmere.'); }
+          for (const o of this.present()) if (o.familyId === 4) o.grief += 10;
+        } else if (option === 'piers' && piers) {
+          if (s.east.opinion >= 55) {
+            this.sendAway(piers);
+            s.east.opinion = Math.min(100, s.east.opinion + 15);
+            s.east.married = this.fullName(piers);
+            s.flags.alliance = true;
+            this.log("Piers Harrow leaves to marry the daughter of Eastmere's headman.", true);
+          } else {
+            s.east.opinion = Math.max(0, s.east.opinion - 10);
+            this.log("Eastmere's headman took our offer of Piers as an insult.");
+          }
+        } else {
+          s.east.opinion = Math.max(0, s.east.opinion - 15);
+          this.log("We refused Eastmere's offer of marriage.");
+        }
+        this.assignJobs();
+        break;
+      }
+      case 'end':
+        if (option === 'new') { this.newGame(); break; }
+        s.flags.endless = true;
+        break;
+    }
+  }
+
+  private sendAway(v: Villager) {
+    const home = this.bById(v.homeId);
+    if (home && v.inside) { const [x, z] = this.door(home); v.x = x; v.z = z; }
+    v.job = 'envoy';
+    v.inside = false;
+    v.away = false;
+    v.plan = [this.walkTo(EAST_EDGE.x, EAST_EDGE.z), { t: 'depart' }];
+    v.path = [];
+  }
+
+  canSend() {
+    const r = this.s.east.request;
+    return !!r && r.accepted && this.s.stock.bread[1] + this.s.stock.bread[2] >= r.need;
+  }
+
+  sendBread() {
+    const s = this.s;
+    const r = s.east.request;
+    if (!r || !this.canSend()) return;
+    const sent: BreadQ = [0, 0, 0];
+    let left = r.need;
+    for (const q of [2, 1] as const) { const n = Math.min(left, s.stock.bread[q]); s.stock.bread[q] -= n; sent[q] += n; left -= n; }
+    const envoy = this.present().find((v) => v.name === 'Piers' && v.job !== 'envoy')
+      ?? this.present().find((v) => v.age >= 16 && !v.apprentice && v.job !== 'baker' && v.job !== 'envoy');
+    if (envoy) {
+      const home = this.bById(envoy.homeId);
+      if (envoy.inside && home) { const [x, z] = this.door(home); envoy.x = x; envoy.z = z; }
+      envoy.inside = false;
+      envoy.job = 'envoy';
+      envoy.carry = { bread: sent };
+      const [hx, hz] = home ? this.door(home) : [0, 0];
+      envoy.plan = [this.walkTo(EAST_EDGE.x, EAST_EDGE.z), { t: 'away', secs: 20 }, this.walkTo(hx, hz)];
+      envoy.path = [];
+      this.log(`${this.fullName(envoy)} carries ${r.need} bread to Eastmere.`);
+    }
+    let gain = 15;
+    if (sent[2] >= 5) { gain += 10; this.log("Eastmere's headman praises our masterwork bread."); }
+    s.east.opinion = Math.min(100, s.east.opinion + gain);
+    if (r.reward === 'tools') { s.bonus.tools = true; this.log('Eastmere sends iron tools. Work goes faster.', true); }
+    if (r.reward === 'seed') { s.bonus.seed = true; this.log('Eastmere sends good seed grain. Our fields will yield more.', true); }
+    if (r.reward === 'family') this.familyArrives();
+    s.east.request = null;
+    this.assignJobs();
+  }
+
+  private familyArrives() {
+    const s = this.s;
+    const house = s.buildings.find((b) => b.kind === 'house' && b.familyId == null);
+    if (!house) return;
+    s.families.push({ ...EAST_FAMILY });
+    house.familyId = EAST_FAMILY.id;
+    house.name = 'Marlow house';
+    house.history += ` In Year ${this.year} the Marlows came from Eastmere and made it their home.`;
+    const mk = (name: string, male: boolean, age: number, traits: string[]) => {
+      const v = this.makeVillager(s.nextId++, name, EAST_FAMILY.id, male, age, house.id);
+      v.traits = traits;
+      v.x = EAST_EDGE.x; v.z = EAST_EDGE.z;
+      return v;
+    };
+    const hal = mk('Hal', true, 33, ['Hardworking']);
+    const joan = mk('Joan', false, 31, ['Clever']);
+    const kit = mk('Kit', true, 10, []);
+    hal.spouseId = joan.id; joan.spouseId = hal.id; kit.parents = [hal.id, joan.id];
+    for (const v of [hal, joan, kit]) v.plan = [this.walkB(house)];
+    this.log('The Marlows, a family from Eastmere, come to settle in the empty cottage.', true);
+  }
+
+  // ---------------------------------------------------------------- output
+  frame() {
+    const vs = this.s.villagers.filter((v) => v.alive && !v.gone);
+    const ids = new Int32Array(vs.length);
+    const pos = new Float32Array(vs.length * FRAME_STRIDE);
+    const brenAlive = this.bren()?.alive;
+    const choosing = brenAlive && !this.apprentice();
+    vs.forEach((v, i) => {
+      ids[i] = v.id;
+      const o = i * FRAME_STRIDE;
+      pos[o] = v.x; pos[o + 1] = v.z; pos[o + 2] = v.heading;
+      let flags = !v.inside && !v.away ? FLAG_VISIBLE : 0;
+      const notable = (v.name === 'Bren' && v.familyId === 1) || v.apprentice || (choosing && CANDIDATES.includes(v.name) && !v.gone);
+      if (notable) flags |= FLAG_NOTABLE;
+      const c = v.carry;
+      const code = !c ? 0 : c.bread ? CARRY_CODES.bread : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : 0;
+      flags |= code << 2;
+      pos[o + 3] = flags;
+    });
+    this.post({ type: 'frame', t: this.s.t, ids, pos }, [ids.buffer, pos.buffer]);
+  }
+
+  uiState(): UIState {
+    const s = this.s;
+    const workers: Record<number, number[]> = {};
+    const views: VillagerView[] = [];
+    for (const v of this.present()) {
+      if (v.jobB != null && v.job !== 'gardener' && v.job !== 'child') (workers[v.jobB] ??= []).push(v.id);
+      views.push(this.view(v));
+    }
+    return {
+      t: s.t, season: s.season, speed: this.speed, paused: s.cards.length > 0 || this.speed === 0,
+      stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
+      families: s.families, roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, canSend: this.canSend(),
+    };
+  }
+
+  private view(v: Villager): VillagerView {
+    const name = (id: number) => { const o = this.vById(id); return o ? this.fullName(o) + (o.alive ? '' : ' †') : '?'; };
+    const job = v.job === 'baker' ? (v.apprentice ? "Bren's apprentice" : v.name === 'Bren' && v.familyId === 1 ? 'Master baker' : 'Baker')
+      : v.job === 'miller' ? (this.bById(v.jobB)?.kind === 'house' ? 'Miller (hand quern)' : 'Miller')
+        : v.job === 'child' ? 'Child' : v.job === 'envoy' ? 'Traveling' : v.job ? v.job[0].toUpperCase() + v.job.slice(1) : 'Idle';
+    return {
+      id: v.id, name: this.fullName(v), familyId: v.familyId, age: v.age, male: v.male, traits: v.traits, job,
+      skill: Math.round(v.skill), mood: Math.round(v.mood), thought: this.thought(v),
+      notable: (v.name === 'Bren' && v.familyId === 1) || v.apprentice, apprentice: v.apprentice,
+      sick: v.sick > 0, hungry: v.hungry > 0,
+      spouse: v.spouseId ? name(v.spouseId) : null,
+      parents: v.parents.map(name),
+      children: this.s.villagers.filter((o) => o.parents.includes(v.id)).map((o) => this.fullName(o) + (o.alive ? (o.gone ? ' (in Eastmere)' : '') : ' †')),
+      home: this.bById(v.homeId)?.name ?? '',
+    };
+  }
+
+  private thought(v: Villager): string {
+    const s = this.s;
+    const season = s.season % 4;
+    const pick = (opts: string[]) => opts[(v.id + s.season) % opts.length];
+    const bren = this.bren();
+    if (v.sick > 0) return 'I can\'t stop shivering.';
+    if (v.hungry > 0) return pick(['My belly aches.', 'There was not enough bread.']);
+    if (v.grief > 15) return v.familyId === 1 && s.flags.brenDead ? 'The house is too quiet without Bren.' : 'I keep thinking of the ones we lost.';
+    if (v.name === 'Bren' && v.familyId === 1) {
+      const a = this.apprentice();
+      if (!a) return pick(['Who will keep the ovens when I\'m gone?', 'Thirty years at these ovens, and nobody to leave them to.']);
+      return a.skill > 50 ? `${a.name} has good hands. Better than mine were.` : `${a.name} kneads like a mule. We'll get there.`;
+    }
+    if (v.apprentice) return v.traits.includes('Clever') ? 'Bren says I learn too fast for my own good.' : v.traits.includes('Strong') ? 'I can knead all day. The rest is harder.' : 'Bren hums when the loaves come out right.';
+    if (v.job === 'farmer' && season === 2) return 'Get the wheat in before the frost.';
+    if (v.job === 'farmer' && season === 0) return 'Good soil this year, if the rain holds.';
+    if (v.job === 'miller' && this.bById(v.jobB)?.kind === 'house') return 'My arms ache from the quern. We need a mill.';
+    if (v.name === 'Wren' && !s.east.married) return 'They say the boys in Eastmere are handsome.';
+    if (v.name === 'Piers') return 'One day I\'ll see what lies past Eastmere.';
+    if (v.age < 14) return pick(['When I grow up I\'ll bake like Bren.', 'I found a frog by the well.', 'Ned says the woods have wolves.']);
+    if (season === 3) return s.stock.wood < 10 ? 'The woodpile is nearly gone.' : 'Long nights. Good for sleeping.';
+    if (v.carry && !this.grid.road[this.grid.cell(v.z) * N + this.grid.cell(v.x)]) return 'Heavy load, and such a long walk.';
+    if (v.mood >= 70) return pick(['A good year, this.', 'Fine bread on the table. What more is there?']);
+    if (v.mood < 40) return pick(['Things were better when I was young.', 'Something has to change.']);
+    if (bren && !bren.alive && v.familyId !== 1) return 'The bread isn\'t what it was in Bren\'s day.';
+    return pick(['Another day, another task.', 'The weather will turn soon.', 'I hope the harvest is good.']);
+  }
+}
+
+export function moodLabel(m: number) {
+  return m >= 70 ? 'happy' : m >= 55 ? 'content' : m >= 40 ? 'uneasy' : 'miserable';
+}

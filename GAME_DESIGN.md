@@ -662,7 +662,7 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
 ## 16. Prototype notes (for later)
 
 - Caleb wants to flesh out the design **before** building anything.
-### 16.1 First prototype [DECIDED]
+### 16.1 First prototype [DECIDED, built 2026-12-21]
 - **Runs 3–5 years** (one year can't test generations), built around **one inheritance decision**.
 - Scope:
   - 5 families; wheat → flour → bread; drawable roads and placeable buildings.
@@ -676,6 +676,7 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
   3. Did the town feel like it was growing, or like filling a grid?
   4. Do I want to play another year?
 - If #2 lands, the generations pillar works and it's worth building on.
+- **Built as specified**, with these details: 2-minute seasons at 1× (speeds up to 4×); villagers walk home at night; bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 2 and dies during Year 3. The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
 
 ## 17. Lessons from earlier projects
 

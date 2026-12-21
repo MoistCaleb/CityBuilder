@@ -1,0 +1,163 @@
+// 1 m navigation grid with A*. Roads are fast, fields are slow, buildings block.
+import { MAP_HALF, WALK } from './data';
+
+export const N = MAP_HALF * 2;
+const ROAD_HALF_WIDTH = 1.3;
+
+export class Grid {
+  block = new Uint8Array(N * N);
+  road = new Uint8Array(N * N);
+  field = new Uint8Array(N * N);
+  private g = new Float32Array(N * N);
+  private stamp = new Uint32Array(N * N);
+  private closed = new Uint32Array(N * N);
+  private came = new Int32Array(N * N);
+  private gen = 1;
+
+  cell(x: number) {
+    return Math.max(0, Math.min(N - 1, Math.floor(x + MAP_HALF)));
+  }
+  center(i: number) {
+    return i - MAP_HALF + 0.5;
+  }
+  speedAt(x: number, z: number) {
+    const k = this.cell(z) * N + this.cell(x);
+    return this.road[k] ? WALK.road : this.field[k] ? WALK.field : WALK.grass;
+  }
+
+  /** Mark a rectangle (world coords, centre + size). */
+  rect(arr: Uint8Array, cx: number, cz: number, w: number, d: number, v: number) {
+    const i0 = this.cell(cx - w / 2 + 0.01), i1 = this.cell(cx + w / 2 - 0.01);
+    const j0 = this.cell(cz - d / 2 + 0.01), j1 = this.cell(cz + d / 2 - 0.01);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) arr[j * N + i] = v;
+  }
+
+  rectFree(cx: number, cz: number, w: number, d: number) {
+    if (Math.abs(cx) + w / 2 > MAP_HALF - 2 || Math.abs(cz) + d / 2 > MAP_HALF - 2) return false;
+    const i0 = this.cell(cx - w / 2 + 0.01), i1 = this.cell(cx + w / 2 - 0.01);
+    const j0 = this.cell(cz - d / 2 + 0.01), j1 = this.cell(cz + d / 2 - 0.01);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      if (this.block[j * N + i] || this.field[j * N + i]) return false;
+    }
+    return true;
+  }
+
+  rasterRoad(pts: number[], v: number) {
+    for (let s = 0; s + 3 < pts.length; s += 2) {
+      const ax = pts[s], az = pts[s + 1], bx = pts[s + 2], bz = pts[s + 3];
+      const i0 = this.cell(Math.min(ax, bx) - 2), i1 = this.cell(Math.max(ax, bx) + 2);
+      const j0 = this.cell(Math.min(az, bz) - 2), j1 = this.cell(Math.max(az, bz) + 2);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        if (segDist(this.center(i), this.center(j), ax, az, bx, bz) <= ROAD_HALF_WIDTH) this.road[j * N + i] = v;
+      }
+    }
+  }
+
+  /** A* from (sx,sz) to (tx,tz). Returns flat x,z waypoints ending at the target. */
+  findPath(sx: number, sz: number, tx: number, tz: number): number[] {
+    const si = this.cell(sx), sj = this.cell(sz), ti = this.cell(tx), tj = this.cell(tz);
+    const start = sj * N + si, goal = tj * N + ti;
+    if (start === goal) return [tx, tz];
+    const gen = ++this.gen;
+    const heap = new Heap();
+    this.g[start] = 0;
+    this.stamp[start] = gen;
+    this.came[start] = -1;
+    heap.push(start, 0);
+    const hScale = 1 / WALK.road;
+    let found = false;
+    let iter = 0;
+    while (heap.size) {
+      const cur = heap.pop();
+      if (cur === goal) { found = true; break; }
+      if (this.closed[cur] === gen) continue;
+      this.closed[cur] = gen;
+      if (++iter > 40000) break;
+      const ci = cur % N, cj = (cur / N) | 0;
+      const cs = this.cellSpeed(cur);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        if (!di && !dj) continue;
+        const ni = ci + di, nj = cj + dj;
+        if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
+        const nk = nj * N + ni;
+        if (this.block[nk] && nk !== goal) continue;
+        if (di && dj && ((this.block[cj * N + ni] && cj * N + ni !== goal) || (this.block[nj * N + ci] && nj * N + ci !== goal))) continue;
+        const dist = di && dj ? Math.SQRT2 : 1;
+        const ng = this.g[cur] + dist * 2 / (cs + this.cellSpeed(nk));
+        if (this.stamp[nk] !== gen || ng < this.g[nk]) {
+          this.stamp[nk] = gen;
+          this.g[nk] = ng;
+          this.came[nk] = cur;
+          const dx = Math.abs(ni - ti), dz = Math.abs(nj - tj);
+          const h = (Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz)) * hScale;
+          heap.push(nk, ng + h);
+        }
+      }
+    }
+    if (!found) return [tx, tz];
+    const cells: number[] = [];
+    for (let k = this.came[goal]; k !== -1 && k !== start; k = this.came[k]) cells.push(k);
+    cells.reverse();
+    // Drop collinear points to keep paths short.
+    const out: number[] = [];
+    let pdi = 0, pdj = 0;
+    for (let n = 0; n < cells.length; n++) {
+      const k = cells[n];
+      const next = n + 1 < cells.length ? cells[n + 1] : goal;
+      const di = (next % N) - (k % N), dj = ((next / N) | 0) - ((k / N) | 0);
+      if (di !== pdi || dj !== pdj || this.road[k] !== this.road[next]) out.push(this.center(k % N), this.center((k / N) | 0));
+      pdi = di; pdj = dj;
+    }
+    out.push(tx, tz);
+    return out;
+  }
+
+  private cellSpeed(k: number) {
+    return this.road[k] ? WALK.road : this.field[k] ? WALK.field : WALK.grass;
+  }
+}
+
+export function segDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax, dz = bz - az;
+  const l2 = dx * dx + dz * dz;
+  let t = l2 ? ((px - ax) * dx + (pz - az) * dz) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+
+class Heap {
+  private k: number[] = [];
+  private p: number[] = [];
+  get size() { return this.k.length; }
+  push(key: number, pri: number) {
+    const k = this.k, p = this.p;
+    let i = k.length;
+    k.push(key); p.push(pri);
+    while (i > 0) {
+      const par = (i - 1) >> 1;
+      if (p[par] <= pri) break;
+      k[i] = k[par]; p[i] = p[par];
+      i = par;
+    }
+    k[i] = key; p[i] = pri;
+  }
+  pop(): number {
+    const k = this.k, p = this.p;
+    const top = k[0];
+    const lk = k.pop()!, lp = p.pop()!;
+    const n = k.length;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && p[c + 1] < p[c]) c++;
+        if (p[c] >= lp) break;
+        k[i] = k[c]; p[i] = p[c];
+        i = c;
+      }
+      k[i] = lk; p[i] = lp;
+    }
+    return top;
+  }
+}

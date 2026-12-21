@@ -10,21 +10,24 @@
   <meta name="theme-color" content="#1b1712" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icon-180.png" />
-  <title>CityBuilder — device test</title>
-  <link rel="stylesheet" href="./src/style.css" />
+  <title>CityBuilder</title>
+  <link rel="stylesheet" href="./src/ui/game.css" />
 </head>
 <body>
   <canvas id="scene"></canvas>
-  <div id="hud">
-    <pre id="stats">loading…</pre>
-    <div id="buttons"></div>
+  <div id="top" class="panel"></div>
+  <div id="side">
+    <div id="east" class="panel"></div>
+    <div id="chron" class="panel"></div>
   </div>
-  <div id="rotate">
-    <div>
-      <p>Turn your phone sideways</p>
-      <small>This build is landscape only. A portrait check-in mode comes later.</small>
-    </div>
-  </div>
+  <div id="info" class="panel" hidden></div>
+  <div id="build"></div>
+  <div id="mode" hidden></div>
+  <div id="crosshair" hidden></div>
+  <div id="cardwrap" hidden><div id="card" class="panel"></div></div>
+  <div id="title"></div>
+  <div id="toast"></div>
+  <div id="rotate"><div><p>Turn your phone sideways</p><small>The town is played in landscape. A portrait check-in mode comes later.</small></div></div>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>
