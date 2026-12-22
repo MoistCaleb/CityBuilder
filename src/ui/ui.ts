@@ -6,6 +6,8 @@ import { industryBuildingLines, industryTopItem, toolLine } from './industryUi';
 import { serviceBuildingLines } from './serviceUi';
 import type { Building, Card, FamilyView, Kind, PersonRef, Trade, UIState, VillagerView } from '../sim/types';
 
+/** Short build-bar labels so a group fits in one row on the phone. */
+const SHORT: Partial<Record<Kind, string>> = { field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer' };
 const $ = (id: string) => document.getElementById(id)!;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Quality word for a skill level: bread quality for baking, a rank for other trades. */
@@ -213,7 +215,7 @@ export class UI {
   private renderBuild(s: UIState) {
     const btn = (k: Kind) => {
       const d = DEFS[k];
-      return `<button data-act="build" data-v="${k}" ${s.stock.wood < d.cost ? 'disabled' : ''}>${d.label}<small>${d.cost ? `🪵 ${d.cost}` : 'free'}</small></button>`;
+      return `<button data-act="build" data-v="${k}" ${s.stock.wood < d.cost ? 'disabled' : ''}>${SHORT[k] ?? d.label}<small>${d.cost ? `🪵 ${d.cost}` : 'free'}</small></button>`;
     };
     const groups = BUILD_GROUPS.map((g, i) => `<button data-act="bgroup" data-v="${i}" class="grp${i === this.buildGroup ? ' on' : ''}">${['🏠', '⚒', '✚'][i] ?? '•'}<small>${g.label.split(' ')[0]}</small></button>`).join('');
     const kinds = BUILD_GROUPS[this.buildGroup]?.kinds ?? BUILDABLE;

@@ -71,7 +71,7 @@ button:disabled { opacity: 0.4; }
 
 /* build bar + mode bar */
 #build { position: fixed; left: var(--sl); bottom: var(--sb); display: flex; gap: 5px; flex-wrap: wrap; max-width: calc(100% - 252px - var(--sl)); }
-#build button { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 74px; min-height: 46px; padding: 2px 8px; line-height: 1.15; }
+#build button { display: flex; flex-direction: column; justify-content: center; align-items: center; min-width: 64px; min-height: 46px; padding: 2px 8px; line-height: 1.15; }
 #build button small { color: var(--dim); font-size: 10px; }
 #mode { position: fixed; left: 50%; transform: translateX(-50%); bottom: var(--sb); display: flex; gap: 6px; align-items: center; padding: 6px; }
 #mode button { min-height: 44px; min-width: 80px; }
