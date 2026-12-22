@@ -404,7 +404,7 @@ Some needs are met by **services** rather than goods (water, safety, burial, lea
 - **Prices:** simple supply and demand at the market. Shortages raise prices, which hurts poor families first (unrest fuel).
 - **Debt** (11.8): families borrow from rich families; failing to pay forfeits land. Moneylending is how merchant families rise.
 
-#### 11.10.3 First build: wages, prices and the treasury [PROPOSED, 2026-12-22]
+#### 11.10.3 First build: wages, prices and the treasury [DECIDED, 2026-12-22]
 Goal: make family wealth real with the smallest change to how the town already works (one shared storehouse, Banished-style), and keep it readable on a phone.
 
 **Core model: wages for work, prices for what you consume.**
@@ -416,6 +416,12 @@ Goal: make family wealth real with the smallest change to how the town already w
 - **Prices** follow stock: price = base × (what the town needs ÷ what's in store), held between ½× and 3× base, smoothed season to season. A bad harvest makes bread dear, which hurts poor families first (unrest fuel, 9.1). Base prices (starting values to tune): crude bread 1, fine 2, masterwork 4, vegetables 1, firewood 1 per 2 wood, tools 8 / 16 / 30.
 - **Taxes:** a **Hearth tax** law (none / low / high) charges each household per year. Together with what families pay for food and firewood, it has to cover wages, or the treasury runs dry.
 - **Empty treasury:** wages are paid in part, unpaid workers get a mood penalty and the chronicle says so; two seasons unpaid → workers may refuse to work (a strike: buildings stop until paid) or a family leaves town with its silver. These are the first unrest hooks for 9.
+
+**Market days: piece rates, and how families get rich [DECIDED]**
+- Wages alone keep everyone about level. **Families build wealth by selling what they make themselves**, at piece rates, on **market day** (the last day of each season, at the storehouse square; the Market building, era 2, adds more market days and stalls).
+- What a family makes itself: **garden vegetables** now (each house's garden output is the family's, not the town's), and later everything from **backyards** (11.9.1: cottage forge, home oven, brewing, spinning, pens), hunting and foraging.
+- On market day the treasury buys the family's goods at the current price (the town is the buyer until a Market exists; with a Market, families sell to each other and to Eastmere traders, and stall holders take a cut).
+- This is the road to power: a family with a skilled backyard trade grows rich, and wealth becomes influence and seats (8.2, 11A).
 
 **Where silver comes from and goes**
 - **Start:** treasury ~150 ◎, families 20–60 ◎ each (the Ashfords, master bakers, are richest).
@@ -447,10 +453,7 @@ Goal: make family wealth real with the smallest change to how the town already w
 2. Agent A: `src/sim/economy.ts`: wages, prices, family purchases and food allocation by wealth, taxes, poor relief, empty-treasury consequences, wealth tiers.
 3. Agent B: `src/sim/trade.ts` + its UI: Eastmere trade sheet, prices by opinion, trader trips.
 
-**Open questions for Caleb**
-1. Wages (as above) vs piece rates (producers are paid per good delivered to the store; fairer to fast workers, but intermediate goods get paid twice and it's harder to balance). Recommend wages.
-2. Poor relief on by default? Recommend **on** at the start (the town is a small community), with the cost visible, so turning it off is a real choice.
-3. Should the player control wages and taxes from the start (Chieftain government, "mid" player power), or only after a council exists? Recommend: from the start, moving to the leader later as governments arrive.
+**Decided with Caleb (2026-12-22):** wages for work in town buildings, piece rates for what families make themselves on market day; poor relief on by default; the player sets wages and taxes from the start, moving to the leader as governments arrive.
 
 ### 11.11 Service buildings [DECIDED]
 
