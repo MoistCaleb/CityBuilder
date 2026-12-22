@@ -12,7 +12,14 @@ import { Grid, N } from './grid';
 import type {
   BreadQ, Building, Card, Carry, FamilyView, FromSim, Job, Kind, PersonRef, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
 } from './types';
-import { TRADES } from './types';
+import { GOODS, INDOOR_OPS, TRADES, type WorkOp } from './types';
+import { assignIndustry, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
+import {
+  assignServices, healthFactor, onDeathServices, planService, serviceMood, servicesNewGame, servicesSeason, serviceWork,
+} from './services';
+
+/** Staffs a building: (building or null for home-based work, job, how many, people who must be included). */
+export type Fill = (b: Building | null, job: Job, n: number, forced?: Villager[]) => void;
 import { CARRY_CODES, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from './types';
 
 const QUALITY = ['crude', 'fine', 'masterwork'];
@@ -37,12 +44,13 @@ export class Sim {
   // ---------------------------------------------------------------- setup
   newGame() {
     const s: SimState = {
-      version: 3, t: DAY_SECS * 0.18, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
+      version: 4, t: DAY_SECS * 0.18, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
       villagers: [], buildings: [], families: START_FAMILIES.map((f) => ({ ...f, headId: null })), roads: [],
-      stock: { ...START_STOCK, bread: [...START_STOCK.bread] as BreadQ },
+      stock: { ...START_STOCK, bread: [...START_STOCK.bread] as BreadQ, tools: [...START_STOCK.tools] as BreadQ },
       chronicle: [], east: { opinion: 40, request: null, married: null },
       flags: { gardenWork: 0 }, bonus: { tools: false, seed: false }, stats: emptyStats(),
       totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0, pins: [],
+      policies: { residence: 'husband', inheritance: 'seniority', changedYear: 0 }, burials: [],
     };
     this.s = s;
     this.index.clear();
@@ -78,13 +86,15 @@ export class Sim {
         <p class="dim">One finger pans, pinch zooms, twist rotates. Tap anyone to see their life. The game pauses for big moments.</p>`,
       options: [{ id: 'ok', label: 'Begin' }],
     });
+    industryNewGame(this);
+    servicesNewGame(this);
     this.queueApprentice();
     this.assignJobs();
   }
 
   load(json: string) {
     const s = JSON.parse(json) as SimState;
-    if (s.version !== 3) throw new Error('old save');
+    if (s.version !== 4) throw new Error('old save');
     this.s = s;
     this.index = new Map(s.villagers.map((v) => [v.id, v]));
     this.rebuildGrid();
@@ -115,7 +125,7 @@ export class Sim {
       id, name, familyId, male, age, traits: [], skills: noSkills(), mood: 60, grief: 0, hungry: 0, sick: 0, alive: true, gone: false,
       job: null, jobB: null, masterId: null, bornFamilyId: familyId, spouseId: null, parents: [], homeId,
       x: dx + (this.rand() - 0.5) * 2, z: dz + (this.rand() - 0.5) * 2, heading: 0, path: [], pathI: 0,
-      inside: false, away: false, carry: null, plan: [], stepT: 0, learnT: 0, workT: 0, bornT: this.s.t,
+      inside: false, away: false, carry: null, plan: [], stepT: 0, learnT: 0, workT: 0, bornT: this.s.t, tool: null,
     };
     this.s.villagers.push(v);
     this.index.set(id, v);
@@ -173,6 +183,7 @@ export class Sim {
     if (t) f *= 0.85 + 0.4 * (v.skills[t] / 100); // skill: up to 25% faster
     for (const t of v.traits) f *= TRAITS[t]?.speed ?? 1;
     if (this.s.bonus.tools) f *= 1.15;
+    f *= toolFactor(this, v);
     if (v.name === 'Bren' && v.familyId === 1 && this.s.flags.brenFrail) f *= 0.7;
     return f;
   }
@@ -318,6 +329,8 @@ export class Sim {
           return;
         }
         break;
+      default:
+        if (planIndustry(this, v, b) || planService(this, v, b)) return;
     }
     this.planGarden(v);
   }
@@ -381,7 +394,7 @@ export class Sim {
   }
 
   // ---------------------------------------------------------------- actions
-  private doWork(v: Villager, op: string, b: Building | undefined) {
+  private doWork(v: Villager, op: WorkOp, b: Building | undefined) {
     const s = this.s;
     if (!b) return;
     switch (op) {
@@ -427,6 +440,8 @@ export class Sim {
       case 'garden':
         s.flags.gardenWork = (s.flags.gardenWork as number) + 6;
         break;
+      default:
+        industryWork(this, v, op, b) || serviceWork(this, v, op, b);
     }
   }
 
@@ -434,14 +449,26 @@ export class Sim {
     const c: Carry = v.carry ?? {};
     if (from === 'stock') {
       const st = this.s.stock;
-      for (const k of ['wheat', 'flour', 'wood', 'veg'] as const) {
+      for (const k of GOODS) {
         const n = Math.min(want[k] ?? 0, st[k]);
         if (n > 0) { st[k] -= n; c[k] = (c[k] ?? 0) + n; }
+      }
+      if (want.tools) {
+        const t: BreadQ = c.tools ?? [0, 0, 0];
+        for (let q = 2; q >= 0; q--) { const n = Math.min(want.tools[q], st.tools[q]); st.tools[q] -= n; t[q] += n; }
+        if (t[0] + t[1] + t[2]) c.tools = t;
       }
     } else {
       const b = this.bById(from);
       if (!b) return;
       if (want.flour) { const n = Math.min(want.flour, b.out.flour); b.out.flour -= n; c.flour = (c.flour ?? 0) + n; }
+      const og = b.out.goods;
+      if (og) for (const k of GOODS) { const n = Math.min(want[k] ?? 0, og[k] ?? 0); if (n > 0 && k !== 'flour') { og[k]! -= n; c[k] = (c[k] ?? 0) + n; } }
+      if (want.tools && b.out.tools) {
+        const t: BreadQ = c.tools ?? [0, 0, 0];
+        for (let q = 2; q >= 0; q--) { const n = Math.min(want.tools[q], b.out.tools[q]); b.out.tools[q] -= n; t[q] += n; }
+        c.tools = t;
+      }
       if (want.bread) {
         const bread: BreadQ = c.bread ?? [0, 0, 0];
         let room = CARRY_MAX * 2;
@@ -458,15 +485,19 @@ export class Sim {
     if (to === 'stock') this.depositToStock(c);
     else {
       const b = this.bById(to);
-      if (b) { b.inp.wheat += c.wheat ?? 0; b.inp.flour += c.flour ?? 0; b.inp.wood += c.wood ?? 0; }
+      if (b) {
+        b.inp.wheat += c.wheat ?? 0; b.inp.flour += c.flour ?? 0; b.inp.wood += c.wood ?? 0;
+        for (const k of ['ore', 'charcoal', 'iron'] as const) if (c[k]) b.inp[k] = (b.inp[k] ?? 0) + c[k]!;
+      }
     }
     v.carry = null;
   }
 
   private depositToStock(c: Carry) {
     const st = this.s.stock;
-    st.wheat += c.wheat ?? 0; st.flour += c.flour ?? 0; st.wood += c.wood ?? 0; st.veg += c.veg ?? 0;
+    for (const k of GOODS) st[k] += c[k] ?? 0;
     if (c.bread) for (let q = 0; q < 3; q++) st.bread[q] += c.bread[q];
+    if (c.tools) for (let q = 0; q < 3; q++) st.tools[q] += c.tools[q];
   }
 
   private completeBuilding(b: Building) {
@@ -528,6 +559,8 @@ export class Sim {
       if (builders <= 0) break;
     }
     for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota);
+    assignIndustry(this, fill);
+    assignServices(this, fill);
     for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
     // Apprentices work at their master's side (or play/garden while the master has no trade work).
     for (const v of apprentices) {
@@ -578,6 +611,8 @@ export class Sim {
       }
     }
 
+    servicesSeason(this);
+    industrySeason(this);
     // Eating: children first. Some vegetables for variety, then bread (crude first), then more vegetables.
     const eaters = [...people].sort((a, c) => a.age - c.age);
     let qualityPts = 0, breadEaten = 0, vegEaten = 0;
@@ -610,7 +645,7 @@ export class Sim {
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
@@ -622,10 +657,10 @@ export class Sim {
     for (const v of people) {
       if (!v.alive) continue;
       if (v.hungry >= 2 && this.rand() < (v.age < 10 || v.age > 55 ? 0.4 : 0.2)) { this.die(v, 'hunger'); continue; }
-      if (v.sick > 0 && this.rand() < (cold || hungry.has(v.id) ? 0.15 : 0.04)) { this.die(v, 'sickness'); continue; }
+      if (v.sick > 0 && this.rand() < (cold || hungry.has(v.id) ? 0.15 : 0.04) * healthFactor(this, v)) { this.die(v, 'sickness'); continue; }
       const isBren = v.name === 'Bren' && v.familyId === 1;
       if (!isBren && v.age >= LIFE.oldAge && this.rand() < LIFE.oldAgeRisk * (v.age - LIFE.oldAge + 1)) { this.die(v, 'old age'); continue; }
-      if (v.age < 5 && this.rand() < LIFE.infantRisk * (season === 3 ? 3 : 1)) this.die(v, season === 3 ? 'a winter fever' : 'a fever');
+      if (v.age < 5 && this.rand() < LIFE.infantRisk * (season === 3 ? 3 : 1) * healthFactor(this, v)) this.die(v, season === 3 ? 'a winter fever' : 'a fever');
     }
     // Births: fewer in crowded or hungry homes.
     for (const mother of people) {
@@ -800,6 +835,7 @@ export class Sim {
     this.log(text, roles.length > 0 || pinned || v.age < 40);
     s.stats.notes.push(text);
     for (const o of this.present()) if (o.familyId === v.familyId || o.id === v.spouseId || v.parents.includes(o.id)) o.grief += 25;
+    onDeathServices(this, v);
     const lines = afterLoss(this, v, roles);
     if (wasBrens) {
       this.log("Bren has lost his apprentice. His craft has no heir.");
@@ -834,6 +870,7 @@ export class Sim {
       if (ash) ash.history += ` Bren baked here until his death in Year ${this.year}. Nobody learned his craft.`;
     }
     s.stats.notes.push('Old Bren Ashford died.');
+    onDeathServices(this, bren);
     s.pins = s.pins.filter((id) => id !== bren.id);
     const lines = afterLoss(this, bren, []).filter((l) => !l.includes('apprentice'));
     body += lines.map((l) => `<p>${l}</p>`).join('');
@@ -1083,11 +1120,12 @@ export class Sim {
       const o = i * FRAME_STRIDE;
       pos[o] = v.x; pos[o + 1] = v.z; pos[o + 2] = v.heading;
       const st0 = v.plan[0];
-      const indoors = st0 && ((st0.t === 'wait' && st0.hide) || (st0.t === 'work' && st0.op === 'batch' && v.pathI === 0 && !v.path.length));
+      const indoors = st0 && ((st0.t === 'wait' && st0.hide) || (st0.t === 'work' && INDOOR_OPS.includes(st0.op) && v.pathI === 0 && !v.path.length));
       let flags = !v.inside && !v.away && !indoors ? FLAG_VISIBLE : 0;
       if (event.has(v.id)) flags |= FLAG_NOTABLE;
       const c = v.carry;
-      const code = !c ? 0 : c.bread ? CARRY_CODES.bread : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : 0;
+      const code = !c ? 0 : c.bread ? CARRY_CODES.bread : c.tools ? CARRY_CODES.tools : c.iron ? CARRY_CODES.iron : c.ore ? CARRY_CODES.ore : c.charcoal ? CARRY_CODES.charcoal
+        : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : 0;
       flags |= code << 2;
       pos[o + 3] = flags;
     });
@@ -1103,14 +1141,14 @@ export class Sim {
     for (const v of this.present()) {
       if (v.jobB != null && v.job !== 'gardener' && v.job !== 'child') (workers[v.jobB] ??= []).push(v.id);
       const st0 = v.plan[0];
-      if (st0?.t === 'work' && (st0.op === 'batch' || st0.op === 'chop')) progress[st0.b] = Math.max(progress[st0.b] ?? 0, Math.min(1, v.stepT / st0.secs));
+      if (st0?.t === 'work' && !['build', 'plant', 'tend', 'harvest', 'garden'].includes(st0.op)) progress[st0.b] = Math.max(progress[st0.b] ?? 0, Math.min(1, v.stepT / st0.secs));
       views.push(this.view(v, info));
     }
     return {
       t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0,
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,
-      roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(),
+      roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies,
     };
   }
 
@@ -1152,7 +1190,7 @@ export class Sim {
       spouse: ref(v.spouseId),
       parents: v.parents.map((id) => ref(id)).filter((r): r is PersonRef => !!r),
       children: this.s.villagers.filter((o) => o.parents.includes(v.id)).map((o) => this.ref(o)),
-      home: this.bById(v.homeId)?.name ?? '', homeId: v.homeId,
+      home: this.bById(v.homeId)?.name ?? '', homeId: v.homeId, tool: v.tool,
     };
   }
 

@@ -507,5 +507,5 @@ export function rolesOf(sim: Sim, v: Villager) {
 
 /** Starting skills record. */
 export function noSkills(): Record<Trade, number> {
-  return { baking: 0, milling: 0, farming: 0, woodcutting: 0, building: 0 };
+  return { baking: 0, milling: 0, farming: 0, woodcutting: 0, building: 0, smithing: 0, healing: 0 };
 }

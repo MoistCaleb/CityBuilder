@@ -39,16 +39,34 @@ export const DEFS: Record<Kind, Def> = {
   mill: { label: 'Mill', w: 5, d: 5, cost: 15, work: 30, slots: 2, desc: 'Grinds wheat into flour, much faster than a hand quern.' },
   bakehouse: { label: 'Bakehouse', w: 6, d: 5, cost: 20, work: 30, slots: 2, desc: 'Bakes flour and firewood into bread. Quality depends on the baker.' },
   woodcutter: { label: 'Woodcutter', w: 4, d: 4, cost: 5, work: 15, slots: 2, quota: 1, desc: 'Cuts wood for building, ovens and winter fires.' },
+  // Tools chain (src/sim/industry.ts) — numbers are starting values for that work to tune
+  diggings: { label: 'Bog iron diggings', w: 5, d: 5, cost: 5, work: 15, slots: 2, desc: 'Digs iron ore out of the wet ground. Slow, muddy work.' },
+  charcoal: { label: 'Charcoal pile', w: 4, d: 4, cost: 5, work: 10, slots: 1, desc: 'Burns wood slowly into charcoal for smelting and smithing.' },
+  bloomery: { label: 'Bloomery', w: 4, d: 4, cost: 15, work: 30, slots: 2, desc: 'Smelts ore with charcoal into iron.' },
+  smithy: { label: 'Smithy', w: 5, d: 4, cost: 20, work: 30, slots: 2, desc: 'Forges iron and wood into tools. A good smith makes tools that last.' },
+  // Services (src/sim/services.ts)
+  well: { label: 'Well', w: 2, d: 2, cost: 5, work: 10, slots: 0, desc: 'Water for the houses around it.' },
+  cemetery: { label: 'Cemetery', w: 10, d: 8, cost: 0, work: 8, slots: 1, desc: 'Where the town buries its dead. It grows with every death.' },
+  healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'Cares for the sick and helps at births.' },
 };
 
-export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse'];
+export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'well', 'cemetery', 'healer'];
+/** Build menu groups. */
+export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
+  { label: 'Homes & food', kinds: ['house', 'field', 'mill', 'bakehouse', 'storehouse'] },
+  { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy'] },
+  { label: 'Services', kinds: ['well', 'cemetery', 'healer'] },
+];
 
 // People and generations
 export const HOUSE_CAP = 7; // more people than this and a house is crowded
-export const JOB_TRADE: Partial<Record<Job, Trade>> = { baker: 'baking', miller: 'milling', farmer: 'farming', woodcutter: 'woodcutting', builder: 'building' };
-export const TRADE_NOUN: Record<Trade, string> = { baking: 'baker', milling: 'miller', farming: 'farmer', woodcutting: 'woodcutter', building: 'builder' };
+export const JOB_TRADE: Partial<Record<Job, Trade>> = {
+  baker: 'baking', miller: 'milling', farmer: 'farming', woodcutter: 'woodcutting', builder: 'building',
+  smelter: 'smithing', smith: 'smithing', healer: 'healing',
+};
+export const TRADE_NOUN: Record<Trade, string> = { baking: 'baker', milling: 'miller', farming: 'farmer', woodcutting: 'woodcutter', building: 'builder', smithing: 'smith', healing: 'healer' };
 /** How far someone gets in a trade with nobody better to learn from. Fine bread has to be taught. */
-export const SELF_CAP: Record<Trade, number> = { baking: 35, milling: 50, farming: 50, woodcutting: 50, building: 50 };
+export const SELF_CAP: Record<Trade, number> = { baking: 35, milling: 50, farming: 50, woodcutting: 50, building: 50, smithing: 35, healing: 40 };
 export const MASTER_SKILL = 75; // "master" from here
 export const LIFE = {
   adult: 14, // starts work
@@ -117,7 +135,7 @@ export const EAST_FAMILY = { id: 6, name: 'Marlow', color: '#3d8f8a', trade: 'fa
 
 export const START_VILLAGERS: StartVillager[] = [
   { key: 'bren', name: 'Bren', fam: 1, male: true, age: 58, traits: ['Gruff'], skills: { baking: 85 }, spouse: 'edda' },
-  { key: 'edda', name: 'Edda', fam: 1, male: false, age: 55, traits: ['Kind'], skills: { baking: 25, farming: 20 }, spouse: 'bren' },
+  { key: 'edda', name: 'Edda', fam: 1, male: false, age: 55, traits: ['Kind'], skills: { baking: 25, farming: 20, healing: 45 }, spouse: 'bren' },
   { key: 'wat', name: 'Wat', fam: 2, male: true, age: 38, traits: ['Strong'], skills: { farming: 55, building: 30 }, spouse: 'agnes' },
   { key: 'agnes', name: 'Agnes', fam: 2, male: false, age: 35, traits: ['Devout'], skills: { farming: 35 }, spouse: 'wat' },
   { key: 'tilly', name: 'Tilly', fam: 2, male: false, age: 13, traits: ['Clever', 'Frail'], skills: { baking: 5, farming: 10 }, parents: ['wat', 'agnes'] },
@@ -129,7 +147,7 @@ export const START_VILLAGERS: StartVillager[] = [
   { key: 'alda', name: 'Alda', fam: 4, male: false, age: 44, traits: ['Shrewd'], skills: { milling: 64 } },
   { key: 'piers', name: 'Piers', fam: 4, male: true, age: 19, traits: ['Restless'], skills: { milling: 30, building: 20 }, parents: ['alda'] },
   { key: 'wren', name: 'Wren', fam: 4, male: false, age: 13, traits: ['Charming', 'Steady'], skills: { baking: 10, milling: 15 }, parents: ['alda'] },
-  { key: 'godric', name: 'Godric', fam: 5, male: true, age: 30, traits: ['Hardworking'], skills: { woodcutting: 62, building: 40 }, spouse: 'elsbeth' },
+  { key: 'godric', name: 'Godric', fam: 5, male: true, age: 30, traits: ['Hardworking'], skills: { woodcutting: 62, building: 40, smithing: 30 }, spouse: 'elsbeth' },
   { key: 'elsbeth', name: 'Elsbeth', fam: 5, male: false, age: 27, traits: ['Cheerful'], skills: { woodcutting: 25, farming: 20 }, spouse: 'godric' },
   { key: 'alys', name: 'Alys', fam: 5, male: false, age: 1, traits: [], parents: ['godric', 'elsbeth'] },
 ];
@@ -164,7 +182,7 @@ export const START_ROADS: number[][] = [
   [16, 0, 18, 7, 20, 13],
 ];
 
-export const START_STOCK = { wheat: 110, flour: 25, wood: 80, veg: 50, bread: [25, 80, 0] as [number, number, number] };
+export const START_STOCK = { wheat: 110, flour: 25, wood: 80, veg: 50, ore: 0, charcoal: 0, iron: 0, bread: [25, 80, 0] as [number, number, number], tools: [4, 0, 0] as [number, number, number] };
 export const EAST_REQUESTS = [40, 55, 55];
 export const ALLIANCE_WHEAT = 55;
 

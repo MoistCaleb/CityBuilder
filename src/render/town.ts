@@ -4,9 +4,11 @@ import { DEFS, footprint, SEASON_SECS } from '../sim/data';
 import type { Building, Family, Kind, Road } from '../sim/types';
 import { FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from '../sim/types';
 import { withSnow } from './world';
+import { makeIndustryMesh, updateIndustryMesh } from './industryMeshes';
+import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
 
 const MAX_VILLAGERS = 400;
-const CARRY_COLORS = [0, 0xc8904a, 0xf0ead8, 0xd9b648, 0x6b4a2e, 0x7aa03a];
+const CARRY_COLORS = [0, 0xc8904a, 0xf0ead8, 0xd9b648, 0x6b4a2e, 0x7aa03a, 0x8a4a3a, 0x2a2622, 0x7c8590, 0x9aa3ad];
 
 const wallMat = withSnow(new THREE.MeshStandardMaterial({ color: 0xb59a74, roughness: 0.95 }));
 const wallDarkMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x8f7556, roughness: 0.95 }));
@@ -34,7 +36,7 @@ function stripesTexture() {
 }
 const stripes = stripesTexture();
 
-interface BView {
+export interface BView {
   group: THREE.Group;
   body: THREE.Group;
   scaffold: THREE.LineSegments;
@@ -43,6 +45,21 @@ interface BView {
   fieldMat?: THREE.MeshStandardMaterial;
   kind: Kind;
   fam: number | null;
+  extra?: Record<string, unknown>; // state for extra building modules (e.g. grave meshes)
+}
+
+/** Helpers handed to the extra building modules (src/render/industryMeshes.ts, serviceMeshes.ts). */
+export interface MeshCtx {
+  body: THREE.Group; // add meshes here; it is raised from the ground as construction progresses
+  view: BView;
+  w: number; d: number; // unrotated footprint; the door faces +z
+  box(sx: number, sy: number, sz: number, mat: THREE.Material, x?: number, y?: number, z?: number): THREE.Mesh;
+  roof(sx: number, sz: number, h: number, y: number, mat: THREE.Material): THREE.Mesh;
+  doorAt(h: number): THREE.Mesh;
+  mats: { wall: THREE.Material; wallDark: THREE.Material; thatch: THREE.Material; wood: THREE.Material; door: THREE.Material; smoke: THREE.Material };
+  roofMat(color: string): THREE.Material;
+  famColor: string | null;
+  withSnow: typeof withSnow;
 }
 
 export class TownView {
@@ -129,6 +146,8 @@ export class TownView {
         m.scale.setScalar(0.4 + p * 0.9);
         (m.material as THREE.MeshStandardMaterial).opacity = 0.5 * (1 - p);
       });
+      updateIndustryMesh(b, v, t);
+      updateServiceMesh(b, v, t);
       if (v.fieldMat && b.field) {
         const season = Math.floor(t / SEASON_SECS) % 4;
         const f = b.field;
@@ -143,6 +162,25 @@ export class TownView {
       }
     }
     for (const [id, v] of this.views) if (!list.some((b) => b.id === id)) { this.root.remove(v.group); this.views.delete(id); }
+  }
+
+  /** What extra building modules need to draw with the town's look. */
+  private meshCtx(body: THREE.Group, view: BView, w: number, d: number, famColor: string | null): MeshCtx {
+    const box = (sx: number, sy: number, sz: number, mat: THREE.Material, x = 0, y = sy / 2, z = 0) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
+      m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; body.add(m); return m;
+    };
+    const roof = (sx: number, sz: number, h: number, y: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(sx, sz) / 2 * 1.06, h, 4, 1), mat);
+      m.rotation.y = Math.PI / 4;
+      m.scale.set(sx / Math.max(sx, sz), 1, sz / Math.max(sx, sz));
+      m.position.y = y + h / 2; m.castShadow = true; m.receiveShadow = true; body.add(m); return m;
+    };
+    return {
+      body, view, w, d, box, roof, doorAt: (h) => box(0.9, h, 0.1, doorMat, 0, h / 2, d / 2 - 0.25),
+      mats: { wall: wallMat, wallDark: wallDarkMat, thatch: thatchMat, wood: woodMat, door: doorMat, smoke: smokeMat },
+      roofMat: (c) => this.roofMat(c), famColor, withSnow,
+    };
   }
 
   private makeBuilding(b: Building, famColor: string | null): BView {
@@ -222,6 +260,10 @@ export class TownView {
           log.rotation.z = Math.PI / 2; log.position.set(-0.3 + (i % 2) * 0.25, 0.25 + i * 0.42, d / 2 - 0.1 + 0.4);
           log.castShadow = true; body.add(log);
         }
+        break;
+      default:
+        // Buildings from the tools chain and services draw themselves in their own modules.
+        makeIndustryMesh(b, this.meshCtx(body, view, w, d, famColor)) || makeServiceMesh(b, this.meshCtx(body, view, w, d, famColor));
         break;
       case 'field': {
         const mat = withSnow(new THREE.MeshStandardMaterial({ color: 0x6b4f33, roughness: 1, map: stripes }));
@@ -319,7 +361,7 @@ export class TownView {
       this.bodies.setMatrixAt(n, visible ? tmp.matrix : zero);
       this.heads.setMatrixAt(n, visible ? tmp.matrix : zero);
       this.bodies.setColorAt(n, this.famColor.get(this.villagerFam.get(id) ?? 0) ?? col.set(0x777777));
-      const carry = (flags >> 2) & 7;
+      const carry = (flags >> 2) & 15;
       this.loads.setMatrixAt(n, visible && carry ? tmp.matrix : zero);
       if (carry) this.loads.setColorAt(n, col.set(CARRY_COLORS[carry]));
       tmp.position.y = bob; tmp.updateMatrix();

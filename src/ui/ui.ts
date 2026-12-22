@@ -1,6 +1,8 @@
 // DOM interface: top bar, Eastmere panel, chronicle, info cards, build bar, event cards.
 import { BUILDABLE, DEFS, DAY_SECS, DAYS_PER_SEASON, FIELD, SEASON_SECS, SEASONS, TRAITS, sunT } from '../sim/data';
 import { moodLabel } from '../sim/sim';
+import { industryBuildingLines, industryTopItem, toolLine } from './industryUi';
+import { serviceBuildingLines } from './serviceUi';
 import type { Building, Card, FamilyView, Kind, PersonRef, Trade, UIState, VillagerView } from '../sim/types';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -182,7 +184,7 @@ export class UI {
         <span${low(st.flour, 5)}>Flour ${Math.floor(st.flour)}</span>
         <span${low(bread, 15)}>🍞 ${bread} <small>${st.bread[0]}·${st.bread[1]}·${st.bread[2]}</small></span>
         <span>🥕 ${Math.floor(st.veg)}</span>
-        <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>
+        <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>${industryTopItem(s)}
         <button data-act="people" class="pop${this.peopleOpen ? ' on' : ''}" title="People and families">👥 ${s.pop}</button>
         <span title="The town is ${moodLabel(s.mood)}">${s.mood >= 55 ? '🙂' : s.mood >= 40 ? '😐' : '☹️'}</span>
       </span>`);
@@ -261,7 +263,7 @@ export class UI {
       ${v.bornFamily ? `<div class="row dim">born a ${v.bornFamily}</div>` : ''}
       <div class="row">${v.age} years old · ${v.job}</div>
       <div class="chips">${chips}</div>${traitText ? `<div class="row dim" style="font-size:12px">${traitText}.</div>` : ''}
-      ${skills}
+      ${skills}${toolLine(v.tool) ? `<div class="row">${toolLine(v.tool)}</div>` : ''}
       <div class="row">Mood: ${moodLabel(v.mood)} (${v.mood})</div>
       <div class="thought">“${v.thought}”</div>
       ${lines}<div class="row dim">Home: ${v.home}</div>
@@ -324,6 +326,7 @@ export class UI {
       const f = b.field;
       lines.push(season === 0 ? bar('Planted', f.planted) : season === 2 ? (f.yieldTotal ? bar('Harvested', 1 - f.remaining / f.yieldTotal) + `<span class="dim">${f.remaining} wheat still in the field</span>` : 'Nothing was planted this year.') : season === 1 ? bar('Tended', f.tended / FIELD.tendMax) : 'Fallow for winter.');
     }
+    lines.push(...industryBuildingLines(b, s), ...serviceBuildingLines(b, s));
     if (b.status && b.built >= 1 && b.kind !== 'house') lines.push(`<span class="dim">${b.status}</span>`);
     if (b.made) lines.push(`<span class="dim">Made so far: ${b.made}</span>`);
     const slots = def.slots && b.built >= 1

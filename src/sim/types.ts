@@ -1,21 +1,31 @@
 // Shared types between the simulation worker and the main thread.
 // Everything in SimState is plain data so it can be saved as JSON.
 
-export type Good = 'wheat' | 'flour' | 'wood' | 'veg';
+export type Good = 'wheat' | 'flour' | 'wood' | 'veg' | 'ore' | 'charcoal' | 'iron';
+/** Numeric goods kept in the stock and carried (bread and tools are tracked by quality instead). */
+export const GOODS: Good[] = ['wheat', 'flour', 'wood', 'veg', 'ore', 'charcoal', 'iron'];
 /** Bread is tracked by quality: [crude, fine, masterwork]. */
 export type BreadQ = [number, number, number];
-export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'woodcutter';
-export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy';
+export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'woodcutter'
+  | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' // tools chain (src/sim/industry.ts)
+  | 'well' | 'cemetery' | 'healer'; // services (src/sim/services.ts)
+export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
+  | 'digger' | 'burner' | 'smelter' | 'smith' // tools chain
+  | 'gravedigger' | 'healer'; // services
 /** Skills grow with work and are taught master → apprentice. */
-export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building';
-export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building'];
+export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building' | 'smithing' | 'healing';
+export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building', 'smithing', 'healing'];
 
 export interface Stock {
   wheat: number;
   flour: number;
   wood: number;
   veg: number;
+  ore: number;
+  charcoal: number;
+  iron: number;
   bread: BreadQ;
+  tools: BreadQ; // spare tools in store by quality [crude, fine, masterwork]
 }
 
 export interface Carry {
@@ -23,7 +33,32 @@ export interface Carry {
   flour?: number;
   wood?: number;
   veg?: number;
+  ore?: number;
+  charcoal?: number;
+  iron?: number;
   bread?: BreadQ;
+  tools?: BreadQ;
+}
+
+/** The tool a worker uses. Quality sets work speed; wear 0..1 (1 = broken). */
+export interface Tool {
+  q: 0 | 1 | 2;
+  wear: number;
+}
+
+export interface Grave {
+  id: number; // villager id
+  name: string;
+  born: number; // year
+  died: number; // year
+  note: string; // e.g. "Master baker", "Head of the Cobbs", or ''
+}
+
+/** Laws the player sets (6: policies run the masses). */
+export interface Policies {
+  residence: 'husband' | 'wife' | 'larger'; // whose family a married couple joins
+  inheritance: 'seniority' | 'eldestChild' | 'eldestSon'; // who becomes head of a family (and keeps the family house)
+  changedYear: number; // laws can change once a year
 }
 
 export interface FieldState {
@@ -44,17 +79,19 @@ export interface Building {
   name: string;
   history: string;
   familyId: number | null; // houses: who lives here
-  inp: { wheat: number; flour: number; wood: number };
-  out: { flour: number; bread: BreadQ };
+  inp: { wheat: number; flour: number; wood: number; ore?: number; charcoal?: number; iron?: number };
+  out: { flour: number; bread: BreadQ; goods?: Partial<Record<Good, number>>; tools?: BreadQ };
   field: FieldState | null;
   lastWork: number; // game time of last work, for animation
   made: number; // lifetime output
   status: string;
+  water?: boolean; // houses: a well is in reach (services)
+  graves?: Grave[]; // cemeteries
 }
 
 export type Step =
   | { t: 'walk'; x: number; z: number }
-  | { t: 'work'; b: number; secs: number; op: 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' | 'garden' }
+  | { t: 'work'; b: number; secs: number; op: WorkOp }
   | { t: 'take'; from: number | 'stock'; want: Carry }
   | { t: 'put'; to: number | 'stock' }
   | { t: 'wait'; secs: number; hide?: boolean }
@@ -62,6 +99,12 @@ export type Step =
   | { t: 'exit' }
   | { t: 'away'; secs: number }
   | { t: 'depart' };
+
+export type WorkOp = 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' | 'garden'
+  | 'dig' | 'burn' | 'smelt' | 'forge' // tools chain
+  | 'bury' | 'heal' | 'tend-graves'; // services
+/** Work done indoors: the worker is hidden while doing it. */
+export const INDOOR_OPS: WorkOp[] = ['batch', 'smelt', 'forge', 'heal'];
 
 export interface Villager {
   id: number;
@@ -96,6 +139,7 @@ export interface Villager {
   stepT: number;
   learnT: number; // seconds worked alongside the master this season
   workT: number; // seconds worked at their job this season
+  tool: Tool | null; // workers without a tool are slow
   bornT: number; // game time of birth (for children born in game)
 }
 
@@ -153,7 +197,7 @@ export interface SeasonStats {
 }
 
 export interface SimState {
-  version: 3;
+  version: 4;
   t: number;
   season: number; // absolute season index (0 = spring, year 1)
   rng: number;
@@ -172,6 +216,8 @@ export interface SimState {
   cards: Card[];
   brenDeathT: number;
   pins: number[]; // up to 2 villagers the player follows in the People panel
+  policies: Policies;
+  burials: number[]; // dead villager ids waiting for burial (services)
 }
 
 // ----- messages -----
@@ -186,6 +232,7 @@ export type ToSim =
   | { type: 'quota'; id: number; delta: number }
   | { type: 'sendBread' }
   | { type: 'pin'; id: number } // toggles a pin
+  | { type: 'policy'; key: 'residence' | 'inheritance'; value: string }
   | { type: 'newGame' };
 
 export interface VillagerView {
@@ -213,6 +260,7 @@ export interface VillagerView {
   children: PersonRef[];
   home: string;
   homeId: number;
+  tool: Tool | null;
 }
 
 /** A relative or colleague; only living, present people can be opened (selected). */
@@ -254,6 +302,7 @@ export interface UIState {
   workers: Record<number, number[]>; // building id -> villager ids
   progress: Record<number, number>; // building id -> current work step progress 0..1
   canSend: boolean;
+  policies: Policies;
 }
 
 export type FromSim =
@@ -267,5 +316,5 @@ export type FromSim =
 export const FRAME_STRIDE = 4;
 export const FLAG_VISIBLE = 1;
 export const FLAG_NOTABLE = 2;
-// carried good code is stored in bits 2..4 (value << 2)
-export const CARRY_CODES = { none: 0, bread: 1, flour: 2, wheat: 3, wood: 4, veg: 5 } as const;
+// carried good code is stored in bits 2..5 (value << 2)
+export const CARRY_CODES = { none: 0, bread: 1, flour: 2, wheat: 3, wood: 4, veg: 5, ore: 6, charcoal: 7, iron: 8, tools: 9 } as const;
