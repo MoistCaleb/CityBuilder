@@ -1,5 +1,46 @@
 // UI lines for services. (Owned by the services work.)
+import { graveCapacity, graveDates, HEALER_RADIUS, isNotableGrave, WELL_RADIUS } from '../sim/services';
 import type { Building, UIState } from '../sim/types';
 
+const SHOW_GRAVES = 12;
+const dist = (a: Building, b: Building) => Math.hypot(a.x - b.x, a.z - b.z);
+
 /** Extra rows for a service building's (or a house's water) info card (HTML strings, one per row). */
-export function serviceBuildingLines(b: Building, s: UIState): string[] { void b; void s; return []; }
+export function serviceBuildingLines(b: Building, s: UIState): string[] {
+  const lines: string[] = [];
+  switch (b.kind) {
+    case 'house':
+      if (b.water === undefined) break;
+      lines.push(b.water ? 'Water: from the well' : '<span style="color:var(--bad)">No well nearby</span> <span class="dim">— they drink from the stream</span>');
+      break;
+    case 'well': {
+      if (b.built < 1) break;
+      const houses = s.buildings.filter((h) => h.kind === 'house' && dist(h, b) <= WELL_RADIUS);
+      lines.push(`Waters ${houses.length} house${houses.length === 1 ? '' : 's'} <span class="dim">(within ${WELL_RADIUS} m)</span>`);
+      break;
+    }
+    case 'cemetery': {
+      const graves = b.graves ?? [];
+      const cap = graveCapacity(b);
+      lines.push(`Graves: <b>${graves.length}</b> / ${cap}${graves.length >= cap ? ' <span style="color:var(--bad)">— full</span>' : ''}`);
+      for (const g of [...graves].reverse().slice(0, SHOW_GRAVES)) {
+        const name = isNotableGrave(g) ? `<b style="color:var(--accent)">✝ ${g.name}</b>` : g.name;
+        lines.push(`${name}, <span class="dim">${graveDates(g)}${g.note ? ` · ${g.note}` : ''}</span>`);
+      }
+      if (graves.length > SHOW_GRAVES) lines.push(`<span class="dim">…and ${graves.length - SHOW_GRAVES} older graves</span>`);
+      break;
+    }
+    case 'healer': {
+      if (b.built < 1) break;
+      const byId = new Map(s.buildings.map((h) => [h.id, h]));
+      const inReach = s.villagers.filter((v) => { const h = byId.get(v.homeId); return h && dist(h, b) <= HEALER_RADIUS; });
+      const sick = inReach.filter((v) => v.sick);
+      const healer = s.villagers.find((v) => (s.workers[b.id] ?? []).includes(v.id));
+      lines.push(healer ? `Healer: ${healer.name.split(' ')[0]} <span class="dim">(healing ${healer.skills.healing})</span>` : '<span style="color:var(--bad)">No healer</span>');
+      lines.push(`Patients in reach: <b>${sick.length}</b> sick <span class="dim">of ${inReach.length} people within ${HEALER_RADIUS} m</span>`);
+      if (sick.length) lines.push(`<span class="dim">${sick.map((v) => v.name.split(' ')[0]).join(', ')}</span>`);
+      break;
+    }
+  }
+  return lines;
+}
