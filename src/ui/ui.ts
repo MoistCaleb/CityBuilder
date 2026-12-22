@@ -1,6 +1,7 @@
 // DOM interface: top bar, Eastmere panel, chronicle, info cards, build bar, event cards.
-import { BUILDABLE, DEFS, DAY_SECS, DAYS_PER_SEASON, FIELD, SEASON_SECS, SEASONS, TRAITS, sunT } from '../sim/data';
+import { BUILDABLE, BUILD_GROUPS, DEFS, DAY_SECS, DAYS_PER_SEASON, FIELD, SEASON_SECS, SEASONS, TRAITS, sunT } from '../sim/data';
 import { moodLabel } from '../sim/sim';
+import { LAWS } from '../sim/people';
 import { industryBuildingLines, industryTopItem, toolLine } from './industryUi';
 import { serviceBuildingLines } from './serviceUi';
 import type { Building, Card, FamilyView, Kind, PersonRef, Trade, UIState, VillagerView } from '../sim/types';
@@ -31,6 +32,7 @@ export interface UIHandlers {
   continueGame(): void;
   /** Toggle a pin on a villager (keeps them among the key people). */
   pin(id: number): void;
+  policy(key: 'residence' | 'inheritance', value: string): void;
   /** The UI changed the selected villager itself (People panel, relative links); keep the map in step. */
   selected(id: number | null): void;
 }
@@ -42,7 +44,8 @@ export class UI {
   following: number | null = null;
   /** People panel (shares the info card's spot; only one of them shows at a time). */
   peopleOpen = false;
-  peopleTab: 'key' | 'fam' = 'key';
+  peopleTab: 'key' | 'fam' | 'laws' = 'key';
+  private buildGroup = 0;
   /** Villager card was opened from the People panel: show a back button. */
   fromPeople = false;
   private famOpen = new Set<number>();
@@ -74,7 +77,9 @@ export class UI {
         case 'ppick': this.pickVillager(Number(v), true); break;
         case 'people': this.togglePeople(); break;
         case 'pback': this.openPeople(); break;
-        case 'ptab': this.peopleTab = v === 'fam' ? 'fam' : 'key'; this.render(); break;
+        case 'ptab': this.peopleTab = v === 'fam' ? 'fam' : v === 'laws' ? 'laws' : 'key'; this.render(); break;
+        case 'law': h.policy(el.dataset.key as 'residence' | 'inheritance', v); break;
+        case 'bgroup': this.buildGroup = Number(v); this.render(); break;
         case 'fam': {
           const id = Number(v);
           if (this.famOpen.has(id)) this.famOpen.delete(id); else this.famOpen.add(id);
@@ -210,7 +215,9 @@ export class UI {
       const d = DEFS[k];
       return `<button data-act="build" data-v="${k}" ${s.stock.wood < d.cost ? 'disabled' : ''}>${d.label}<small>${d.cost ? `🪵 ${d.cost}` : 'free'}</small></button>`;
     };
-    this.set('build', `<button data-act="build" data-v="road">Road<small>free</small></button>${BUILDABLE.map(btn).join('')}`);
+    const groups = BUILD_GROUPS.map((g, i) => `<button data-act="bgroup" data-v="${i}" class="grp${i === this.buildGroup ? ' on' : ''}">${['🏠', '⚒', '✚'][i] ?? '•'}<small>${g.label.split(' ')[0]}</small></button>`).join('');
+    const kinds = BUILD_GROUPS[this.buildGroup]?.kinds ?? BUILDABLE;
+    this.set('build', `<button data-act="build" data-v="road">Road<small>free</small></button>${groups}${kinds.map(btn).join('')}`);
   }
 
   private renderInfo(s: UIState) {
@@ -274,9 +281,24 @@ export class UI {
     const el = $('people');
     if (!this.peopleOpen) { el.hidden = true; return; }
     el.hidden = false;
-    const tab = (id: 'key' | 'fam', label: string) => `<button data-act="ptab" data-v="${id}" class="${this.peopleTab === id ? 'on' : ''}">${label}</button>`;
-    const body = this.peopleTab === 'key' ? this.keyHtml(s) : this.familiesHtml(s);
-    this.set('people', `<div class="phead"><h3>People</h3><div class="tabs">${tab('key', 'Key people')}${tab('fam', 'Families')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
+    const tab = (id: 'key' | 'fam' | 'laws', label: string) => `<button data-act="ptab" data-v="${id}" class="${this.peopleTab === id ? 'on' : ''}">${label}</button>`;
+    const body = this.peopleTab === 'key' ? this.keyHtml(s) : this.peopleTab === 'fam' ? this.familiesHtml(s) : this.lawsHtml(s);
+    this.set('people', `<div class="phead"><h3>People</h3><div class="tabs">${tab('key', 'Key')}${tab('fam', 'Families')}${tab('laws', 'Laws')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
+  }
+
+  private lawsHtml(s: UIState) {
+    const p = s.policies;
+    const year = Math.floor(s.season / 4) + 1;
+    const locked = p.changedYear === year;
+    const group = (key: 'residence' | 'inheritance', title: string) => {
+      const opts = Object.entries(LAWS[key]).map(([id, o]) => {
+        const on = p[key] === id;
+        return `<button data-act="law" data-key="${key}" data-v="${id}" class="law${on ? ' on' : ''}" ${locked && !on ? 'disabled' : ''}>${on ? '● ' : '○ '}${o.label}<small>${o.desc}</small></button>`;
+      }).join('');
+      return `<div class="lawgroup"><div class="row"><b>${title}</b></div>${opts}</div>`;
+    };
+    return `${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
+      <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year. Family heads dislike broken custom.'}</div>`;
   }
 
   private keyHtml(s: UIState) {

@@ -5,7 +5,7 @@ import {
   START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, JOB_TRADE, LIFE, footprint, front,
 } from './data';
 import {
-  afterLoss, babyName, crowded, decidePeople, famName, inheritTraits, keyInfo, noSkills, seasonLearning, spring,
+  afterLoss, babyName, crowded, decidePeople, famName, inheritTraits, keyInfo, noSkills, seasonLearning, setPolicy, spring,
   updateHeads, type KeyInfo,
 } from './people';
 import { Grid, N } from './grid';
@@ -74,7 +74,7 @@ export class Sim {
     }
     this.rebuildGrid();
     updateHeads(this, true);
-    s.brenDeathT = SEASON_SECS * (8 + Math.floor(this.rand() * 3) + 0.3 + this.rand() * 0.4);
+    s.brenDeathT = SEASON_SECS * (12 + Math.floor(this.rand() * 3) + 0.3 + this.rand() * 0.4); // during Year 4
     this.log('Spring, Year 1. Five families keep the old town alive.', true);
     this.log("The Harrows' mill burned last winter. Alda grinds grain by hand.");
     this.log('Old Bren Ashford is the only one who knows how to bake fine bread.');
@@ -145,6 +145,7 @@ export class Sim {
   // ---------------------------------------------------------------- helpers
   get year() { return Math.floor(this.s.season / 4) + 1; }
   dateLabel(season = this.s.season) { return `${SEASONS[season % 4]}, Year ${Math.floor(season / 4) + 1}`; }
+  toast(text: string) { this.post({ type: 'toast', text }); }
   log(text: string, big = false) {
     this.s.chronicle.push({ date: this.dateLabel(), text, big });
     if (this.s.chronicle.length > 200) this.s.chronicle.shift();
@@ -713,7 +714,7 @@ export class Sim {
     const S = s.season;
     if (S === 2) this.requestCard(EAST_REQUESTS[0], 'tools');
     if (S === 5) this.marriageCard();
-    if (S === 6 && this.bren()?.alive) {
+    if (S === 10 && this.bren()?.alive) {
       s.flags.brenFrail = true;
       this.log('Bren Ashford coughs over his ovens. He is slower now.', true);
       s.cards.push({ id: 'frail', kind: 'info', title: 'Bren is failing', body: `<p>Old Bren coughs over his ovens and works slower than he used to. He may not see many more harvests.</p>${this.apprentice() ? `<p>His apprentice <b>${this.fullName(this.apprentice()!)}</b> bakes <b>${qName(this.apprentice()!.skills.baking)}</b> bread (${Math.round(this.apprentice()!.skills.baking)}).</p>` : '<p><b>Nobody is learning his craft.</b></p>'}`, options: [{ id: 'ok', label: 'Continue' }] });
@@ -947,6 +948,7 @@ export class Sim {
         break;
       }
       case 'sendBread': this.sendBread(); break;
+      case 'policy': setPolicy(this, msg.key, msg.value); break;
       case 'pin': {
         const s = this.s;
         if (s.pins.includes(msg.id)) s.pins = s.pins.filter((id) => id !== msg.id);

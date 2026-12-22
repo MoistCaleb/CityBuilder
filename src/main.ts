@@ -57,6 +57,7 @@ const ui = new UI({
   newGame: () => { localStorage.removeItem(SAVE_KEY); startGame(null); },
   continueGame: () => startGame(localStorage.getItem(SAVE_KEY)),
   pin: (id) => send({ type: 'pin', id }),
+  policy: (key, value) => send({ type: 'policy', key, value }),
   selected: (id) => { town.selected = id; },
 });
 

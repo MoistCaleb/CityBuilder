@@ -91,9 +91,9 @@ export const EAT = { adult: 8.5, child: 4.25, vegShare: 0.3 };
 export const SPOIL = { bread: 0.35, veg: 0.25 };
 
 export const TRAITS: Record<string, { desc: string; speed?: number; learn?: number }> = {
-  Clever: { desc: 'Learns fast', learn: 14 },
-  Steady: { desc: 'Learns at an even pace', learn: 9 },
-  'Slow learner': { desc: 'Learns slowly', learn: 5 },
+  Clever: { desc: 'Learns fast', learn: 4.5 }, // skill points per season at a master's side (default 3)
+  Steady: { desc: 'Learns at an even pace', learn: 3.5 },
+  'Slow learner': { desc: 'Learns slowly', learn: 2 },
   Strong: { desc: 'Works fast', speed: 1.25 },
   Frail: { desc: 'Works slowly; may fall sick in winter', speed: 0.8 },
   Hardworking: { desc: 'Works a little faster', speed: 1.12 },

@@ -22,9 +22,12 @@ export function mainTrade(v: Villager): Trade {
   return best;
 }
 
+/** Skill points per season while learning at a master's side: ~6 years from novice to master (Clever ~4, Slow ~9). */
 export function learnRate(v: Villager) {
-  return Math.max(8, ...v.traits.map((t) => TRAITS[t]?.learn ?? 0)) * (v.traits.includes('Slow learner') ? 5 / 8 : 1);
+  if (v.traits.includes('Slow learner')) return TRAITS['Slow learner'].learn!;
+  return Math.max(LEARN_BASE, ...v.traits.map((t) => TRAITS[t]?.learn ?? 0));
 }
+const LEARN_BASE = 3;
 
 function ancestors(sim: Sim, v: Villager, depth: number, out = new Set<number>()) {
   out.add(v.id);
@@ -72,12 +75,54 @@ function claimHouse(sim: Sim, house: Building, fam: Family, founder: Villager) {
 }
 
 // ------------------------------------------------------------------ heads of families
+/** Who would follow the head of a family under the inheritance law. */
+export function heirOf(sim: Sim, f: Family, head: Villager | undefined, exclude?: Villager): Villager | undefined {
+  const members = sim.present().filter((v) => v.familyId === f.id && v !== head && v !== exclude).sort((a, b) => b.age - a.age);
+  const adults = members.filter((v) => v.age >= 16);
+  const law = sim.s.policies.inheritance;
+  if (head && law === 'eldestChild') {
+    const child = adults.find((v) => v.parents.includes(head.id));
+    if (child) return child;
+  }
+  if (law === 'eldestSon') {
+    const son = head ? adults.find((v) => v.male && v.parents.includes(head.id)) : undefined;
+    if (son) return son;
+    const man = adults.find((v) => v.male);
+    if (man) return man;
+  }
+  return adults[0] ?? members[0];
+}
+
+export const LAWS = {
+  residence: {
+    husband: { label: "Wife joins her husband's family", desc: 'Families pass down through sons. The usual custom.' },
+    wife: { label: "Husband joins his wife's family", desc: 'Families pass down through daughters.' },
+    larger: { label: 'The couple joins the larger family', desc: 'Big families grow bigger; small ones fade.' },
+  },
+  inheritance: {
+    seniority: { label: 'Eldest of the family', desc: 'The oldest adult of the family leads it: brother, widow or cousin.' },
+    eldestChild: { label: "Head's eldest child", desc: 'Passes to the late head\'s eldest grown child, son or daughter.' },
+    eldestSon: { label: "Head's eldest son", desc: 'Passes to the eldest son, else the eldest man of the family.' },
+  },
+} as const;
+
+/** Changes a law. Allowed once a year; family heads grumble when custom changes. */
+export function setPolicy(sim: Sim, key: 'residence' | 'inheritance', value: string) {
+  const p = sim.s.policies;
+  const laws = LAWS[key] as Record<string, { label: string }>;
+  if (!laws[value] || p[key] === value) return;
+  if (p.changedYear === sim.year) { sim.toast('The laws were already changed this year.'); return; }
+  (p as unknown as Record<string, string>)[key] = value;
+  p.changedYear = sim.year;
+  sim.log(`New law: ${laws[value].label.toLowerCase()}.`, true);
+  for (const f of sim.s.families) { const h = sim.vById(f.headId); if (h) h.mood = Math.max(0, h.mood - 5); }
+}
+
 export function updateHeads(sim: Sim, quiet = false) {
   for (const f of sim.s.families) {
     const head = sim.vById(f.headId);
     if (head && head.alive && !head.gone && head.familyId === f.id) continue;
-    const members = sim.present().filter((v) => v.familyId === f.id).sort((a, b) => b.age - a.age);
-    const next = members.find((v) => v.age >= 16) ?? members[0];
+    const next = heirOf(sim, f, head);
     if (next) {
       f.headId = next.id;
       if (!quiet && head) sim.log(`${sim.fullName(next)} is now head of the ${plural(f.name)}.`);
@@ -132,7 +177,12 @@ export function settleCouples(sim: Sim) {
       const husbands = occ.filter((v) => v.male && v.age >= 16 && sim.vById(v.spouseId)?.alive && !sim.vById(v.spouseId)?.gone && sim.vById(v.spouseId)?.homeId === b.id);
       if (husbands.length < 2 && occ.length <= HOUSE_CAP) continue;
       if (!husbands.length) continue;
-      const young = husbands.sort((a, c) => a.age - c.age)[0];
+      const fam0 = s.families.find((f) => f.id === b.familyId);
+      const head = sim.vById(fam0?.headId ?? null);
+      const heir = fam0 ? heirOf(sim, fam0, head) : undefined;
+      const keep = new Set([head?.id, heir?.id, head?.spouseId, heir?.spouseId]);
+      const young = husbands.filter((h) => !keep.has(h.id)).sort((a, c) => a.age - c.age)[0];
+      if (!young) continue;
       const wife = sim.vById(young.spouseId)!;
       const kids = occ.filter((v) => v.parents.includes(young.id) && !v.spouseId);
       const movers = new Set([young.id, wife.id, ...kids.map((k) => k.id)]);
@@ -167,7 +217,7 @@ export function seasonLearning(sim: Sim) {
         let teacher = 0;
         for (const o of sim.present()) if (o !== v && o.job === v.job && o.jobB === v.jobB) teacher = Math.max(teacher, o.skills[t]);
         const better = teacher > v.skills[t];
-        const k = learnRate(v) / 9;
+        const k = learnRate(v) / LEARN_BASE;
         if (better) raise(sim, v, t, 3 * k, teacher);
         else if (v.skills[t] < SELF_CAP[t]) raise(sim, v, t, 1.5 * k, SELF_CAP[t]);
         // Someone who was taught the craft keeps getting better with years of work: lineages build up.
@@ -221,7 +271,7 @@ function masterCard(sim: Sim) {
   const bren = sim.bren();
   for (const t of CRAFTS) {
     const best = sim.present().filter((v) => v.age >= LIFE.adult).sort((a, b) => b.skills[t] - a.skills[t])[0];
-    if (!best || best.skills[t] < 60 || best.age < 45 || best === bren) continue;
+    if (!best || best.skills[t] < 60 || best.age < 40 || best === bren) continue;
     if (mainTrade(best) !== t) continue;
     if (sim.present().some((v) => v.masterId === best.id)) continue;
     if (s.flags[`teach${best.id}`] === sim.year) continue;
@@ -301,16 +351,20 @@ function marriages(sim: Sim) {
 function marriageCard(sim: Sim, v: Villager, matches: Villager[]): Card {
   const roles = rolesOf(sim, v);
   const home = (m: Villager) => {
-    const groom = v.male ? v : m;
-    return `${v.male ? 'She' : 'He'} would ${v.male ? 'join' : 'take ' + his(v) + ' into'} the ${famName(sim, groom.familyId)} family.`;
+    const [stays, joins] = joiner(sim, v.male ? v : m, v.male ? m : v);
+    return `${joins.name} would join the ${plural(famName(sim, stays.familyId))}.`;
   };
+  const law = sim.s.policies.residence;
+  const comesIn = law === 'larger' || (law === 'husband') === v.male;
   return {
     id: `marry-${v.id}`, kind: 'decision', title: `${sim.fullName(v)} is ready to marry`,
     body: `<p><b>${sim.fullName(v)}</b>, ${v.age}${roles.length ? ` (${roles.join(', ').toLowerCase()})` : ''}, is of an age to marry.</p>
-      <p>Wives join their husband's family, so the match decides which family ${v.male ? 'his' : 'her'} children carry on.</p>`,
+      <p>By law, ${LAWS.residence[sim.s.policies.residence].label.toLowerCase()}, so the match decides which family the children carry on.</p>`,
     options: [
       ...matches.map((m) => ({ id: String(m.id), label: `${sim.fullName(m)}, ${m.age}`, hint: `${traitHint(sim, m)}. ${home(m)}` })),
-      { id: 'outside', label: v.male ? 'A bride from Eastmere' : 'A husband in Eastmere', hint: v.male ? 'She comes to live in town. Eastmere will think better of us.' : `${v.name} leaves town for good, with everything ${he(v)} knows.` },
+      comesIn
+        ? { id: 'outside', label: v.male ? 'A bride from Eastmere' : 'A husband from Eastmere', hint: `${v.male ? 'She' : 'He'} comes to live in town. Eastmere will think better of us.` }
+        : { id: 'outside', label: v.male ? 'A wife in Eastmere' : 'A husband in Eastmere', hint: `${v.name} leaves town for good, with everything ${he(v)} knows.` },
       { id: 'choose', label: `Let ${v.male ? 'him' : 'her'} choose` },
       { id: 'later', label: 'Not yet', hint: 'Unmarried for another year.' },
     ],
@@ -342,14 +396,26 @@ export function decidePeople(sim: Sim, id: string, option: string) {
   return false;
 }
 
+/** Under the residence law: [the spouse whose family the couple keeps, the spouse who joins it]. */
+function joiner(sim: Sim, groom: Villager, bride: Villager): [Villager, Villager] {
+  const law = sim.s.policies.residence;
+  if (law === 'wife') return [bride, groom];
+  if (law === 'larger') {
+    const size = (v: Villager) => sim.present().filter((o) => o.familyId === v.familyId).length;
+    if (size(bride) > size(groom)) return [bride, groom];
+  }
+  return [groom, bride];
+}
+
 export function wed(sim: Sim, a: Villager, b: Villager) {
   const groom = a.male ? a : b, bride = a.male ? b : a;
-  const brideName = sim.fullName(bride);
-  bride.familyId = groom.familyId;
+  const brideName = sim.fullName(bride), groomName = sim.fullName(groom);
+  const [stays, joins] = joiner(sim, groom, bride);
+  joins.familyId = stays.familyId;
   groom.spouseId = bride.id; bride.spouseId = groom.id;
   groom.mood = Math.min(100, groom.mood + 10); bride.mood = Math.min(100, bride.mood + 10);
-  moveTo(sim, [bride], sim.bById(groom.homeId)!);
-  const text = `${sim.fullName(groom)} marries ${brideName}.`;
+  moveTo(sim, [joins], sim.bById(stays.homeId)!);
+  const text = joins === bride ? `${groomName} marries ${brideName}.` : `${groomName} marries ${brideName} and joins the ${plural(famName(sim, stays.familyId))}.`;
   sim.log(text, rolesOf(sim, groom).length > 0 || rolesOf(sim, bride).length > 0);
   sim.s.stats.notes.push(text);
   sim.assignJobs();
@@ -358,21 +424,23 @@ export function wed(sim: Sim, a: Villager, b: Villager) {
 function marryOutside(sim: Sim, v: Villager) {
   const s = sim.s;
   s.east.opinion = Math.min(100, s.east.opinion + 3);
-  if (v.male) {
+  const law = s.policies.residence;
+  if (law === 'larger' || (law === 'husband') === v.male) {
     const used = new Set(sim.present().map((o) => o.name));
-    const name = GIRL_NAMES.find((n) => !used.has(n) && sim.rand() < 0.3) ?? GIRL_NAMES.find((n) => !used.has(n)) ?? 'Ann';
-    const bride = sim.makeVillager(s.nextId++, name, v.familyId, false, Math.max(16, v.age - 3 + Math.floor(sim.rand() * 4)), v.homeId);
-    bride.bornFamilyId = OUTSIDER;
-    bride.traits = randomTraits(sim, 1);
-    bride.skills.farming = 15 + Math.floor(sim.rand() * 20);
-    bride.x = EAST_EDGE.x; bride.z = EAST_EDGE.z;
-    v.spouseId = bride.id; bride.spouseId = v.id;
+    const pool = v.male ? GIRL_NAMES : BOY_NAMES;
+    const name = pool.find((n) => !used.has(n) && sim.rand() < 0.3) ?? pool.find((n) => !used.has(n)) ?? (v.male ? 'Ann' : 'Tom');
+    const spouse = sim.makeVillager(s.nextId++, name, v.familyId, !v.male, Math.max(16, v.age + (v.male ? -3 : 1) + Math.floor(sim.rand() * 4)), v.homeId);
+    spouse.bornFamilyId = OUTSIDER;
+    spouse.traits = randomTraits(sim, 1);
+    spouse.skills.farming = 15 + Math.floor(sim.rand() * 20);
+    spouse.x = EAST_EDGE.x; spouse.z = EAST_EDGE.z;
+    v.spouseId = spouse.id; spouse.spouseId = v.id;
     v.mood = Math.min(100, v.mood + 10);
-    const text = `${sim.fullName(v)} marries ${name}, a girl from Eastmere, who comes to live in town.`;
+    const text = `${sim.fullName(v)} marries ${name}, ${v.male ? 'a girl' : 'a young man'} from Eastmere, who comes to live in town.`;
     sim.log(text); s.stats.notes.push(text);
   } else {
     const t = mainTrade(v);
-    const text = `${sim.fullName(v)} marries a man from Eastmere and leaves town.`;
+    const text = `${sim.fullName(v)} marries ${v.male ? 'a woman' : 'a man'} from Eastmere and leaves town.`;
     sim.log(text, v.skills[t] >= 40); s.stats.notes.push(text);
     for (const a of sim.present()) if (a.masterId === v.id) a.masterId = null;
     sim.sendAway(v);
