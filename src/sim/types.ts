@@ -6,6 +6,9 @@ export type Good = 'wheat' | 'flour' | 'wood' | 'veg';
 export type BreadQ = [number, number, number];
 export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'woodcutter';
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy';
+/** Skills grow with work and are taught master → apprentice. */
+export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building';
+export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building'];
 
 export interface Stock {
   wheat: number;
@@ -67,7 +70,7 @@ export interface Villager {
   male: boolean;
   age: number;
   traits: string[];
-  skill: number; // baking skill 0..100
+  skills: Record<Trade, number>; // 0..100
   mood: number;
   grief: number;
   hungry: number; // seasons in a row without enough food
@@ -76,7 +79,8 @@ export interface Villager {
   gone: boolean; // left town (married away, etc.)
   job: Job | null;
   jobB: number | null;
-  apprentice: boolean;
+  masterId: number | null; // apprenticed to this villager (learns their trade at their side)
+  bornFamilyId: number; // family they were born into (spouses join their husband's family)
   spouseId: number | null;
   parents: number[];
   homeId: number;
@@ -91,6 +95,7 @@ export interface Villager {
   plan: Step[];
   stepT: number;
   learnT: number; // seconds worked alongside the master this season
+  workT: number; // seconds worked at their job this season
   bornT: number; // game time of birth (for children born in game)
 }
 
@@ -99,6 +104,7 @@ export interface Family {
   name: string;
   color: string;
   trade: Job;
+  headId: number | null; // head of the family; passes to the eldest adult when they die
 }
 
 export interface Road {
@@ -146,7 +152,7 @@ export interface SeasonStats {
 }
 
 export interface SimState {
-  version: 2;
+  version: 3;
   t: number;
   season: number; // absolute season index (0 = spring, year 1)
   rng: number;
@@ -164,6 +170,7 @@ export interface SimState {
   totals: { baked: BreadQ; births: number; deaths: number };
   cards: Card[];
   brenDeathT: number;
+  pins: number[]; // up to 2 villagers the player follows in the People panel
 }
 
 // ----- messages -----
@@ -177,6 +184,7 @@ export type ToSim =
   | { type: 'decide'; card: string; option: string }
   | { type: 'quota'; id: number; delta: number }
   | { type: 'sendBread' }
+  | { type: 'pin'; id: number } // toggles a pin
   | { type: 'newGame' };
 
 export interface VillagerView {
@@ -187,17 +195,42 @@ export interface VillagerView {
   male: boolean;
   traits: string[];
   job: string;
-  skill: number;
+  skills: Record<Trade, number>; // rounded
   mood: number;
   thought: string;
-  notable: boolean;
+  notable: boolean; // key person (see roles)
+  roles: string[]; // why they are key, e.g. "Head of the Cobbs", "Master baker", "Apprentice baker", "Marriage candidate"
+  pinned: boolean;
   apprentice: boolean;
+  master: PersonRef | null; // who they learn from
+  apprentices: PersonRef[]; // who learns from them
+  bornFamily: string | null; // set when they married into another family, e.g. "Cobb"
   sick: boolean;
   hungry: boolean;
-  spouse: string | null;
-  parents: string[];
-  children: string[];
+  spouse: PersonRef | null;
+  parents: PersonRef[];
+  children: PersonRef[];
   home: string;
+  homeId: number;
+}
+
+/** A relative or colleague; only living, present people can be opened (selected). */
+export interface PersonRef {
+  id: number;
+  name: string;
+  alive: boolean;
+  gone: boolean; // left town
+}
+
+export interface FamilyView {
+  id: number;
+  name: string;
+  color: string;
+  trade: Job;
+  headId: number | null;
+  members: number[]; // living, present villager ids, oldest first
+  houses: number[]; // building ids
+  bestSkill: { trade: Trade; skill: number; id: number } | null;
 }
 
 export interface UIState {
@@ -212,6 +245,8 @@ export interface UIState {
   villagers: VillagerView[];
   buildings: Building[];
   families: Family[];
+  familyViews: FamilyView[]; // only families with living members, largest first
+  key: number[]; // key people (ids), most important first: at most 10 plus pins
   roads: Road[];
   chronicle: Entry[];
   east: SimState['east'];
