@@ -248,7 +248,7 @@ export function assignServices(sim: Sim, fill: Fill) {
     else if (s.burials.length) c.status = `${s.burials.length} waiting for burial`;
     else if (c !== digAt && !c.status.startsWith('Full')) c.status = '';
   }
-  for (const h of built(sim, 'healer')) fill(h, 'healer', h.quota);
+  // Healers are staffed by assignJobs before the bakers.
 }
 
 /** End of season, before moods are computed: water coverage, unburied dead, etc. */

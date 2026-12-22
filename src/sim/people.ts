@@ -7,7 +7,7 @@ import { TRADES } from './types';
 
 const OUTSIDER = -1; // bornFamilyId of people who married in from Eastmere
 /** Trades that count as crafts: the best of each is a key person and their knowledge can be lost. Building is not one. */
-const CRAFTS = TRADES.filter((t) => t !== 'building');
+export const CRAFTS = TRADES.filter((t) => t !== 'building');
 /** Crafts whose finer work must be taught: experience alone never lifts someone past the self-taught cap. */
 const TAUGHT_ONLY: Trade[] = ['baking', 'smithing'];
 

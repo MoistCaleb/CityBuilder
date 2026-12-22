@@ -5,7 +5,7 @@ import {
   START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, JOB_TRADE, LIFE, footprint, front,
 } from './data';
 import {
-  afterLoss, babyName, crowded, decidePeople, famName, inheritTraits, keyInfo, noSkills, seasonLearning, setPolicy, spring,
+  CRAFTS, afterLoss, babyName, crowded, decidePeople, famName, inheritTraits, keyInfo, noSkills, seasonLearning, setPolicy, spring,
   updateHeads, type KeyInfo,
 } from './people';
 import { Grid, N } from './grid';
@@ -530,38 +530,54 @@ export class Sim {
     const taken = new Set<number>();
     const famTrade = (v: Villager) => s.families.find((f) => f.id === v.familyId)?.trade;
     /** Lower is better: skill in the trade, the family's trade, and not too old for hard work. */
-    const pref = (job: Job) => (v: Villager) => -(v.skills[JOB_TRADE[job]!] ?? 0) + (famTrade(v) === job ? -25 : 0) + (v.age > 55 ? 20 : 0);
-    const fill = (b: Building | null, job: Job, n: number, forced: Villager[] = []) => {
-      for (const v of forced) { if (n <= 0) break; if (taken.has(v.id)) continue; taken.add(v.id); this.setJob(v, job, b?.id ?? v.homeId); n--; }
+    const pref = (job: Job) => (v: Villager) => -(v.skills[JOB_TRADE[job]!] ?? 0) + (famTrade(v) === job ? -25 : 0) + (v.age > 55 ? 20 : 0)
+      // Builders are anyone: keep skilled craftspeople at their trade.
+      + (job === 'builder' ? Math.max(...CRAFTS.map((t) => v.skills[t])) * 0.6 : 0);
+    // Two rounds: every workplace gets one worker first, then the rest of their places are filled.
+    // Without this the first trades in the list take everyone and nobody is left to cut wood or build.
+    let round = 1;
+    const got = new Map<string, number>();
+    const fill = (b: Building | null, job: Job, want: number, forced: Villager[] = []) => {
+      const key = `${b?.id ?? 'home'}:${job}`;
+      let n = (round === 1 ? Math.min(want, 1) : want) - (got.get(key) ?? 0);
+      const add = (v: Villager) => { taken.add(v.id); this.setJob(v, job, b?.id ?? v.homeId); n--; got.set(key, (got.get(key) ?? 0) + 1); };
+      for (const v of forced) { if (n <= 0) break; if (taken.has(v.id)) continue; add(v); }
       const p = pref(job);
-      const score = (v: Villager) => (v.job === job && v.jobB === (b?.id ?? v.homeId) ? -100 : 0) + p(v);
+      const score = (v: Villager) => (v.job === job && v.jobB === (b?.id ?? v.homeId) ? -30 : 0) + p(v);
       const cands = pool.filter((v) => !taken.has(v.id)).sort((a, c) => score(a) - score(c));
-      for (const v of cands.slice(0, Math.max(0, n))) { taken.add(v.id); this.setJob(v, job, b?.id ?? v.homeId); }
+      for (const v of cands.slice(0, Math.max(0, n))) add(v);
     };
     const built = (k: Kind) => s.buildings.filter((b) => b.kind === k && b.built >= 1);
 
-    // Bakers: Bren always works his own ovens.
-    const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
-    const bren = this.bren();
-    for (const b of built('bakehouse')) fill(b, 'baker', b.quota, b === ash && bren?.alive && !bren.gone ? [bren] : []);
-    // Millers: the mill, or a hand quern at the Harrows' until there is one.
-    const mills = built('mill');
-    if (mills.length) for (const b of mills) fill(b, 'miller', b.quota);
-    else {
-      const quern = s.buildings.find((b) => b.kind === 'house' && b.familyId === 4) ?? null;
-      fill(quern, 'miller', 1);
+    for (round = 1; round <= 2; round++) {
+      // Healers first: the only one who knows healing shouldn't be lost to the ovens.
+      for (const b of built('healer')) fill(b, 'healer', b.quota);
+      // Bakers: Bren always works his own ovens.
+      const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
+      const bren = this.bren();
+      for (const b of built('bakehouse')) fill(b, 'baker', b.quota, b === ash && bren?.alive && !bren.gone ? [bren] : []);
+      // Millers: the mill, or a hand quern at the Harrows' until there is one.
+      const mills = built('mill');
+      if (mills.length) for (const b of mills) fill(b, 'miller', b.quota);
+      else {
+        const quern = s.buildings.find((b) => b.kind === 'house' && b.familyId === 4) ?? null;
+        fill(quern, 'miller', 1);
+      }
+      if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota);
+      assignServices(this, fill); // the gravedigger only works while someone waits for burial
+      let builders = 3;
+      for (const b of s.buildings.filter((o) => o.built < 1)) {
+        const n = Math.min(builders, 2);
+        fill(b, 'builder', n);
+        builders -= n;
+        if (builders <= 0) break;
+      }
+      // Woodcutters before the iron chain while wood is short: without wood there is no bread and no warmth.
+      const woodFirst = s.stock.wood < 40;
+      if (woodFirst) for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota);
+      assignIndustry(this, fill);
+      if (!woodFirst) for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota);
     }
-    if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota);
-    let builders = 3;
-    for (const b of s.buildings.filter((o) => o.built < 1)) {
-      const n = Math.min(builders, 2);
-      fill(b, 'builder', n);
-      builders -= n;
-      if (builders <= 0) break;
-    }
-    assignIndustry(this, fill); // before woodcutters, so a smith-woodcutter like Godric can take the smithy
-    for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota);
-    assignServices(this, fill);
     for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
     // Apprentices work at their master's side (or play/garden while the master has no trade work).
     for (const v of apprentices) {
@@ -612,6 +628,7 @@ export class Sim {
       }
     }
 
+    const wasSick = new Set(people.filter((v) => v.sick > 0).map((v) => v.id));
     servicesSeason(this);
     industrySeason(this);
     // Eating: children first. Some vegetables for variety, then bread (crude first), then more vegetables.
@@ -654,11 +671,11 @@ export class Sim {
       if (v.sick > 0) v.sick--;
     }
     seasonLearning(this);
-    // Hunger and old age
+    // Hunger, sickness and old age
     for (const v of people) {
       if (!v.alive) continue;
       if (v.hungry >= 2 && this.rand() < (v.age < 10 || v.age > 55 ? 0.4 : 0.2)) { this.die(v, 'hunger'); continue; }
-      if (v.sick > 0 && this.rand() < (cold || hungry.has(v.id) ? 0.15 : 0.04) * healthFactor(this, v)) { this.die(v, 'sickness'); continue; }
+      if (wasSick.has(v.id) && this.rand() < (cold || hungry.has(v.id) ? 0.15 : 0.04) * healthFactor(this, v)) { this.die(v, 'sickness'); continue; }
       const isBren = v.name === 'Bren' && v.familyId === 1;
       if (!isBren && v.age >= LIFE.oldAge && this.rand() < LIFE.oldAgeRisk * (v.age - LIFE.oldAge + 1)) { this.die(v, 'old age'); continue; }
       if (v.age < 5 && this.rand() < LIFE.infantRisk * (season === 3 ? 3 : 1) * healthFactor(this, v)) this.die(v, season === 3 ? 'a winter fever' : 'a fever');
@@ -968,7 +985,8 @@ export class Sim {
     const b = this.makeBuilding(kind, x, z, rot);
     b.status = 'Waiting for builders';
     this.grid.rect(kind === 'field' ? this.grid.field : this.grid.block, x, z, w, d, 1);
-    this.post({ type: 'toast', text: `${DEFS[kind].label} placed. Builders are on their way.` });
+    const low = cost > 0 && this.s.stock.wood < 20;
+    this.post({ type: 'toast', text: low ? `${DEFS[kind].label} placed. Only ${Math.floor(this.s.stock.wood)} wood left: the ovens need firewood.` : `${DEFS[kind].label} placed. Builders are on their way.` });
     this.assignJobs();
   }
 

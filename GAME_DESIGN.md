@@ -66,6 +66,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - **Apprentice choices (player):** when the best in a craft is 45+ and has nobody learning, a card offers up to 3 young candidates (or "not yet", asked again next spring).
 - **Traits:** each parent trait has a 35% chance to pass on (max 2, no contradictions); otherwise sometimes a random one.
 - **Marriage:** unmarried adults 16–35 (widowed to 42) look for a match each spring, never close kin (shared parents or grandparents). Key or pinned people ask the player (up to 3 matches, a match from Eastmere, "let them choose", "not yet"). Otherwise it happens on its own. With no match, men may bring a bride from Eastmere and women may marry away and leave, taking their skills.
+- **Who works where:** jobs are filled in two rounds: every workplace first gets one worker (healer, bakers, millers, farmers, gravedigger when needed, builders, woodcutters, the iron chain; woodcutters come before the iron chain while wood is under 40), then the remaining places. Without this the first trades took everyone and towns starved for lack of firewood. The best person for a trade is preferred; people keep their job unless someone much better is free; builders avoid skilled craftspeople.
 - **Laws [DECIDED, 2026-12-22]:** residence and inheritance are policies, set in People → Laws, changeable once a year (family heads lose a little mood when custom changes):
   - *Marriage: whose family?* wife joins husband's family (default) / husband joins wife's family / the couple joins the larger family. Marriages with Eastmere follow it too: whoever joins comes to town, the other leaves.
   - *When a head of family dies:* eldest of the family (default, seniority) / the head's eldest child / the head's eldest son (else the eldest man). The head and heir keep the family house; other couples move out first.
@@ -387,6 +388,12 @@ Families avoid living near these unless their trade needs it (11.2):
 
 Some needs are met by **services** rather than goods (water, safety, burial, learning): see 11.11.
 
+#### 11.9.2 Built: the tools chain [2026-12-22]
+- **Every worker (14+) carries a tool:** crude, fine or masterwork. Work speed: no tool 0.75×, crude 1×, fine 1.12×, masterwork 1.25× (multiplied with the skill factor). Tools wear with work and break after about 1½ / 2½ / 4 years. A worker without one fetches the best spare from the storehouse. Top bar: ⚒ spare tools.
+- **Chain:** bog iron diggings → ore; charcoal pile: 4 wood → 4 charcoal (slow, outdoors); bloomery: 4 ore + 3 charcoal → 2 iron; smithy: 2 iron + 1 wood → 1 tool, quality from smithing skill. Each stops when the store has enough (30 ore, 24 charcoal, 12 iron, spare tools ≈ a third of the workers); the charcoal burner leaves wood for the ovens and winter.
+- **Smithing past crude must be taught** (like fine bread): Godric starts at smithing 30; fine tools need a better smith, or come from Eastmere (its tools reward is now a cart of 12 fine tools).
+- Without the chain, the starting tools run out in about 5–8 years and everyone works slowly.
+
 ### 11.10 Money
 
 #### 11.10.1 Core [DECIDED]
@@ -484,6 +491,11 @@ Buildings that don't produce goods. They **cover an area** (walking distance, so
 | Healer's hut → Hospital | 1 / 3 | 1–3 | Care for the sick and injured | Uses medicine; hospital often run by the church |
 | Midwife | 1 | 1 | Safer births | Fewer mothers and infants lost; more children grow up |
 | Apprentice hall / school | 3 | 1 teacher | Faster skill growth for children | Teaching beyond family lines; books make it better |
+
+#### 11.11.3a Built: well, cemetery, healer [2026-12-22]
+- **Well:** waters houses within 24 m. A house without water: −8 mood and a small chance of sickness. The town starts with a well in the middle; the outlying Thorne house is just out of reach.
+- **Cemetery:** the town starts with the **Old churchyard** (28 graves) holding four founders, "died before the town's chronicle". When someone dies, a gravedigger (only staffed while burials wait, plus a little yearly tending) carries them to a grave; gravestones appear as graves are added, with crosses and taller stones for notable people, and the cemetery card lists them with a note ("Master miller", "Head of the Cobbs", "Son of…"). Unburied dead: −6 mood for their family and sickness risk in their house; after two seasons they're buried in a field with no grave. No cemetery at all: −4 mood for the bereaved. A full cemetery asks for another.
+- **Healer's hut:** one healer treats the sick within 40 m (indoors) or gathers herbs. Sickness and infant deaths fall with the healer's skill (×(1 − skill/160), at best ×0.35), and the sick recover sooner. Edda Ashford starts with healing 45.
 
 #### 11.11.4 Faith
 | Building | Era | Workers | Provides | Notes |
@@ -750,7 +762,7 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
   3. Did the town feel like it was growing, or like filling a grid?
   4. Do I want to play another year?
 - If #2 lands, the generations pillar works and it's worth building on.
-- **Built as specified**, with these details: 5-day seasons of ~1 min days at 1× (speeds up to 8×); villagers go inside buildings to work, store and fetch goods, and walk home at night; tapping a building shows construction / batch / field progress bars; a ⏭ skip-to-next-event button; generations (5.2.1) and the People panel (6.1); bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 3 and dies during Year 4 (moved a year later when apprentices were slowed down). The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
+- **Built as specified**, with these details: 5-day seasons of ~1 min days at 1× (speeds up to 8×); villagers go inside buildings to work, store and fetch goods, and walk home at night; tapping a building shows construction / batch / field progress bars; a ⏭ skip-to-next-event button; generations (5.2.1) and the People panel (6.1); bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 3 and dies during Year 4 (moved a year later when apprentices were slowed down). Round 2 (2026-12-22) added the tools chain (11.9.2), the well, cemetery and healer (11.11.3a), the Laws tab (5.2.1) and a grouped build bar (Homes & food / Wood & iron / Services). The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
 
 ## 17. Lessons from earlier projects
 
