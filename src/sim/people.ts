@@ -8,6 +8,8 @@ import { TRADES } from './types';
 const OUTSIDER = -1; // bornFamilyId of people who married in from Eastmere
 /** Trades that count as crafts: the best of each is a key person and their knowledge can be lost. Building is not one. */
 const CRAFTS = TRADES.filter((t) => t !== 'building');
+/** Crafts whose finer work must be taught: experience alone never lifts someone past the self-taught cap. */
+const TAUGHT_ONLY: Trade[] = ['baking', 'smithing'];
 
 // ------------------------------------------------------------------ small helpers
 export const famName = (sim: Sim, id: number) => sim.s.families.find((f) => f.id === id)?.name ?? '';
@@ -221,7 +223,7 @@ export function seasonLearning(sim: Sim) {
         if (better) raise(sim, v, t, 3 * k, teacher);
         else if (v.skills[t] < SELF_CAP[t]) raise(sim, v, t, 1.5 * k, SELF_CAP[t]);
         // Someone who was taught the craft keeps getting better with years of work: lineages build up.
-        else if (v.skills[t] >= SELF_CAP[t] && (t !== 'baking' || v.skills[t] >= 40)) raise(sim, v, t, 0.25 * k, 100);
+        else if (v.skills[t] >= SELF_CAP[t] && (!TAUGHT_ONLY.includes(t) || v.skills[t] >= 40)) raise(sim, v, t, 0.25 * k, 100);
       }
     }
     v.learnT = 0;

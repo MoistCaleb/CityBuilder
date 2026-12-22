@@ -559,8 +559,8 @@ export class Sim {
       builders -= n;
       if (builders <= 0) break;
     }
+    assignIndustry(this, fill); // before woodcutters, so a smith-woodcutter like Godric can take the smithy
     for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota);
-    assignIndustry(this, fill);
     assignServices(this, fill);
     for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
     // Apprentices work at their master's side (or play/garden while the master has no trade work).
@@ -752,7 +752,7 @@ export class Sim {
     const s = this.s;
     if (s.east.opinion < 15) { this.log('Eastmere sends no envoy this year. They have not forgotten.'); return; }
     s.east.request = { need, reward, accepted: false, deadline: s.season };
-    const what = reward === 'tools' ? 'a cart of iron tools (everyone works 15% faster)'
+    const what = reward === 'tools' ? 'a cart of 12 fine iron tools (they work faster and last longer)'
       : reward === 'seed' ? 'good seed grain (fields yield 20% more)'
         : 'a family of their own to settle in our empty cottage';
     s.cards.push({
