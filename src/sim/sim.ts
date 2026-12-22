@@ -2,12 +2,17 @@
 import {
   BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DAYS_PER_SEASON, DEFS, EAST_EDGE, EAST_FAMILY, END_SEASON, FIELD,
   EAT, GARDEN_PER_HOUSE, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_BUILDINGS, START_FAMILIES, START_ROADS, START_STOCK,
-  START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, BOY_NAMES, GIRL_NAMES, footprint, front,
+  START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, JOB_TRADE, LIFE, footprint, front,
 } from './data';
+import {
+  afterLoss, babyName, crowded, decidePeople, famName, inheritTraits, keyInfo, noSkills, seasonLearning, spring,
+  updateHeads, type KeyInfo,
+} from './people';
 import { Grid, N } from './grid';
 import type {
-  BreadQ, Building, Card, Carry, FromSim, Job, Kind, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
+  BreadQ, Building, Card, Carry, FamilyView, FromSim, Job, Kind, PersonRef, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
 } from './types';
+import { TRADES } from './types';
 import { CARRY_CODES, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from './types';
 
 const QUALITY = ['crude', 'fine', 'masterwork'];
@@ -24,21 +29,23 @@ export class Sim {
   skip = false; // fast-forward until something needs the player
   private skipFrom = 0;
   private warnedSeason = -1;
-  private lastCardId = '';
+  private index = new Map<number, Villager>();
+  private keyCache: KeyInfo | null = null;
 
   constructor(private post: (m: FromSim, transfer?: Transferable[]) => void) {}
 
   // ---------------------------------------------------------------- setup
   newGame() {
     const s: SimState = {
-      version: 2, t: DAY_SECS * 0.18, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
-      villagers: [], buildings: [], families: START_FAMILIES.map((f) => ({ ...f })), roads: [],
+      version: 3, t: DAY_SECS * 0.18, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
+      villagers: [], buildings: [], families: START_FAMILIES.map((f) => ({ ...f, headId: null })), roads: [],
       stock: { ...START_STOCK, bread: [...START_STOCK.bread] as BreadQ },
       chronicle: [], east: { opinion: 40, request: null, married: null },
       flags: { gardenWork: 0 }, bonus: { tools: false, seed: false }, stats: emptyStats(),
-      totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0,
+      totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0, pins: [],
     };
     this.s = s;
+    this.index.clear();
     for (const b of START_BUILDINGS) {
       const nb = this.makeBuilding(b.kind, b.x, b.z, b.rot);
       nb.built = 1;
@@ -53,11 +60,12 @@ export class Sim {
       const home = s.buildings.find((b) => b.familyId === sv.fam)!;
       const v = this.makeVillager(keyToId[sv.key], sv.name, sv.fam, sv.male, sv.age, home.id);
       v.traits = sv.traits;
-      v.skill = sv.skill ?? 0;
+      Object.assign(v.skills, sv.skills ?? {});
       v.spouseId = sv.spouse ? keyToId[sv.spouse] : null;
       v.parents = (sv.parents ?? []).map((k) => keyToId[k]);
     }
     this.rebuildGrid();
+    updateHeads(this, true);
     s.brenDeathT = SEASON_SECS * (8 + Math.floor(this.rand() * 3) + 0.3 + this.rand() * 0.4);
     this.log('Spring, Year 1. Five families keep the old town alive.', true);
     this.log("The Harrows' mill burned last winter. Alda grinds grain by hand.");
@@ -76,8 +84,9 @@ export class Sim {
 
   load(json: string) {
     const s = JSON.parse(json) as SimState;
-    if (s.version !== 2) throw new Error('old save');
+    if (s.version !== 3) throw new Error('old save');
     this.s = s;
+    this.index = new Map(s.villagers.map((v) => [v.id, v]));
     this.rebuildGrid();
   }
 
@@ -99,16 +108,17 @@ export class Sim {
     return b;
   }
 
-  private makeVillager(id: number, name: string, familyId: number, male: boolean, age: number, homeId: number): Villager {
+  makeVillager(id: number, name: string, familyId: number, male: boolean, age: number, homeId: number): Villager {
     const home = this.s.buildings.find((b) => b.id === homeId)!;
     const [dx, dz] = this.door(home);
     const v: Villager = {
-      id, name, familyId, male, age, traits: [], skill: 0, mood: 60, grief: 0, hungry: 0, sick: 0, alive: true, gone: false,
-      job: null, jobB: null, apprentice: false, spouseId: null, parents: [], homeId,
+      id, name, familyId, male, age, traits: [], skills: noSkills(), mood: 60, grief: 0, hungry: 0, sick: 0, alive: true, gone: false,
+      job: null, jobB: null, masterId: null, bornFamilyId: familyId, spouseId: null, parents: [], homeId,
       x: dx + (this.rand() - 0.5) * 2, z: dz + (this.rand() - 0.5) * 2, heading: 0, path: [], pathI: 0,
-      inside: false, away: false, carry: null, plan: [], stepT: 0, learnT: 0, bornT: this.s.t,
+      inside: false, away: false, carry: null, plan: [], stepT: 0, learnT: 0, workT: 0, bornT: this.s.t,
     };
     this.s.villagers.push(v);
+    this.index.set(id, v);
     return v;
   }
 
@@ -129,12 +139,13 @@ export class Sim {
     this.s.chronicle.push({ date: this.dateLabel(), text, big });
     if (this.s.chronicle.length > 200) this.s.chronicle.shift();
   }
-  vById(id: number | null) { return id == null ? undefined : this.s.villagers.find((v) => v.id === id); }
+  vById(id: number | null) { return id == null ? undefined : this.index.get(id); }
   bById(id: number | null) { return id == null ? undefined : this.s.buildings.find((b) => b.id === id); }
   fullName(v: Villager) { return `${v.name} ${this.s.families.find((f) => f.id === v.familyId)?.name ?? ''}`.trim(); }
   present() { return this.s.villagers.filter((v) => v.alive && !v.gone); }
   bren() { return this.s.villagers.find((v) => v.name === 'Bren' && v.familyId === 1); }
-  apprentice() { return this.present().find((v) => v.apprentice); }
+  /** Bren's apprentice (the prototype's story). */
+  apprentice() { const b = this.bren(); return b ? this.present().find((v) => v.masterId === b.id) : undefined; }
   isWorkHours() { const d = (this.s.t % DAY_SECS) / DAY_SECS; return d >= WORK_START && d <= WORK_END; }
 
   door(b: Building): [number, number] {
@@ -158,6 +169,8 @@ export class Sim {
   }
   speedFactor(v: Villager) {
     let f = 0.8 + 0.4 * (v.mood / 100);
+    const t = v.job ? JOB_TRADE[v.job] : undefined;
+    if (t) f *= 0.85 + 0.4 * (v.skills[t] / 100); // skill: up to 25% faster
     for (const t of v.traits) f *= TRAITS[t]?.speed ?? 1;
     if (this.s.bonus.tools) f *= 1.15;
     if (v.name === 'Bren' && v.familyId === 1 && this.s.flags.brenFrail) f *= 0.7;
@@ -216,9 +229,11 @@ export class Sim {
         const b = this.bById(st.b);
         if (b) b.lastWork = this.s.t;
         v.stepT += dt;
-        if (v.apprentice && st.op === 'batch') {
-          const bren = this.bren();
-          if (bren?.alive && bren.plan[0]?.t === 'work' && (bren.plan[0] as { b: number }).b === st.b) v.learnT += dt;
+        v.workT += dt;
+        if (v.masterId != null) {
+          const m = this.vById(v.masterId);
+          const ms = m?.plan[0];
+          if (m?.alive && ms?.t === 'work' && ms.b === st.b) v.learnT += dt;
         }
         if (v.stepT >= st.secs) { this.doWork(v, st.op, b); this.nextStep(v); }
         break;
@@ -245,6 +260,7 @@ export class Sim {
       case 'depart':
         v.gone = true;
         v.plan = [];
+        afterLoss(this, v, []);
         this.assignJobs();
         break;
     }
@@ -259,8 +275,8 @@ export class Sim {
   }
 
   // ---------------------------------------------------------------- planning
-  private walkTo(x: number, z: number): Step { return { t: 'walk', x, z }; }
-  private walkB(b: Building): Step { const [x, z] = this.door(b); return this.walkTo(x, z); }
+  walkTo(x: number, z: number): Step { return { t: 'walk', x, z }; }
+  walkB(b: Building): Step { const [x, z] = this.door(b); return this.walkTo(x, z); }
 
   private plan(v: Villager) {
     const home = this.bById(v.homeId);
@@ -373,7 +389,7 @@ export class Sim {
         if (b.kind === 'bakehouse') {
           if (b.inp.flour < BAKE.flour || b.inp.wood < BAKE.wood) return;
           b.inp.flour -= BAKE.flour; b.inp.wood -= BAKE.wood;
-          const q = this.qualityOf(v.skill);
+          const q = this.qualityOf(v.skills.baking);
           b.out.bread[q] += BAKE.out; s.stats.baked[q] += BAKE.out; s.totals.baked[q] += BAKE.out; b.made += BAKE.out;
         } else {
           const r = b.kind === 'house' ? QUERN : MILL;
@@ -472,47 +488,53 @@ export class Sim {
     const s = this.s;
     const season = s.season % 4;
     const pool: Villager[] = [];
+    const apprentices: Villager[] = [];
     for (const v of this.present()) {
       if (v.job === 'envoy') continue;
-      if (v.age < 14 && !v.apprentice) { this.setJob(v, 'child', null); continue; }
+      if (v.masterId != null && this.vById(v.masterId)?.alive) { apprentices.push(v); continue; }
+      if (v.age < LIFE.adult) { this.setJob(v, 'child', v.homeId); continue; }
       pool.push(v);
     }
     const taken = new Set<number>();
-    const fill = (b: Building | null, job: Job, n: number, pref: (v: Villager) => number, forced: Villager[] = []) => {
+    const famTrade = (v: Villager) => s.families.find((f) => f.id === v.familyId)?.trade;
+    /** Lower is better: skill in the trade, the family's trade, and not too old for hard work. */
+    const pref = (job: Job) => (v: Villager) => -(v.skills[JOB_TRADE[job]!] ?? 0) + (famTrade(v) === job ? -25 : 0) + (v.age > 55 ? 20 : 0);
+    const fill = (b: Building | null, job: Job, n: number, forced: Villager[] = []) => {
       for (const v of forced) { if (n <= 0) break; if (taken.has(v.id)) continue; taken.add(v.id); this.setJob(v, job, b?.id ?? v.homeId); n--; }
-      const cands = pool.filter((v) => !taken.has(v.id) && !(v.age < 14 && !v.apprentice));
-      cands.sort((a, c) => score(a) - score(c));
-      function score(v: Villager) { return (v.job === job && v.jobB === (b?.id ?? v.homeId) ? -100 : 0) + pref(v); }
+      const p = pref(job);
+      const score = (v: Villager) => (v.job === job && v.jobB === (b?.id ?? v.homeId) ? -100 : 0) + p(v);
+      const cands = pool.filter((v) => !taken.has(v.id)).sort((a, c) => score(a) - score(c));
       for (const v of cands.slice(0, Math.max(0, n))) { taken.add(v.id); this.setJob(v, job, b?.id ?? v.homeId); }
     };
-    const famPref = (fam: number) => (v: Villager) => (v.familyId === fam ? -50 : 0) + (v.age > 55 ? 20 : 0);
     const built = (k: Kind) => s.buildings.filter((b) => b.kind === k && b.built >= 1);
 
-    // Bakers: Bren and his apprentice always work his ovens.
+    // Bakers: Bren always works his own ovens.
     const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
-    for (const b of built('bakehouse')) {
-      const forced = b === ash ? [this.bren(), this.apprentice()].filter((v): v is Villager => !!v?.alive && !v.gone) : [];
-      fill(b, 'baker', b.quota, (v) => -v.skill + (v.familyId === 1 ? -20 : 0) + (v.apprentice ? 999 : 0), forced);
-    }
-    // Millers: the mill, or Alda's hand quern at home until there is one.
+    const bren = this.bren();
+    for (const b of built('bakehouse')) fill(b, 'baker', b.quota, b === ash && bren?.alive && !bren.gone ? [bren] : []);
+    // Millers: the mill, or a hand quern at the Harrows' until there is one.
     const mills = built('mill');
-    if (mills.length) for (const b of mills) fill(b, 'miller', b.quota, famPref(4));
+    if (mills.length) for (const b of mills) fill(b, 'miller', b.quota);
     else {
-      const harrowHome = s.buildings.find((b) => b.kind === 'house' && b.familyId === 4);
-      const cand = pool.filter((v) => !taken.has(v.id) && v.familyId === 4).sort((a, c) => (a.name === 'Alda' ? -1 : 0) - (c.name === 'Alda' ? -1 : 0))[0]
-        ?? pool.filter((v) => !taken.has(v.id))[0];
-      if (cand) { taken.add(cand.id); this.setJob(cand, 'miller', harrowHome?.id ?? cand.homeId); }
+      const quern = s.buildings.find((b) => b.kind === 'house' && b.familyId === 4) ?? null;
+      fill(quern, 'miller', 1);
     }
-    if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota, (v) => (v.familyId === 2 || v.familyId === 3 || v.familyId === 6 ? -50 : 0));
+    if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota);
     let builders = 3;
     for (const b of s.buildings.filter((o) => o.built < 1)) {
       const n = Math.min(builders, 2);
-      fill(b, 'builder', n, (v) => (v.age > 55 ? 30 : 0));
+      fill(b, 'builder', n);
       builders -= n;
       if (builders <= 0) break;
     }
-    for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota, famPref(5));
+    for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota);
     for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
+    // Apprentices work at their master's side (or play/garden while the master has no trade work).
+    for (const v of apprentices) {
+      const m = this.vById(v.masterId)!;
+      if (m.job && JOB_TRADE[m.job] && m.job !== 'builder') this.setJob(v, m.job, m.jobB);
+      else this.setJob(v, v.age < LIFE.adult ? 'child' : 'gardener', v.homeId);
+    }
   }
 
   private setJob(v: Villager, job: Job, b: number | null) {
@@ -584,41 +606,34 @@ export class Sim {
     const fedShare = people.length ? 1 - hungry.size / people.length : 1;
     if (hungry.size) this.log(`${hungry.size} went hungry this ${SEASONS[season].toLowerCase()}.`);
 
+    const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
+    for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief;
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
       v.hungry = isHungry ? v.hungry + 1 : 0;
       if (v.sick > 0) v.sick--;
-      // Learning the craft
-      const bren = this.bren();
-      if (v.apprentice && bren?.alive) {
-        if (v.learnT > 10) {
-          const rate = Math.max(...v.traits.map((t) => TRAITS[t]?.learn ?? 0), 8);
-          const before = v.skill;
-          v.skill = Math.min(bren.skill, v.skill + rate);
-          if (before < 40 && v.skill >= 40) this.log(`${v.name} can now bake fine bread.`);
-          if (before < 75 && v.skill >= 75) this.log(`${v.name} bakes as well as Bren himself.`, true);
-        }
-      } else if (v.job === 'baker' && v.skill < 60) v.skill = Math.min(60, v.skill + 3);
-      v.learnT = 0;
     }
+    seasonLearning(this);
     // Hunger and old age
     for (const v of people) {
       if (!v.alive) continue;
       if (v.hungry >= 2 && this.rand() < (v.age < 10 || v.age > 55 ? 0.4 : 0.2)) { this.die(v, 'hunger'); continue; }
       if (v.sick > 0 && this.rand() < (cold || hungry.has(v.id) ? 0.15 : 0.04)) { this.die(v, 'sickness'); continue; }
       const isBren = v.name === 'Bren' && v.familyId === 1;
-      if (!isBren && v.age >= 55 && this.rand() < 0.012 * (v.age - 54)) this.die(v, 'old age');
+      if (!isBren && v.age >= LIFE.oldAge && this.rand() < LIFE.oldAgeRisk * (v.age - LIFE.oldAge + 1)) { this.die(v, 'old age'); continue; }
+      if (v.age < 5 && this.rand() < LIFE.infantRisk * (season === 3 ? 3 : 1)) this.die(v, season === 3 ? 'a winter fever' : 'a fever');
     }
-    // Births
+    // Births: fewer in crowded or hungry homes.
     for (const mother of people) {
-      if (!mother.alive || mother.male || mother.age < 18 || mother.age > 40) continue;
+      if (!mother.alive || mother.male || mother.age < LIFE.fertileMin || mother.age > LIFE.fertileMax) continue;
       const father = this.vById(mother.spouseId);
       if (!father?.alive || father.gone) continue;
-      if (this.rand() < 0.07) this.birth(mother, father);
+      const chance = LIFE.birthChance * (crowdedHomes.has(father.homeId) ? 0.4 : 1) * (hungry.has(mother.id) ? 0.5 : 1);
+      if (this.rand() < chance) this.birth(mother, father);
     }
     // Eastmere deadline
     const req = s.east.request;
@@ -641,8 +656,9 @@ export class Sim {
     if (season === 0) {
       for (const v of this.present()) {
         v.age += 1;
-        if (v.age === 14) this.log(`${this.fullName(v)} comes of age and starts work.`);
+        if (v.age === LIFE.adult) this.log(`${this.fullName(v)} comes of age and starts work.`);
       }
+      spring(this);
       for (const b of s.buildings) if (b.field) Object.assign(b.field, { planted: 0, tended: 0, yieldTotal: 0, remaining: 0 });
     }
     if (season === 2) {
@@ -665,7 +681,7 @@ export class Sim {
     if (S === 6 && this.bren()?.alive) {
       s.flags.brenFrail = true;
       this.log('Bren Ashford coughs over his ovens. He is slower now.', true);
-      s.cards.push({ id: 'frail', kind: 'info', title: 'Bren is failing', body: `<p>Old Bren coughs over his ovens and works slower than he used to. He may not see many more harvests.</p>${this.apprentice() ? `<p>His apprentice <b>${this.fullName(this.apprentice()!)}</b> bakes <b>${qName(this.apprentice()!.skill)}</b> bread (${Math.round(this.apprentice()!.skill)}).</p>` : '<p><b>Nobody is learning his craft.</b></p>'}`, options: [{ id: 'ok', label: 'Continue' }] });
+      s.cards.push({ id: 'frail', kind: 'info', title: 'Bren is failing', body: `<p>Old Bren coughs over his ovens and works slower than he used to. He may not see many more harvests.</p>${this.apprentice() ? `<p>His apprentice <b>${this.fullName(this.apprentice()!)}</b> bakes <b>${qName(this.apprentice()!.skills.baking)}</b> bread (${Math.round(this.apprentice()!.skills.baking)}).</p>` : '<p><b>Nobody is learning his craft.</b></p>'}`, options: [{ id: 'ok', label: 'Continue' }] });
     }
     if (S === 10) this.requestCard(EAST_REQUESTS[1], 'seed');
     if (S === 14) this.requestCard(EAST_REQUESTS[2], 'family');
@@ -678,7 +694,7 @@ export class Sim {
     const s = this.s;
     const bren = this.bren();
     if (!bren?.alive || this.apprentice()) return;
-    const cands = this.present().filter((v) => CANDIDATES.includes(v.name) && !v.apprentice);
+    const cands = this.present().filter((v) => CANDIDATES.includes(v.name) && v.masterId == null && v.bornFamilyId !== -1);
     if (!cands.length) return;
     const hint = (v: Villager) => {
       if (v.name === 'Tilly') return 'Clever, Frail: learns fast, works slowly, may fall sick in winter.';
@@ -692,6 +708,7 @@ export class Sim {
         ...cands.map((v) => ({ id: String(v.id), label: `${this.fullName(v)}, ${v.age}`, hint: hint(v) })),
         { id: 'later', label: 'Not yet', hint: 'Bren will ask again next season.' },
       ],
+      people: [bren.id, ...cands.map((v) => v.id)],
     });
   }
 
@@ -711,15 +728,16 @@ export class Sim {
 
   private marriageCard() {
     const wren = this.present().find((v) => v.name === 'Wren');
-    const piers = this.present().find((v) => v.name === 'Piers');
-    if (!wren) return;
-    const opts = [{ id: 'wren', label: 'Agree: Wren goes to Eastmere', hint: wren.apprentice ? 'She is Bren\'s apprentice. Her skill leaves with her.' : 'A lasting alliance: Eastmere will send wheat every autumn.' }];
+    const piers = this.present().find((v) => v.name === 'Piers' && v.familyId === 4 && v.spouseId == null);
+    if (!wren || wren.spouseId != null) return;
+    const opts = [{ id: 'wren', label: 'Agree: Wren goes to Eastmere', hint: wren.masterId != null ? 'She is Bren\'s apprentice. Her skill leaves with her.' : 'A lasting alliance: Eastmere will send wheat every autumn.' }];
     if (piers) opts.push({ id: 'piers', label: 'Offer Piers Harrow instead', hint: 'They may take it as an insult unless they think well of us.' });
     opts.push({ id: 'refuse', label: 'Refuse', hint: 'Eastmere will be offended.' });
     this.s.cards.push({
       id: 'marriage', kind: 'decision', title: 'A match for Eastmere',
       body: `<p>Eastmere's headman seeks a match for his son, and he has heard of <b>Wren Harrow</b>: charming, ${wren.age} years old.</p><p>A marriage would bind our towns together. Wren would leave to live in Eastmere.</p>`,
       options: opts,
+      people: [wren.id, ...(piers ? [piers.id] : [])],
     });
   }
 
@@ -750,12 +768,12 @@ export class Sim {
   private endCard(): Card {
     const s = this.s;
     const t = s.totals;
-    const appr = this.present().find((v) => v.job === 'baker' && v.name !== 'Bren');
+    const appr = this.present().filter((v) => v.job === 'baker').sort((a, b) => b.skills.baking - a.skills.baking)[0];
     return {
       id: 'end', kind: 'end', title: 'Five years have passed',
       body: `<p>The town has <b>${this.present().length}</b> people. ${t.births} were born and ${t.deaths} died.</p>
         <p>Bread baked: ${breadSum(t.baked)} (${t.baked[0]} crude, ${t.baked[1]} fine, ${t.baked[2]} masterwork).</p>
-        <p>${appr ? `${this.fullName(appr)} keeps the ovens now, baking ${qName(appr.skill)} bread.` : 'Nobody kept Bren\'s craft alive.'} Eastmere's opinion of us: ${Math.round(s.east.opinion)}.</p>
+        <p>${appr ? `${this.fullName(appr)} keeps the ovens now, baking ${qName(appr.skills.baking)} bread.` : 'Nobody kept Bren\'s craft alive.'} Eastmere's opinion of us: ${Math.round(s.east.opinion)}.</p>
         <p class="dim">Prototype questions:</p>
         <ol class="dim"><li>Do you remember villagers' names?</li><li>Did the apprentice choice matter when Bren died?</li><li>Did the town feel like it was growing, or like filling a grid?</li><li>Do you want to play another year?</li></ol>`,
       options: [{ id: 'continue', label: 'Keep playing' }, { id: 'new', label: 'New game' }],
@@ -770,19 +788,26 @@ export class Sim {
   // ---------------------------------------------------------------- life events
   private die(v: Villager, cause: string) {
     const s = this.s;
+    const roles = keyInfo(this).roles.get(v.id) ?? [];
+    const pinned = s.pins.includes(v.id);
+    const wasBrens = v.masterId != null && v.masterId === this.bren()?.id && this.bren()?.alive;
     v.alive = false;
     v.plan = [];
     if (v.carry) { this.depositToStock(v.carry); v.carry = null; }
     s.totals.deaths++;
-    const wasApprentice = v.apprentice;
-    v.apprentice = false;
+    s.pins = s.pins.filter((id) => id !== v.id);
     const text = cause === 'old age' ? `${this.fullName(v)} died at ${v.age}.` : `${this.fullName(v)} died of ${cause}, aged ${v.age}.`;
-    this.log(text, true);
+    this.log(text, roles.length > 0 || pinned || v.age < 40);
     s.stats.notes.push(text);
-    for (const o of this.present()) if (o.familyId === v.familyId || o.id === v.spouseId) o.grief += 25;
-    if (wasApprentice) {
+    for (const o of this.present()) if (o.familyId === v.familyId || o.id === v.spouseId || v.parents.includes(o.id)) o.grief += 25;
+    const lines = afterLoss(this, v, roles);
+    if (wasBrens) {
       this.log("Bren has lost his apprentice. His craft has no heir.");
-      s.cards.push({ id: 'death', kind: 'death', title: `${this.fullName(v)} has died`, body: `<p>${text}</p><p>Bren's apprentice is gone, and everything Bren taught went with them.</p>`, options: [{ id: 'ok', label: 'Continue' }] });
+      lines.push("Bren's apprentice is gone, and everything Bren taught went with them.");
+    }
+    if (roles.length || pinned || wasBrens) {
+      const who = roles.length ? `<p class="dim">${roles.join(' · ')}</p>` : '';
+      s.cards.push({ id: 'death', kind: 'death', title: `${this.fullName(v)} has died`, body: `<p>${text}</p>${who}${lines.map((l) => `<p>${l}</p>`).join('')}`, options: [{ id: 'ok', label: 'Continue' }] });
     }
     this.assignJobs();
   }
@@ -797,10 +822,10 @@ export class Sim {
     for (const o of this.present()) if (o.familyId === 1) o.grief += 30;
     const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
     let body = `<p>Old Bren Ashford died at ${bren.age}, in the ${SEASONS[s.season % 4].toLowerCase()} of Year ${this.year}. Thirty years he kept the ovens warm.</p>`;
+    for (const a of this.present()) if (a.masterId === bren.id) a.masterId = null;
     if (appr) {
-      appr.apprentice = false;
-      const q = qName(appr.skill);
-      body += `<p><b>${this.fullName(appr)}</b>, his apprentice, takes over the ovens. ${appr.name} bakes <b>${q}</b> bread (skill ${Math.round(appr.skill)}).</p>`;
+      const q = qName(appr.skills.baking);
+      body += `<p><b>${this.fullName(appr)}</b>, his apprentice, takes over the ovens. ${appr.name} bakes <b>${q}</b> bread (skill ${Math.round(appr.skills.baking)}).</p>`;
       this.log(`Old Bren Ashford died at ${bren.age}. ${this.fullName(appr)} takes over his ovens.`, true);
       if (ash) ash.history += ` Bren baked here until his death in Year ${this.year}; ${this.fullName(appr)} took over.`;
     } else {
@@ -809,6 +834,9 @@ export class Sim {
       if (ash) ash.history += ` Bren baked here until his death in Year ${this.year}. Nobody learned his craft.`;
     }
     s.stats.notes.push('Old Bren Ashford died.');
+    s.pins = s.pins.filter((id) => id !== bren.id);
+    const lines = afterLoss(this, bren, []).filter((l) => !l.includes('apprentice'));
+    body += lines.map((l) => `<p>${l}</p>`).join('');
     s.cards.push({ id: 'death', kind: 'death', title: 'Old Bren is dead', body, options: [{ id: 'ok', label: 'Continue' }] });
     this.assignJobs();
   }
@@ -816,14 +844,14 @@ export class Sim {
   private birth(mother: Villager, father: Villager) {
     const s = this.s;
     const male = this.rand() < 0.5;
-    const pool = male ? BOY_NAMES : GIRL_NAMES;
-    const used = new Set(s.villagers.map((v) => v.name));
-    const name = pool.find((n) => !used.has(n)) ?? pool[Math.floor(this.rand() * pool.length)];
+    const { name, for: namesake } = babyName(this, male, father, mother);
     const baby = this.makeVillager(s.nextId++, name, father.familyId, male, 0, father.homeId);
     baby.parents = [father.id, mother.id];
+    baby.traits = inheritTraits(this, father, mother);
     baby.x = mother.x; baby.z = mother.z;
     s.totals.births++;
-    const text = `A ${male ? 'son' : 'daughter'}, ${name}, was born to ${father.name} and ${mother.name} ${s.families.find((f) => f.id === father.familyId)?.name}.`;
+    const after = namesake ? `, named for ${male ? 'his' : 'her'} grandparent ${namesake.name}` : '';
+    const text = `A ${male ? 'son' : 'daughter'}, ${name}, was born to ${father.name} and ${mother.name} ${famName(this, father.familyId)}${after}.`;
     this.log(text);
     s.stats.notes.push(text);
   }
@@ -882,6 +910,12 @@ export class Sim {
         break;
       }
       case 'sendBread': this.sendBread(); break;
+      case 'pin': {
+        const s = this.s;
+        if (s.pins.includes(msg.id)) s.pins = s.pins.filter((id) => id !== msg.id);
+        else if (s.pins.length < 2 && this.vById(msg.id)?.alive) s.pins.push(msg.id);
+        break;
+      }
     }
   }
 
@@ -918,7 +952,7 @@ export class Sim {
         if (option === 'later') { this.log('Bren works alone. He grumbles about it.'); break; }
         const v = this.vById(Number(option));
         if (!v?.alive || v.gone) break;
-        v.apprentice = true;
+        v.masterId = this.bren()?.id ?? null;
         this.log(`Bren Ashford takes ${this.fullName(v)} as his apprentice.`, true);
         if (v.name === 'Osric') for (const o of this.present()) if (o.familyId === 3 && o !== v) o.mood -= 6;
         this.assignJobs();
@@ -940,7 +974,7 @@ export class Sim {
           s.east.married = this.fullName(wren);
           s.flags.alliance = true;
           this.log("Wren Harrow leaves to marry the son of Eastmere's headman. The towns are bound by marriage.", true);
-          if (wren.apprentice) { wren.apprentice = false; this.log('Bren has lost his apprentice to Eastmere.'); }
+          if (wren.masterId != null) { wren.masterId = null; this.log('Bren has lost her as an apprentice to Eastmere.'); }
           for (const o of this.present()) if (o.familyId === 4) o.grief += 10;
         } else if (option === 'piers' && piers) {
           if (s.east.opinion >= 55) {
@@ -964,10 +998,12 @@ export class Sim {
         if (option === 'new') { this.newGame(); break; }
         s.flags.endless = true;
         break;
+      default:
+        decidePeople(this, cardId, option);
     }
   }
 
-  private sendAway(v: Villager) {
+  sendAway(v: Villager) {
     const home = this.bById(v.homeId);
     if (home && v.inside) { const [x, z] = this.door(home); v.x = x; v.z = z; }
     v.job = 'envoy';
@@ -990,7 +1026,7 @@ export class Sim {
     let left = r.need;
     for (const q of [2, 1] as const) { const n = Math.min(left, s.stock.bread[q]); s.stock.bread[q] -= n; sent[q] += n; left -= n; }
     const envoy = this.present().find((v) => v.name === 'Piers' && v.job !== 'envoy')
-      ?? this.present().find((v) => v.age >= 16 && !v.apprentice && v.job !== 'baker' && v.job !== 'envoy');
+      ?? this.present().find((v) => v.age >= 16 && v.masterId == null && v.job !== 'baker' && v.job !== 'envoy');
     if (envoy) {
       const home = this.bById(envoy.homeId);
       if (envoy.inside && home) { const [x, z] = this.door(home); envoy.x = x; envoy.z = z; }
@@ -1016,7 +1052,7 @@ export class Sim {
     const s = this.s;
     const house = s.buildings.find((b) => b.kind === 'house' && b.familyId == null);
     if (!house) return;
-    s.families.push({ ...EAST_FAMILY });
+    s.families.push({ ...EAST_FAMILY, headId: null });
     house.familyId = EAST_FAMILY.id;
     house.name = 'Marlow house';
     house.history += ` In Year ${this.year} the Marlows came from Eastmere and made it their home.`;
@@ -1028,9 +1064,11 @@ export class Sim {
     };
     const hal = mk('Hal', true, 33, ['Hardworking']);
     const joan = mk('Joan', false, 31, ['Clever']);
+    hal.skills.farming = 55; hal.skills.building = 30; joan.skills.farming = 40; joan.skills.milling = 30;
     const kit = mk('Kit', true, 10, []);
     hal.spouseId = joan.id; joan.spouseId = hal.id; kit.parents = [hal.id, joan.id];
     for (const v of [hal, joan, kit]) v.plan = [this.walkB(house)];
+    updateHeads(this, true);
     this.log('The Marlows, a family from Eastmere, come to settle in the empty cottage.', true);
   }
 
@@ -1039,8 +1077,7 @@ export class Sim {
     const vs = this.s.villagers.filter((v) => v.alive && !v.gone);
     const ids = new Int32Array(vs.length);
     const pos = new Float32Array(vs.length * FRAME_STRIDE);
-    const brenAlive = this.bren()?.alive;
-    const choosing = brenAlive && !this.apprentice();
+    const event = (this.keyCache ??= keyInfo(this)).event;
     vs.forEach((v, i) => {
       ids[i] = v.id;
       const o = i * FRAME_STRIDE;
@@ -1048,8 +1085,7 @@ export class Sim {
       const st0 = v.plan[0];
       const indoors = st0 && ((st0.t === 'wait' && st0.hide) || (st0.t === 'work' && st0.op === 'batch' && v.pathI === 0 && !v.path.length));
       let flags = !v.inside && !v.away && !indoors ? FLAG_VISIBLE : 0;
-      const notable = (v.name === 'Bren' && v.familyId === 1) || v.apprentice || (choosing && CANDIDATES.includes(v.name) && !v.gone);
-      if (notable) flags |= FLAG_NOTABLE;
+      if (event.has(v.id)) flags |= FLAG_NOTABLE;
       const c = v.carry;
       const code = !c ? 0 : c.bread ? CARRY_CODES.bread : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : 0;
       flags |= code << 2;
@@ -1060,6 +1096,7 @@ export class Sim {
 
   uiState(): UIState {
     const s = this.s;
+    const info = this.keyCache = keyInfo(this);
     const workers: Record<number, number[]> = {};
     const progress: Record<number, number> = {};
     const views: VillagerView[] = [];
@@ -1067,29 +1104,55 @@ export class Sim {
       if (v.jobB != null && v.job !== 'gardener' && v.job !== 'child') (workers[v.jobB] ??= []).push(v.id);
       const st0 = v.plan[0];
       if (st0?.t === 'work' && (st0.op === 'batch' || st0.op === 'chop')) progress[st0.b] = Math.max(progress[st0.b] ?? 0, Math.min(1, v.stepT / st0.secs));
-      views.push(this.view(v));
+      views.push(this.view(v, info));
     }
     return {
       t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0,
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
-      families: s.families, roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(),
+      families: s.families, familyViews: this.familyViews(), key: info.key,
+      roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(),
     };
   }
 
-  private view(v: Villager): VillagerView {
-    const name = (id: number) => { const o = this.vById(id); return o ? this.fullName(o) + (o.alive ? '' : ' †') : '?'; };
-    const job = v.job === 'baker' ? (v.apprentice ? "Bren's apprentice" : v.name === 'Bren' && v.familyId === 1 ? 'Master baker' : 'Baker')
-      : v.job === 'miller' ? (this.bById(v.jobB)?.kind === 'house' ? 'Miller (hand quern)' : 'Miller')
-        : v.job === 'child' ? 'Child' : v.job === 'envoy' ? 'Traveling' : v.job ? v.job[0].toUpperCase() + v.job.slice(1) : 'Idle';
+  private familyViews(): FamilyView[] {
+    const s = this.s;
+    const out: FamilyView[] = [];
+    for (const f of s.families) {
+      const members = this.present().filter((v) => v.familyId === f.id).sort((a, b) => b.age - a.age);
+      if (!members.length) continue;
+      let best: FamilyView['bestSkill'] = null;
+      for (const v of members) for (const t of TRADES) if (v.skills[t] >= 1 && (!best || v.skills[t] > best.skill)) best = { trade: t, skill: Math.round(v.skills[t]), id: v.id };
+      out.push({
+        id: f.id, name: f.name, color: f.color, trade: f.trade, headId: f.headId, members: members.map((v) => v.id),
+        houses: s.buildings.filter((b) => b.kind === 'house' && b.familyId === f.id).map((b) => b.id), bestSkill: best,
+      });
+    }
+    return out.sort((a, b) => b.members.length - a.members.length);
+  }
+
+  private ref(o: Villager): PersonRef { return { id: o.id, name: this.fullName(o), alive: o.alive, gone: o.gone }; }
+
+  private view(v: Villager, info: KeyInfo): VillagerView {
+    const ref = (id: number | null) => { const o = this.vById(id); return o ? this.ref(o) : null; };
+    const master = this.vById(v.masterId);
+    const job = v.masterId != null && master ? `Apprentice ${v.job === 'child' || v.job === 'gardener' ? '' : ''}to ${master.name}`.replace('  ', ' ')
+      : v.job === 'baker' ? (v.name === 'Bren' && v.familyId === 1 ? 'Master baker' : 'Baker')
+        : v.job === 'miller' ? (this.bById(v.jobB)?.kind === 'house' ? 'Miller (hand quern)' : 'Miller')
+          : v.job === 'child' ? 'Child' : v.job === 'envoy' ? 'Traveling' : v.job ? v.job[0].toUpperCase() + v.job.slice(1) : 'Idle';
+    const skills = Object.fromEntries(TRADES.map((t) => [t, Math.round(v.skills[t])])) as VillagerView['skills'];
+    const roles = info.roles.get(v.id) ?? [];
     return {
       id: v.id, name: this.fullName(v), familyId: v.familyId, age: v.age, male: v.male, traits: v.traits, job,
-      skill: Math.round(v.skill), mood: Math.round(v.mood), thought: this.thought(v),
-      notable: (v.name === 'Bren' && v.familyId === 1) || v.apprentice, apprentice: v.apprentice,
+      skills, mood: Math.round(v.mood), thought: this.thought(v),
+      notable: info.key.includes(v.id), roles, pinned: this.s.pins.includes(v.id),
+      apprentice: v.masterId != null, master: master ? this.ref(master) : null,
+      apprentices: this.present().filter((o) => o.masterId === v.id).map((o) => this.ref(o)),
+      bornFamily: v.bornFamilyId === v.familyId ? null : v.bornFamilyId === -1 ? 'stranger from Eastmere' : famName(this, v.bornFamilyId),
       sick: v.sick > 0, hungry: v.hungry > 0,
-      spouse: v.spouseId ? name(v.spouseId) : null,
-      parents: v.parents.map(name),
-      children: this.s.villagers.filter((o) => o.parents.includes(v.id)).map((o) => this.fullName(o) + (o.alive ? (o.gone ? ' (in Eastmere)' : '') : ' †')),
-      home: this.bById(v.homeId)?.name ?? '',
+      spouse: ref(v.spouseId),
+      parents: v.parents.map((id) => ref(id)).filter((r): r is PersonRef => !!r),
+      children: this.s.villagers.filter((o) => o.parents.includes(v.id)).map((o) => this.ref(o)),
+      home: this.bById(v.homeId)?.name ?? '', homeId: v.homeId,
     };
   }
 
@@ -1104,12 +1167,17 @@ export class Sim {
     if (v.name === 'Bren' && v.familyId === 1) {
       const a = this.apprentice();
       if (!a) return pick(['Who will keep the ovens when I\'m gone?', 'Thirty years at these ovens, and nobody to leave them to.']);
-      return a.skill > 50 ? `${a.name} has good hands. Better than mine were.` : `${a.name} kneads like a mule. We'll get there.`;
+      return a.skills.baking > 50 ? `${a.name} has good hands. Better than mine were.` : `${a.name} kneads like a mule. We'll get there.`;
     }
-    if (v.apprentice) return v.traits.includes('Clever') ? 'Bren says I learn too fast for my own good.' : v.traits.includes('Strong') ? 'I can knead all day. The rest is harder.' : 'Bren hums when the loaves come out right.';
+    if (v.masterId != null && v.masterId === bren?.id) return v.traits.includes('Clever') ? 'Bren says I learn too fast for my own good.' : v.traits.includes('Strong') ? 'I can knead all day. The rest is harder.' : 'Bren hums when the loaves come out right.';
     if (v.job === 'farmer' && season === 2) return 'Get the wheat in before the frost.';
     if (v.job === 'farmer' && season === 0) return 'Good soil this year, if the rain holds.';
     if (v.job === 'miller' && this.bById(v.jobB)?.kind === 'house') return 'My arms ache from the quern. We need a mill.';
+    const m = this.vById(v.masterId);
+    if (m) return pick([`${m.name} says I'm getting the hang of it.`, `One day I'll be as good as ${m.name}.`]);
+    if (this.s.families.some((f) => f.headId === v.id) && v.age > 30) return pick(['The family looks to me now.', 'I must see the young ones settled.']);
+    if (v.age >= 18 && v.age <= 30 && v.spouseId == null) return pick(['Time I was married, they keep telling me.', 'Nobody in this town catches my eye.']);
+    if (crowded(this, v.homeId)) return pick(['Seven under one roof. I can\'t hear myself think.', 'We need a house of our own.']);
     if (v.name === 'Wren' && !s.east.married) return 'They say the boys in Eastmere are handsome.';
     if (v.name === 'Piers') return 'One day I\'ll see what lies past Eastmere.';
     if (v.age < 14) return pick(['When I grow up I\'ll bake like Bren.', 'I found a frog by the well.', 'Ned says the woods have wolves.']);

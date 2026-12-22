@@ -59,6 +59,20 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - **Lineages build up.** A family of smiths three generations deep can make things nobody else can, so families are a resource.
 - **Death matters.** A master who dies without an apprentice takes that knowledge with them. Planning who learns from whom is strategy.
 
+#### 5.2.1 Built rules [DECIDED for now, 2026-12-22; tune in playtests]
+- **Skills per trade** (baking, milling, farming, woodcutting, building), 0–100. Skill makes work up to 25% faster; baking skill also sets bread quality.
+- **Learning:** an apprentice learns quickly while working at their master's side, up to the master's level, then "graduates" at 16+. Working next to someone better teaches a little. With nobody better, people teach themselves only to a point (fine bread can't be self-taught at all). Someone who has been taught keeps improving slowly with years of work, so each generation's master can pass the last: **lineages build up**.
+- **Family trade:** at 12, children start learning the family trade from a parent or relative who knows it, automatically.
+- **Apprentice choices (player):** when the best in a craft is 45+ and has nobody learning, a card offers up to 3 young candidates (or "not yet", asked again next spring).
+- **Traits:** each parent trait has a 35% chance to pass on (max 2, no contradictions); otherwise sometimes a random one.
+- **Marriage:** unmarried adults 16–35 (widowed to 42) look for a match each spring, never close kin (shared parents or grandparents). Key or pinned people ask the player (up to 3 matches, a match from Eastmere, "let them choose", "not yet"). Otherwise it happens on its own. With no match, men may bring a bride from Eastmere and women may marry away and leave, taking their skills.
+- **Custom for now:** wives join their husband's family; this becomes an inheritance/residence policy later (6).
+- **Households:** up to 7 people before a house is crowded (worse mood, fewer births). When two married couples share a house, the younger one moves into an empty house. Houses are now buildable (20 wood).
+- **Heads of families:** the eldest adult. When a head dies the next eldest takes over; a family with nobody left ends ("The Cobb line has ended"), and its house stands empty. Orphans go to live with relatives.
+- **Births and deaths:** married women 18–40 have about a 1-in-5 chance a year; children are often named for a dead grandparent. Old age from 55, rare infant fevers (more in winter), plus hunger and sickness.
+- **Knowledge loss:** when the last person skilled in a craft (40+) dies or leaves, the chronicle says so and the season's summary stops a skip.
+- **Balance check (headless, 60 years, simple bot player):** 16 → ~58 people over three generations, ~17 apprentice choices, 3 marriage choices and 17 death cards in 60 years.
+
 ### 5.3 Making them feel alive on a phone [PROPOSED]
 - Tap anyone to see their life: parents, kids, job, mood, one line of what they're thinking.
 - **Town chronicle**: a feed of life events ("Mara the baker married Tom from Eastmere." "Old Bren died; his forge sits cold.").
@@ -86,6 +100,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - **Hard cap of ~10 key people**, plus **2 player pin slots** to follow anyone (e.g. a promising kid).
 - **Direct control = life decisions, not tasks.** Choose apprenticeships, arrange marriages, appoint envoys and officials, pick sides in a crisis, send someone to the ruins or a neighbor. No job assignment or moving villagers around.
 - Reason: fits on one "Notables" screen, a cast the player can remember, and power shifts are visible as people enter and leave the list.
+- **Built (2026-12-22):** the **People** panel (tap 👥 in the top bar) lists key people with their roles (heads of the 6 largest families, the best in each craft at 60+, their apprentices, anyone in an open decision or traveling), capped at 10, plus up to 2 pins set from a villager's card. A Families tab shows each family's head, size, houses and best skill. The death of a key or pinned person gets a card (and stops a skip). People in an active event, or pinned, get a marker above their head.
 
 ## 7. Time scale [DECIDED: approach and starting numbers; exact values tuned in playtesting]
 
@@ -681,7 +696,7 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
   3. Did the town feel like it was growing, or like filling a grid?
   4. Do I want to play another year?
 - If #2 lands, the generations pillar works and it's worth building on.
-- **Built as specified**, with these details: 5-day seasons of ~1 min days at 1× (speeds up to 8×); villagers go inside buildings to work, store and fetch goods, and walk home at night; tapping a building shows construction / batch / field progress bars; a ⏭ skip-to-next-event button; bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 2 and dies during Year 3. The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
+- **Built as specified**, with these details: 5-day seasons of ~1 min days at 1× (speeds up to 8×); villagers go inside buildings to work, store and fetch goods, and walk home at night; tapping a building shows construction / batch / field progress bars; a ⏭ skip-to-next-event button; generations (5.2.1) and the People panel (6.1); bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 2 and dies during Year 3. The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
 
 ## 17. Lessons from earlier projects
 

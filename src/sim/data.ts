@@ -1,5 +1,5 @@
 // Tuning data and the starting town.
-import type { Kind } from './types';
+import type { Job, Kind, Trade } from './types';
 
 export const DAY_SECS = 60; // one day at 1x speed
 export const DAYS_PER_SEASON = 5;
@@ -33,7 +33,7 @@ export interface Def {
 }
 
 export const DEFS: Record<Kind, Def> = {
-  house: { label: 'House', w: 5, d: 5, cost: 0, work: 0, slots: 0, desc: 'A family home with a garden.' },
+  house: { label: 'House', w: 5, d: 5, cost: 20, work: 40, slots: 0, desc: 'A family home with a garden. Newlyweds move out of crowded houses into empty ones.' },
   storehouse: { label: 'Storehouse', w: 7, d: 5, cost: 15, work: 25, slots: 0, desc: 'Goods are carried here. A storehouse near work saves long walks.' },
   field: { label: 'Wheat field', w: 12, d: 10, cost: 0, work: 12, slots: 2, desc: 'Plant in spring, harvest in autumn. Unharvested wheat rots in winter.' },
   mill: { label: 'Mill', w: 5, d: 5, cost: 15, work: 30, slots: 2, desc: 'Grinds wheat into flour, much faster than a hand quern.' },
@@ -41,7 +41,24 @@ export const DEFS: Record<Kind, Def> = {
   woodcutter: { label: 'Woodcutter', w: 4, d: 4, cost: 5, work: 15, slots: 2, quota: 1, desc: 'Cuts wood for building, ovens and winter fires.' },
 };
 
-export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse'];
+export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse'];
+
+// People and generations
+export const HOUSE_CAP = 7; // more people than this and a house is crowded
+export const JOB_TRADE: Partial<Record<Job, Trade>> = { baker: 'baking', miller: 'milling', farmer: 'farming', woodcutter: 'woodcutting', builder: 'building' };
+export const TRADE_NOUN: Record<Trade, string> = { baking: 'baker', milling: 'miller', farming: 'farmer', woodcutting: 'woodcutter', building: 'builder' };
+/** How far someone gets in a trade with nobody better to learn from. Fine bread has to be taught. */
+export const SELF_CAP: Record<Trade, number> = { baking: 35, milling: 50, farming: 50, woodcutting: 50, building: 50 };
+export const MASTER_SKILL = 75; // "master" from here
+export const LIFE = {
+  adult: 14, // starts work
+  apprenticeMin: 10, apprenticeMax: 16,
+  familyApprentice: 12, // children start learning the family trade from a parent at this age
+  marryMin: 16, marryMax: 35, widowMax: 42,
+  fertileMin: 18, fertileMax: 40, birthChance: 0.05,
+  oldAge: 55, oldAgeRisk: 0.012, // per season, times years past oldAge
+  infantRisk: 0.006, // per season, under 5
+};
 
 // Production
 export const MILL = { in: 5, out: 5, secs: 8 };
@@ -72,8 +89,10 @@ export const TRAITS: Record<string, { desc: string; speed?: number; learn?: numb
   Cheerful: { desc: 'Lifts the mood around her' },
 };
 
-export const BOY_NAMES = ['Ned', 'Tom', 'Hal', 'Rob', 'Jack', 'Will', 'Gil', 'Ralph', 'Simon', 'Alf'];
-export const GIRL_NAMES = ['Ivy', 'Rose', 'Meg', 'Nell', 'Joan', 'Cecily', 'Mabel', 'Kate', 'Lettice', 'Ann'];
+export const BOY_NAMES = ['Ned', 'Tom', 'Hal', 'Rob', 'Jack', 'Will', 'Gil', 'Ralph', 'Simon', 'Alf', 'Adam', 'Walter', 'Roger', 'Giles',
+  'Hob', 'Peter', 'Martin', 'Robin', 'Colin', 'Dunstan', 'Edmund', 'Oswin', 'Aldo', 'Benet', 'Cuthbert', 'Gerard', 'Jem', 'Lambert', 'Miles', 'Rafe'];
+export const GIRL_NAMES = ['Ivy', 'Rose', 'Meg', 'Nell', 'Joan', 'Cecily', 'Mabel', 'Kate', 'Lettice', 'Ann', 'Alice', 'Emma', 'Isolde', 'Margery',
+  'Avice', 'Beatrix', 'Hawise', 'Juliana', 'Sabina', 'Edith', 'Amice', 'Godiva', 'Elena', 'Petra', 'Clemence', 'Gwen', 'Matilda', 'Ida', 'Lora', 'Tamsin'];
 
 export interface StartVillager {
   key: string;
@@ -82,7 +101,7 @@ export interface StartVillager {
   male: boolean;
   age: number;
   traits: string[];
-  skill?: number;
+  skills?: Partial<Record<Trade, number>>;
   spouse?: string;
   parents?: string[];
 }
@@ -97,21 +116,21 @@ export const START_FAMILIES = [
 export const EAST_FAMILY = { id: 6, name: 'Marlow', color: '#3d8f8a', trade: 'farmer' as const };
 
 export const START_VILLAGERS: StartVillager[] = [
-  { key: 'bren', name: 'Bren', fam: 1, male: true, age: 58, traits: ['Gruff'], skill: 85, spouse: 'edda' },
-  { key: 'edda', name: 'Edda', fam: 1, male: false, age: 55, traits: ['Kind'], skill: 25, spouse: 'bren' },
-  { key: 'wat', name: 'Wat', fam: 2, male: true, age: 38, traits: ['Strong'], spouse: 'agnes' },
-  { key: 'agnes', name: 'Agnes', fam: 2, male: false, age: 35, traits: ['Devout'], spouse: 'wat' },
-  { key: 'tilly', name: 'Tilly', fam: 2, male: false, age: 13, traits: ['Clever', 'Frail'], skill: 5, parents: ['wat', 'agnes'] },
+  { key: 'bren', name: 'Bren', fam: 1, male: true, age: 58, traits: ['Gruff'], skills: { baking: 85 }, spouse: 'edda' },
+  { key: 'edda', name: 'Edda', fam: 1, male: false, age: 55, traits: ['Kind'], skills: { baking: 25, farming: 20 }, spouse: 'bren' },
+  { key: 'wat', name: 'Wat', fam: 2, male: true, age: 38, traits: ['Strong'], skills: { farming: 55, building: 30 }, spouse: 'agnes' },
+  { key: 'agnes', name: 'Agnes', fam: 2, male: false, age: 35, traits: ['Devout'], skills: { farming: 35 }, spouse: 'wat' },
+  { key: 'tilly', name: 'Tilly', fam: 2, male: false, age: 13, traits: ['Clever', 'Frail'], skills: { baking: 5, farming: 10 }, parents: ['wat', 'agnes'] },
   { key: 'ned', name: 'Ned', fam: 2, male: true, age: 7, traits: [], parents: ['wat', 'agnes'] },
-  { key: 'hugh', name: 'Hugh', fam: 3, male: true, age: 42, traits: ['Stubborn'], spouse: 'maud' },
-  { key: 'maud', name: 'Maud', fam: 3, male: false, age: 39, traits: ['Hardworking'], spouse: 'hugh' },
-  { key: 'osric', name: 'Osric', fam: 3, male: true, age: 14, traits: ['Strong', 'Slow learner'], skill: 5, parents: ['hugh', 'maud'] },
+  { key: 'hugh', name: 'Hugh', fam: 3, male: true, age: 42, traits: ['Stubborn'], skills: { farming: 62, building: 35 }, spouse: 'maud' },
+  { key: 'maud', name: 'Maud', fam: 3, male: false, age: 39, traits: ['Hardworking'], skills: { farming: 40 }, spouse: 'hugh' },
+  { key: 'osric', name: 'Osric', fam: 3, male: true, age: 14, traits: ['Strong', 'Slow learner'], skills: { baking: 5, farming: 20 }, parents: ['hugh', 'maud'] },
   { key: 'bess', name: 'Bess', fam: 3, male: false, age: 9, traits: [], parents: ['hugh', 'maud'] },
-  { key: 'alda', name: 'Alda', fam: 4, male: false, age: 44, traits: ['Shrewd'] },
-  { key: 'piers', name: 'Piers', fam: 4, male: true, age: 19, traits: ['Restless'], parents: ['alda'] },
-  { key: 'wren', name: 'Wren', fam: 4, male: false, age: 13, traits: ['Charming', 'Steady'], skill: 10, parents: ['alda'] },
-  { key: 'godric', name: 'Godric', fam: 5, male: true, age: 30, traits: ['Hardworking'], spouse: 'elsbeth' },
-  { key: 'elsbeth', name: 'Elsbeth', fam: 5, male: false, age: 27, traits: ['Cheerful'], spouse: 'godric' },
+  { key: 'alda', name: 'Alda', fam: 4, male: false, age: 44, traits: ['Shrewd'], skills: { milling: 64 } },
+  { key: 'piers', name: 'Piers', fam: 4, male: true, age: 19, traits: ['Restless'], skills: { milling: 30, building: 20 }, parents: ['alda'] },
+  { key: 'wren', name: 'Wren', fam: 4, male: false, age: 13, traits: ['Charming', 'Steady'], skills: { baking: 10, milling: 15 }, parents: ['alda'] },
+  { key: 'godric', name: 'Godric', fam: 5, male: true, age: 30, traits: ['Hardworking'], skills: { woodcutting: 62, building: 40 }, spouse: 'elsbeth' },
+  { key: 'elsbeth', name: 'Elsbeth', fam: 5, male: false, age: 27, traits: ['Cheerful'], skills: { woodcutting: 25, farming: 20 }, spouse: 'godric' },
   { key: 'alys', name: 'Alys', fam: 5, male: false, age: 1, traits: [], parents: ['godric', 'elsbeth'] },
 ];
 export const CANDIDATES = ['Tilly', 'Osric', 'Wren'];

@@ -184,7 +184,7 @@ export class UI {
         <span>🥕 ${Math.floor(st.veg)}</span>
         <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>
         <button data-act="people" class="pop${this.peopleOpen ? ' on' : ''}" title="People and families">👥 ${s.pop}</button>
-        <span>${s.mood >= 55 ? '🙂' : s.mood >= 40 ? '😐' : '☹️'} ${moodLabel(s.mood)}</span>
+        <span title="The town is ${moodLabel(s.mood)}">${s.mood >= 55 ? '🙂' : s.mood >= 40 ? '😐' : '☹️'}</span>
       </span>`);
   }
 

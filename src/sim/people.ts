@@ -1,0 +1,511 @@
+// Life across generations: learning, apprenticeships, marriages, households, heads of families,
+// births, deaths and who counts as a key person. Functions take the Sim and change its state.
+import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS, BOY_NAMES, GIRL_NAMES, EAST_EDGE } from './data';
+import type { Sim } from './sim';
+import type { Building, Card, Family, Trade, Villager } from './types';
+import { TRADES } from './types';
+
+const OUTSIDER = -1; // bornFamilyId of people who married in from Eastmere
+/** Trades that count as crafts: the best of each is a key person and their knowledge can be lost. Building is not one. */
+const CRAFTS = TRADES.filter((t) => t !== 'building');
+
+// ------------------------------------------------------------------ small helpers
+export const famName = (sim: Sim, id: number) => sim.s.families.find((f) => f.id === id)?.name ?? '';
+export const plural = (name: string) => `${name}s`;
+const he = (v: Villager) => (v.male ? 'he' : 'she');
+const his = (v: Villager) => (v.male ? 'his' : 'her');
+
+/** The trade someone is best at (what they would teach). */
+export function mainTrade(v: Villager): Trade {
+  let best: Trade = 'farming', bs = -1;
+  for (const t of CRAFTS) if (v.skills[t] > bs) { bs = v.skills[t]; best = t; }
+  return best;
+}
+
+export function learnRate(v: Villager) {
+  return Math.max(8, ...v.traits.map((t) => TRAITS[t]?.learn ?? 0)) * (v.traits.includes('Slow learner') ? 5 / 8 : 1);
+}
+
+function ancestors(sim: Sim, v: Villager, depth: number, out = new Set<number>()) {
+  out.add(v.id);
+  if (depth > 0) for (const p of v.parents) { const pv = sim.vById(p); if (pv) ancestors(sim, pv, depth - 1, out); }
+  return out;
+}
+
+/** Too closely related to marry: parent/child, siblings, first cousins, grandparents. */
+export function kin(sim: Sim, a: Villager, b: Villager) {
+  const A = ancestors(sim, a, 2);
+  for (const id of ancestors(sim, b, 2)) if (A.has(id)) return true;
+  return false;
+}
+
+export function occupants(sim: Sim, houseId: number) {
+  return sim.present().filter((v) => v.homeId === houseId);
+}
+export function crowded(sim: Sim, houseId: number) {
+  return occupants(sim, houseId).length > HOUSE_CAP;
+}
+
+function emptyHouse(sim: Sim) {
+  return sim.s.buildings.find((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null);
+}
+
+/** Moves people to another house. Anyone indoors steps out first so they walk over. */
+function moveTo(sim: Sim, people: Villager[], house: Building) {
+  for (const v of people) {
+    if (v.inside) {
+      const old = sim.bById(v.homeId);
+      if (old) { const [x, z] = sim.door(old); v.x = x; v.z = z; }
+      v.inside = false;
+    }
+    v.homeId = house.id;
+    if (v.job === 'gardener' || v.job === 'child') v.jobB = house.id;
+    if (!v.away && v.job !== 'envoy') { v.plan = []; v.path = []; v.stepT = 0; }
+  }
+}
+
+function claimHouse(sim: Sim, house: Building, fam: Family, founder: Villager) {
+  const hasOne = sim.s.buildings.some((b) => b !== house && b.kind === 'house' && b.familyId === fam.id);
+  house.familyId = fam.id;
+  house.name = hasOne ? `${fam.name} house (${founder.name})` : `${fam.name} house`;
+  house.history += ` In Year ${sim.year} ${sim.fullName(founder)} made it a ${fam.name} home.`;
+}
+
+// ------------------------------------------------------------------ heads of families
+export function updateHeads(sim: Sim, quiet = false) {
+  for (const f of sim.s.families) {
+    const head = sim.vById(f.headId);
+    if (head && head.alive && !head.gone && head.familyId === f.id) continue;
+    const members = sim.present().filter((v) => v.familyId === f.id).sort((a, b) => b.age - a.age);
+    const next = members.find((v) => v.age >= 16) ?? members[0];
+    if (next) {
+      f.headId = next.id;
+      if (!quiet && head) sim.log(`${sim.fullName(next)} is now head of the ${plural(f.name)}.`);
+    } else if (f.headId != null) {
+      f.headId = null;
+      if (!quiet) { sim.log(`The ${f.name} line has ended.`, true); sim.s.stats.notes.push(`The ${f.name} line has ended.`); }
+    }
+  }
+}
+
+// ------------------------------------------------------------------ households
+/** Empty houses lose their family name; orphans go to relatives; married children move out of shared houses. */
+export function tidyHouseholds(sim: Sim) {
+  const s = sim.s;
+  const people = sim.present();
+  // Orphans: children with no adult at home.
+  for (const c of people) {
+    if (c.age >= 14 || c.job === 'envoy') continue;
+    const home = occupants(sim, c.homeId);
+    if (home.some((o) => o.age >= 16)) continue;
+    const kinAdults = people.filter((o) => o.age >= 16 && o.id !== c.id && (o.familyId === c.familyId || kin(sim, o, c)));
+    const room = (o: Villager) => (occupants(sim, o.homeId).length > HOUSE_CAP - 2 ? 1 : 0);
+    kinAdults.sort((a, b) => room(a) - room(b) || (a.familyId === c.familyId ? -1 : 0) - (b.familyId === c.familyId ? -1 : 0) || b.age - a.age);
+    const carer = kinAdults[0] ?? people.filter((o) => o.age >= 16).sort((a, b) => b.mood - a.mood)[0];
+    if (!carer) continue;
+    const siblings = home.filter((o) => o.age < 14);
+    moveTo(sim, siblings, sim.bById(carer.homeId)!);
+    sim.log(`Orphaned, ${siblings.map((o) => o.name).join(' and ')} ${siblings.length > 1 ? 'go' : 'goes'} to live with ${sim.fullName(carer)}.`);
+  }
+  // Empty houses
+  for (const b of s.buildings) {
+    if (b.kind !== 'house' || b.familyId == null) continue;
+    if (occupants(sim, b.id).length) continue;
+    b.history += ` It stood empty from Year ${sim.year}.`;
+    b.familyId = null;
+    b.name = 'Empty house';
+  }
+  settleCouples(sim);
+}
+
+/** When two married couples share a house, the younger one moves into an empty house if there is one. */
+export function settleCouples(sim: Sim) {
+  const s = sim.s;
+  let moved = true;
+  while (moved) {
+    moved = false;
+    const free = emptyHouse(sim);
+    if (!free) break;
+    for (const b of s.buildings) {
+      if (b.kind !== 'house' || b.familyId == null) continue;
+      const occ = occupants(sim, b.id);
+      const husbands = occ.filter((v) => v.male && v.age >= 16 && sim.vById(v.spouseId)?.alive && !sim.vById(v.spouseId)?.gone && sim.vById(v.spouseId)?.homeId === b.id);
+      if (husbands.length < 2 && occ.length <= HOUSE_CAP) continue;
+      if (!husbands.length) continue;
+      const young = husbands.sort((a, c) => a.age - c.age)[0];
+      const wife = sim.vById(young.spouseId)!;
+      const kids = occ.filter((v) => v.parents.includes(young.id) && !v.spouseId);
+      const movers = new Set([young.id, wife.id, ...kids.map((k) => k.id)]);
+      const left = occ.filter((v) => !movers.has(v.id));
+      if (left.some((v) => v.age < 14) && !left.some((v) => v.age >= 16)) continue; // someone has to stay with the children
+      const fam = s.families.find((f) => f.id === young.familyId)!;
+      claimHouse(sim, free, fam, young);
+      moveTo(sim, [young, wife, ...kids], free);
+      sim.log(`${young.name} and ${wife.name} ${fam.name} move into ${free.name.startsWith(fam.name) ? 'a house of their own' : free.name}.`);
+      moved = true;
+      break;
+    }
+  }
+}
+
+// ------------------------------------------------------------------ learning
+export function seasonLearning(sim: Sim) {
+  for (const v of sim.present()) {
+    if (v.age < LIFE.apprenticeMin) { v.learnT = 0; v.workT = 0; continue; }
+    const m = sim.vById(v.masterId);
+    if (v.masterId != null && (!m || !m.alive || m.gone)) v.masterId = null;
+    if (m && v.masterId != null) {
+      const t = mainTrade(m);
+      if (v.learnT > 10) raise(sim, v, t, learnRate(v), m.skills[t]);
+      if (v.age >= 16 && v.skills[t] >= m.skills[t] - 3) {
+        v.masterId = null;
+        sim.log(`${sim.fullName(v)} has learned all ${m.name} can teach. ${he(v)[0].toUpperCase() + he(v).slice(1)} is a ${TRADE_NOUN[t]} in ${his(v)} own right.`);
+      }
+    } else {
+      const t = v.job ? JOB_TRADE[v.job] : undefined;
+      if (t && v.workT > 20) {
+        let teacher = 0;
+        for (const o of sim.present()) if (o !== v && o.job === v.job && o.jobB === v.jobB) teacher = Math.max(teacher, o.skills[t]);
+        const better = teacher > v.skills[t];
+        const k = learnRate(v) / 9;
+        if (better) raise(sim, v, t, 3 * k, teacher);
+        else if (v.skills[t] < SELF_CAP[t]) raise(sim, v, t, 1.5 * k, SELF_CAP[t]);
+        // Someone who was taught the craft keeps getting better with years of work: lineages build up.
+        else if (v.skills[t] >= SELF_CAP[t] && (t !== 'baking' || v.skills[t] >= 40)) raise(sim, v, t, 0.25 * k, 100);
+      }
+    }
+    v.learnT = 0;
+    v.workT = 0;
+  }
+}
+
+function raise(sim: Sim, v: Villager, t: Trade, gain: number, cap: number) {
+  const before = v.skills[t];
+  if (before >= cap) return;
+  v.skills[t] = Math.min(cap, before + gain);
+  if (t === 'baking' && before < 40 && v.skills[t] >= 40) sim.log(`${v.name} can now bake fine bread.`);
+  if (before < MASTER_SKILL && v.skills[t] >= MASTER_SKILL) sim.log(`${sim.fullName(v)} is now a master ${TRADE_NOUN[t]}.`, t === 'baking');
+}
+
+// ------------------------------------------------------------------ spring: apprentices, marriages
+export function spring(sim: Sim) {
+  updateHeads(sim);
+  familyApprentices(sim);
+  masterCard(sim);
+  marriages(sim);
+  settleCouples(sim);
+}
+
+/** Children of 12 start learning the family trade from a parent or relative who knows it. */
+function familyApprentices(sim: Sim) {
+  for (const c of sim.present()) {
+    if (c.masterId != null || c.age < LIFE.familyApprentice || c.age >= LIFE.adult || c.job === 'envoy') continue;
+    const fam = sim.s.families.find((f) => f.id === c.familyId);
+    const t = fam ? JOB_TRADE[fam.trade] : undefined;
+    if (!t) continue;
+    const teachers = sim.present().filter((o) => o.familyId === c.familyId && o.age >= 18 && o.skills[t] >= 30 && mainTrade(o) === t
+      && sim.present().filter((a) => a.masterId === o.id).length < 2);
+    teachers.sort((a, b) => (c.parents.includes(b.id) ? 10 : 0) - (c.parents.includes(a.id) ? 10 : 0) + b.skills[t] - a.skills[t]);
+    const m = teachers[0];
+    if (!m) continue;
+    c.masterId = m.id;
+    const rel = c.parents.includes(m.id) ? (m.male ? 'father' : 'mother') : 'kinsman';
+    sim.log(`${c.name} ${fam!.name} starts learning ${t} from ${his(c)} ${rel} ${m.name}.`);
+  }
+}
+
+/** The best in a trade, getting old, with nobody to teach: the player chooses an apprentice. */
+function masterCard(sim: Sim) {
+  const s = sim.s;
+  if (s.cards.some((c) => c.id.startsWith('teach-') || c.id === 'apprentice')) return;
+  const bren = sim.bren();
+  for (const t of CRAFTS) {
+    const best = sim.present().filter((v) => v.age >= LIFE.adult).sort((a, b) => b.skills[t] - a.skills[t])[0];
+    if (!best || best.skills[t] < 60 || best.age < 45 || best === bren) continue;
+    if (mainTrade(best) !== t) continue;
+    if (sim.present().some((v) => v.masterId === best.id)) continue;
+    if (s.flags[`teach${best.id}`] === sim.year) continue;
+    const cands = sim.present().filter((v) => v.age >= LIFE.apprenticeMin && v.age <= LIFE.apprenticeMax && v.masterId == null && v.job !== 'envoy' && v.skills[mainTrade(v)] < 50)
+      .sort((a, b) => (b.familyId === best.familyId ? 20 : 0) - (a.familyId === best.familyId ? 20 : 0) + learnRate(b) - learnRate(a)).slice(0, 3);
+    s.flags[`teach${best.id}`] = sim.year;
+    if (!cands.length) {
+      sim.log(`${sim.fullName(best)}, the best ${TRADE_NOUN[t]} in town, has nobody young enough to teach.`);
+      continue;
+    }
+    const noun = TRADE_NOUN[t];
+    s.cards.push({
+      id: `teach-${best.id}`, kind: 'decision', title: `${best.name} needs an apprentice`,
+      body: `<p><b>${sim.fullName(best)}</b> is the best ${noun} in town (skill ${Math.round(best.skills[t])}) and is ${best.age} years old.</p>
+        <p>If ${he(best)} dies with nobody at ${his(best)} side, the town's ${t} falls back to what people can teach themselves.</p>`,
+      options: [
+        ...cands.map((v) => ({ id: String(v.id), label: `${sim.fullName(v)}, ${v.age}`, hint: traitHint(sim, v, best) })),
+        { id: 'later', label: 'Not yet', hint: `${best.name} will ask again next spring.` },
+      ],
+      people: [best.id, ...cands.map((v) => v.id)],
+    });
+    return; // one at a time
+  }
+}
+
+function traitHint(sim: Sim, v: Villager, other?: Villager) {
+  const parts = v.traits.map((t) => `${t}: ${(TRAITS[t]?.desc ?? '').toLowerCase()}`);
+  const t = mainTrade(v);
+  if (v.skills[t] >= 15) parts.push(`knows some ${t} (${Math.round(v.skills[t])})`);
+  if (other && v.familyId !== other.familyId) parts.push(`a ${famName(sim, v.familyId)}`);
+  return parts.join('. ') || 'Nothing special about them yet.';
+}
+
+function eligible(sim: Sim, v: Villager) {
+  if (!v.alive || v.gone || v.job === 'envoy' || v.age < LIFE.marryMin) return false;
+  const sp = sim.vById(v.spouseId);
+  if (sp && sp.alive && !sp.gone) return false;
+  return v.age <= (sp ? LIFE.widowMax : LIFE.marryMax);
+}
+
+export function matchesFor(sim: Sim, v: Villager, taken = new Set<number>()) {
+  return sim.present()
+    .filter((o) => o.male !== v.male && !taken.has(o.id) && eligible(sim, o) && Math.abs(o.age - v.age) <= 12 && !kin(sim, o, v))
+    .sort((a, b) => score(a) - score(b));
+  function score(o: Villager) {
+    return Math.abs(o.age - v.age) + (o.familyId === v.familyId ? 20 : 0) - (o.traits.includes('Charming') ? 3 : 0);
+  }
+}
+
+function marriages(sim: Sim) {
+  const s = sim.s;
+  const taken = new Set<number>();
+  let asked = s.cards.some((c) => c.id.startsWith('marry-'));
+  const pins = new Set(s.pins);
+  const seekers = sim.present().filter((v) => eligible(sim, v) && sim.rand() < (v.age >= 18 ? 0.45 : 0.2)).sort((a, b) => b.age - a.age);
+  for (const v of seekers) {
+    if (taken.has(v.id)) continue;
+    const key = pins.has(v.id) || rolesOf(sim, v).length > 0;
+    const matches = matchesFor(sim, v, taken);
+    if (key && !asked) {
+      asked = true;
+      taken.add(v.id);
+      for (const m of matches.slice(0, 3)) taken.add(m.id);
+      s.cards.push(marriageCard(sim, v, matches.slice(0, 3)));
+      continue;
+    }
+    if (matches.length) {
+      taken.add(v.id); taken.add(matches[0].id);
+      wed(sim, v, matches[0]);
+    } else if (sim.rand() < 0.35) {
+      taken.add(v.id);
+      marryOutside(sim, v);
+    }
+  }
+}
+
+function marriageCard(sim: Sim, v: Villager, matches: Villager[]): Card {
+  const roles = rolesOf(sim, v);
+  const home = (m: Villager) => {
+    const groom = v.male ? v : m;
+    return `${v.male ? 'She' : 'He'} would ${v.male ? 'join' : 'take ' + his(v) + ' into'} the ${famName(sim, groom.familyId)} family.`;
+  };
+  return {
+    id: `marry-${v.id}`, kind: 'decision', title: `${sim.fullName(v)} is ready to marry`,
+    body: `<p><b>${sim.fullName(v)}</b>, ${v.age}${roles.length ? ` (${roles.join(', ').toLowerCase()})` : ''}, is of an age to marry.</p>
+      <p>Wives join their husband's family, so the match decides which family ${v.male ? 'his' : 'her'} children carry on.</p>`,
+    options: [
+      ...matches.map((m) => ({ id: String(m.id), label: `${sim.fullName(m)}, ${m.age}`, hint: `${traitHint(sim, m)}. ${home(m)}` })),
+      { id: 'outside', label: v.male ? 'A bride from Eastmere' : 'A husband in Eastmere', hint: v.male ? 'She comes to live in town. Eastmere will think better of us.' : `${v.name} leaves town for good, with everything ${he(v)} knows.` },
+      { id: 'choose', label: `Let ${v.male ? 'him' : 'her'} choose` },
+      { id: 'later', label: 'Not yet', hint: 'Unmarried for another year.' },
+    ],
+    people: [v.id, ...matches.map((m) => m.id)],
+  };
+}
+
+/** Handles the generic people cards; returns false if the card is not one of ours. */
+export function decidePeople(sim: Sim, id: string, option: string) {
+  if (id.startsWith('teach-')) {
+    const m = sim.vById(Number(id.slice(6)));
+    const c = sim.vById(Number(option));
+    if (option === 'later' || !m?.alive || !c?.alive || c.gone) { if (m) sim.log(`${m.name} works alone for now.`); return true; }
+    c.masterId = m.id;
+    sim.log(`${sim.fullName(m)} takes ${sim.fullName(c)} as ${his(m)} apprentice.`, true);
+    sim.assignJobs();
+    return true;
+  }
+  if (id.startsWith('marry-')) {
+    const v = sim.vById(Number(id.slice(6)));
+    if (!v?.alive || v.gone || !eligible(sim, v)) return true;
+    if (option === 'later') { sim.log(`${sim.fullName(v)} stays unmarried for now.`); return true; }
+    if (option === 'outside') { marryOutside(sim, v); return true; }
+    const m = option === 'choose' ? matchesFor(sim, v)[0] : sim.vById(Number(option));
+    if (m && eligible(sim, m)) wed(sim, v, m);
+    else marryOutside(sim, v);
+    return true;
+  }
+  return false;
+}
+
+export function wed(sim: Sim, a: Villager, b: Villager) {
+  const groom = a.male ? a : b, bride = a.male ? b : a;
+  const brideName = sim.fullName(bride);
+  bride.familyId = groom.familyId;
+  groom.spouseId = bride.id; bride.spouseId = groom.id;
+  groom.mood = Math.min(100, groom.mood + 10); bride.mood = Math.min(100, bride.mood + 10);
+  moveTo(sim, [bride], sim.bById(groom.homeId)!);
+  const text = `${sim.fullName(groom)} marries ${brideName}.`;
+  sim.log(text, rolesOf(sim, groom).length > 0 || rolesOf(sim, bride).length > 0);
+  sim.s.stats.notes.push(text);
+  sim.assignJobs();
+}
+
+function marryOutside(sim: Sim, v: Villager) {
+  const s = sim.s;
+  s.east.opinion = Math.min(100, s.east.opinion + 3);
+  if (v.male) {
+    const used = new Set(sim.present().map((o) => o.name));
+    const name = GIRL_NAMES.find((n) => !used.has(n) && sim.rand() < 0.3) ?? GIRL_NAMES.find((n) => !used.has(n)) ?? 'Ann';
+    const bride = sim.makeVillager(s.nextId++, name, v.familyId, false, Math.max(16, v.age - 3 + Math.floor(sim.rand() * 4)), v.homeId);
+    bride.bornFamilyId = OUTSIDER;
+    bride.traits = randomTraits(sim, 1);
+    bride.skills.farming = 15 + Math.floor(sim.rand() * 20);
+    bride.x = EAST_EDGE.x; bride.z = EAST_EDGE.z;
+    v.spouseId = bride.id; bride.spouseId = v.id;
+    v.mood = Math.min(100, v.mood + 10);
+    const text = `${sim.fullName(v)} marries ${name}, a girl from Eastmere, who comes to live in town.`;
+    sim.log(text); s.stats.notes.push(text);
+  } else {
+    const t = mainTrade(v);
+    const text = `${sim.fullName(v)} marries a man from Eastmere and leaves town.`;
+    sim.log(text, v.skills[t] >= 40); s.stats.notes.push(text);
+    for (const a of sim.present()) if (a.masterId === v.id) a.masterId = null;
+    sim.sendAway(v);
+  }
+  sim.assignJobs();
+}
+
+const CLASH: Record<string, string> = { Clever: 'Slow learner', 'Slow learner': 'Clever', Strong: 'Frail', Frail: 'Strong' };
+function randomTraits(sim: Sim, n: number, have: string[] = []) {
+  const all = Object.keys(TRAITS);
+  const out = [...have];
+  for (let tries = 0; out.length < n && tries < 20; tries++) {
+    const t = all[Math.floor(sim.rand() * all.length)];
+    if (!out.includes(t) && !out.some((o) => CLASH[o] === t)) out.push(t);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ births
+export function inheritTraits(sim: Sim, father: Villager, mother: Villager) {
+  const out: string[] = [];
+  for (const t of [...father.traits, ...mother.traits]) {
+    if (out.length < 2 && !out.includes(t) && !out.some((o) => CLASH[o] === t) && sim.rand() < 0.35) out.push(t);
+  }
+  return out.length || sim.rand() > 0.4 ? out : randomTraits(sim, 1, out);
+}
+
+/** Often a child is named for a dead grandparent; otherwise a name nobody living has. */
+export function babyName(sim: Sim, male: boolean, father: Villager, mother: Villager): { name: string; for?: Villager } {
+  const living = new Set(sim.present().map((v) => v.name));
+  const elders = [...father.parents, ...mother.parents].map((id) => sim.vById(id)).filter((v): v is Villager => !!v && !v.alive && v.male === male && !living.has(v.name));
+  if (elders.length && sim.rand() < 0.4) { const e = elders[Math.floor(sim.rand() * elders.length)]; return { name: e.name, for: e }; }
+  const pool = male ? BOY_NAMES : GIRL_NAMES;
+  const free = pool.filter((n) => !living.has(n));
+  const list = free.length ? free : pool;
+  return { name: list[Math.floor(sim.rand() * list.length)] };
+}
+
+// ------------------------------------------------------------------ deaths
+/** Consequences of a death or departure. Returns extra lines for a death card. */
+export function afterLoss(sim: Sim, v: Villager, roles: string[]): string[] {
+  const lines: string[] = [];
+  const s = sim.s;
+  const appr = sim.present().filter((a) => a.masterId === v.id);
+  for (const a of appr) a.masterId = null;
+  if (appr.length) {
+    const a = appr.sort((x, y) => y.skills[mainTrade(v)] - x.skills[mainTrade(v)])[0];
+    const line = `${sim.fullName(a)}, ${his(v)} apprentice, carries on ${his(v)} craft (${TRADE_NOUN[mainTrade(v)]} ${Math.round(a.skills[mainTrade(v)])}).`;
+    sim.log(line); lines.push(line);
+  }
+  for (const t of CRAFTS) {
+    if (v.skills[t] < 40) continue;
+    const others = sim.present().filter((o) => o !== v && o.skills[t] >= 40);
+    if (others.length) continue;
+    const best = sim.present().filter((o) => o !== v).sort((a, b) => b.skills[t] - a.skills[t])[0];
+    const line = t === 'baking'
+      ? `Nobody left in town can bake fine bread.${best ? ` The best baker now is ${sim.fullName(best)} (${Math.round(best.skills.baking)}).` : ''}`
+      : `The town's best ${TRADE_NOUN[t]} is gone.${best ? ` ${sim.fullName(best)} knows the most now (${Math.round(best.skills[t])}).` : ''}`;
+    sim.log(line, true); lines.push(line);
+    s.stats.alert = true;
+  }
+  const fam = s.families.find((f) => f.id === v.familyId);
+  const wasHead = fam?.headId === v.id;
+  updateHeads(sim);
+  if (wasHead && fam) {
+    const next = sim.vById(fam.headId);
+    lines.push(next ? `${sim.fullName(next)} is now head of the ${plural(fam.name)}.` : `The ${fam.name} line has ended.`);
+  }
+  tidyHouseholds(sim);
+  void roles;
+  return lines;
+}
+
+// ------------------------------------------------------------------ key people
+export interface KeyInfo {
+  key: number[];
+  roles: Map<number, string[]>;
+  event: Set<number>; // in an active event: shown with a marker above their head
+}
+
+/** Roles that make someone key. Computed fresh; cheap enough for a few hundred people. */
+export function keyInfo(sim: Sim): KeyInfo {
+  const s = sim.s;
+  const roles = new Map<number, string[]>();
+  const rank = new Map<number, number>();
+  const add = (id: number, role: string, r: number) => {
+    const list = roles.get(id) ?? [];
+    if (!list.includes(role)) list.push(role);
+    roles.set(id, list);
+    rank.set(id, Math.min(rank.get(id) ?? 9, r));
+  };
+  const people = sim.present();
+  const event = new Set<number>();
+  // In an active event
+  const card = s.cards[0];
+  if (card?.people) {
+    const label = card.id.startsWith('marry-') ? 'Marriage candidate' : 'Apprentice candidate';
+    card.people.forEach((id, i) => {
+      if (i === 0 && card.id.startsWith('teach-')) return; // the master is key anyway
+      add(id, i === 0 && card.id.startsWith('marry-') ? 'Ready to marry' : label, 0);
+      event.add(id);
+    });
+  }
+  for (const v of people) if (v.job === 'envoy') { add(v.id, 'Traveling', 0); event.add(v.id); }
+  const bren = sim.bren();
+  if (bren?.alive) {
+    event.add(bren.id);
+    for (const v of people) if (v.masterId === bren.id) event.add(v.id);
+  }
+  // Heads of the larger families
+  const sizes = new Map<number, number>();
+  for (const v of people) sizes.set(v.familyId, (sizes.get(v.familyId) ?? 0) + 1);
+  const fams = s.families.filter((f) => f.headId != null && sizes.get(f.id)).sort((a, b) => (sizes.get(b.id) ?? 0) - (sizes.get(a.id) ?? 0)).slice(0, 6);
+  for (const f of fams) if ((sim.vById(f.headId)?.age ?? 0) >= 16) add(f.headId!, `Head of the ${plural(f.name)}`, 1);
+  // The best in each trade, and who they teach
+  for (const t of CRAFTS) {
+    const best = people.filter((v) => v.age >= LIFE.adult).sort((a, b) => b.skills[t] - a.skills[t])[0];
+    if (!best || best.skills[t] < 60) continue;
+    add(best.id, `${best.skills[t] >= MASTER_SKILL ? 'Master' : 'Best'} ${TRADE_NOUN[t]}`, 2);
+    for (const a of people) if (a.masterId === best.id) add(a.id, `Apprentice ${TRADE_NOUN[t]}`, 3);
+  }
+  const ordered = [...rank.entries()].sort((a, b) => a[1] - b[1] || (sim.vById(b[0])!.age - sim.vById(a[0])!.age)).map(([id]) => id);
+  const key = ordered.slice(0, 10);
+  for (const id of s.pins) if (!key.includes(id) && sim.vById(id)?.alive && !sim.vById(id)?.gone) key.push(id);
+  for (const id of s.pins) event.add(id);
+  return { key, roles, event };
+}
+
+export function rolesOf(sim: Sim, v: Villager) {
+  return keyInfo(sim).roles.get(v.id) ?? [];
+}
+
+/** Starting skills record. */
+export function noSkills(): Record<Trade, number> {
+  return { baking: 0, milling: 0, farming: 0, woodcutting: 0, building: 0 };
+}

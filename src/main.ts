@@ -7,7 +7,7 @@ import { createWorld } from './render/world';
 import { TownView } from './render/town';
 import { UI } from './ui/ui';
 
-const SAVE_KEY = 'citybuilder-proto-2';
+const SAVE_KEY = 'citybuilder-proto-3';
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 
 // Keep trees off the starting buildings and roads.
