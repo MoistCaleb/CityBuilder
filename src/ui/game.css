@@ -105,3 +105,4 @@ button:disabled { opacity: 0.4; }
 @media (orientation: portrait) { #rotate { display: flex; } }
 [hidden] { display: none !important; }
 [data-act] { cursor: pointer; }
+#top .speed button.skip { margin-left: 4px; }

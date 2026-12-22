@@ -8,6 +8,7 @@ const QUAL = (s: number) => (s >= 75 ? 'masterwork' : s >= 40 ? 'fine' : 'crude'
 
 export interface UIHandlers {
   speed(v: number): void;
+  skip(): void;
   build(kind: Kind | 'road'): void;
   decide(card: string, option: string): void;
   quota(id: number, delta: number): void;
@@ -37,6 +38,7 @@ export class UI {
       const a = el.dataset.act!, v = el.dataset.v ?? '';
       switch (a) {
         case 'speed': h.speed(Number(v)); break;
+        case 'skip': h.skip(); break;
         case 'build': h.build(v as Kind | 'road'); break;
         case 'opt': h.decide(el.dataset.card!, v); break;
         case 'quota': h.quota(Number(el.dataset.id), Number(v)); break;
@@ -119,12 +121,12 @@ export class UI {
     const st = s.stock;
     const bread = st.bread[0] + st.bread[1] + st.bread[2];
     const dayT = sunT((s.t % DAY_SECS) / DAY_SECS);
-    const night = dayT < 0.24 || dayT > 0.76;
+    const night = !s.skipping && (dayT < 0.24 || dayT > 0.76);
     const day = Math.floor((s.t % SEASON_SECS) / DAY_SECS) + 1;
-    const sp = (v: number, l: string) => `<button data-act="speed" data-v="${v}" class="${s.speed === v ? 'on' : ''}">${l}</button>`;
+    const sp = (v: number, l: string) => `<button data-act="speed" data-v="${v}" class="${s.speed === v && !s.skipping ? 'on' : ''}">${l}</button>`;
     const low = (n: number, lim: number) => (n < lim ? ' class="low"' : '');
     this.set('top', `<span class="date">${night ? '🌙' : '☀️'} ${SEASONS[s.season % 4]}, Year ${Math.floor(s.season / 4) + 1} <small class="dim">day ${day}/${DAYS_PER_SEASON}</small></span>
-      <span class="speed">${sp(0, '⏸')}${sp(1, '1×')}${sp(2, '2×')}${sp(4, '4×')}${sp(8, '8×')}</span>
+      <span class="speed">${sp(0, '⏸')}${sp(1, '1×')}${sp(2, '2×')}${sp(4, '4×')}${sp(8, '8×')}<button data-act="skip" class="skip${s.skipping ? ' on' : ''}" title="Skip to the next event">⏭</button></span>
       <span class="res">
         <span${low(st.wheat, 10)}>🌾 ${Math.floor(st.wheat)}</span>
         <span${low(st.flour, 5)}>Flour ${Math.floor(st.flour)}</span>

@@ -97,7 +97,12 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - **Short medieval lives:** adulthood at 14–16, generation ≈ 20 years, old age ~50–60 → **~20–25 generations per run**.
 - **Target ~40 hours to the chronicle**, about 1.5–2 hours per generation.
 - **Season length [DECIDED after first playtest, 2026-12-21]:** a season is **5 days**; a day is **~1 min at 1×** with a short night, so a season is **~5 min at 1×**, a year ~20 min. Playtest: 2-minute seasons of 2–3 days felt far too short (villagers reached their work and it was already night). Speed buttons up to **8×** (a year ≈ 2.5 min) cover the quiet stretches.
-- **Tension with the 40-hour target [OPEN]:** at 1× a 20-year generation is ~7 hours, so most play must happen at 2–8× or the timeline/target must shrink. Options: faster default speed once the town runs itself, auto-speed on quiet seasons, or fewer years per generation.
+- **Watched years and skipped years [DECIDED, 2026-12-22]:** the 400–500 years at ~20 min a year would be 130–170 hours at 1×, so not every year is played in full. Seasons keep their length for when you watch them; the run fits ~40 hours because most years go by fast:
+  - **Watched years (1–2×):** founding, new buildings, crises, wars, key deaths: where full days matter.
+  - **Routine years (4–8×):** the town runs itself; you step in when something comes up.
+  - **Skip to next event (⏭):** fast-forwards (~60×, a season in ~5 s) until something needs you, then drops back to your speed with a toast saying how far it went. The chronicle keeps the story of the skipped time.
+  - Target mix ≈ a quarter of years watched → average ~3–4× → 400–500 years, 20–25 generations, ~40 hours.
+- **What stops a skip:** any decision, death, story or crisis card; a season summary that reports trouble (hunger, cold houses, rotted harvest, a broken promise); a goal becoming possible (e.g. enough bread for Eastmere); and early warnings late in a season while there's still time to act (food stores short of what the town eats; not enough firewood before winter). Routine summaries are passed over silently. Later: wars, raids, envoys, fires, notable births and coming-of-age, and player-set alerts ("stop when wood < 20").
 
 ### 7.2 Never losing track
 - Out of control comes from **missing things**, not raw speed.
@@ -676,7 +681,7 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
   3. Did the town feel like it was growing, or like filling a grid?
   4. Do I want to play another year?
 - If #2 lands, the generations pillar works and it's worth building on.
-- **Built as specified**, with these details: 5-day seasons of ~1 min days at 1× (speeds up to 8×); villagers go inside buildings to work, store and fetch goods, and walk home at night; tapping a building shows construction / batch / field progress bars; bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 2 and dies during Year 3. The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
+- **Built as specified**, with these details: 5-day seasons of ~1 min days at 1× (speeds up to 8×); villagers go inside buildings to work, store and fetch goods, and walk home at night; tapping a building shows construction / batch / field progress bars; a ⏭ skip-to-next-event button; bread goes stale (35% a season) so it can't be hoarded; Eastmere asks for fine bread in autumn of Years 1, 3 and 4 (rewards: iron tools, seed grain, a family that settles) and for Wren Harrow's hand in Year 2; Bren weakens in autumn of Year 2 and dies during Year 3. The three apprentice candidates trade off: Tilly (clever, frail), Osric (strong, slow learner, costs his family a field hand), Wren (steady, but Eastmere wants to marry her).
 
 ## 17. Lessons from earlier projects
 

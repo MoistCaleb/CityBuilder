@@ -5,6 +5,7 @@ import type { Card, FromSim, ToSim } from './types';
 const post = (m: FromSim, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 const sim = new Sim(post);
 const STEP = 0.05; // seconds of game time per sub-step
+const SKIP_STEPS = 60; // sub-steps per 50 ms tick while skipping ahead (60x: a season in ~5 s)
 let started = false;
 let lastCard: Card | null | undefined;
 let ticks = 0;
@@ -16,7 +17,13 @@ function sendCard() {
 
 setInterval(() => {
   if (!started) return;
-  for (let i = 0; i < sim.speed; i++) sim.tick(STEP);
+  if (sim.skip) {
+    // Fast-forward, but never hog the worker for more than ~35 ms of a 50 ms tick.
+    const t0 = performance.now();
+    for (let i = 0; i < SKIP_STEPS && sim.skip && performance.now() - t0 < 35; i++) sim.tick(STEP);
+  } else {
+    for (let i = 0; i < sim.speed; i++) sim.tick(STEP);
+  }
   sim.frame();
   sendCard();
   if (++ticks % 5 === 0) post({ type: 'state', state: sim.uiState() });

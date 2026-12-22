@@ -31,6 +31,7 @@ let mode: Mode = { kind: 'none' };
 
 const ui = new UI({
   speed: (v) => { speed = v; send({ type: 'speed', value: v }); },
+  skip: () => send({ type: 'skip', on: !state?.skipping }),
   build: (k) => {
     if (k === 'road') { mode = { kind: 'road', pts: null }; world.controls.enabled = false; ui.setMode('road'); }
     else { mode = { kind: 'place', what: k, rot: 0, x: 0, z: 0, ok: false }; ui.setMode('place', `${DEFS[k].label}: move the map to position it.`); }
@@ -201,9 +202,11 @@ window.visualViewport?.addEventListener('resize', world.resize);
 world.resize();
 
 function frame(now: number) {
-  const running = !cardOpen && speed > 0;
-  const t = simT + (running ? Math.min(0.1, (now - simTAt) / 1000) * speed : 0);
-  world.update(t, t / SEASON_SECS, sunT((t % DAY_SECS) / DAY_SECS));
+  const rate = state?.skipping ? 60 : speed;
+  const running = !cardOpen && rate > 0;
+  const t = simT + (running ? Math.min(0.1, (now - simTAt) / 1000) * rate : 0);
+  // While skipping ahead a day passes every second: hold the light at midday instead of strobing.
+  world.update(t, t / SEASON_SECS, state?.skipping ? 0.5 : sunT((t % DAY_SECS) / DAY_SECS));
   world.controls.update();
   town.updateVillagers(now);
   if (state) town.syncBuildings(state.buildings, state.families, t);

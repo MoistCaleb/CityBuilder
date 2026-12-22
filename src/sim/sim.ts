@@ -1,6 +1,6 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
 import {
-  BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DEFS, EAST_EDGE, EAST_FAMILY, END_SEASON, FIELD,
+  BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DAYS_PER_SEASON, DEFS, EAST_EDGE, EAST_FAMILY, END_SEASON, FIELD,
   EAT, GARDEN_PER_HOUSE, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_BUILDINGS, START_FAMILIES, START_ROADS, START_STOCK,
   START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, BOY_NAMES, GIRL_NAMES, footprint, front,
 } from './data';
@@ -21,6 +21,9 @@ export class Sim {
   s!: SimState;
   grid = new Grid();
   speed = 1;
+  skip = false; // fast-forward until something needs the player
+  private skipFrom = 0;
+  private warnedSeason = -1;
   private lastCardId = '';
 
   constructor(private post: (m: FromSim, transfer?: Transferable[]) => void) {}
@@ -28,7 +31,7 @@ export class Sim {
   // ---------------------------------------------------------------- setup
   newGame() {
     const s: SimState = {
-      version: 2, t: DAY_SECS * 0.15, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
+      version: 2, t: DAY_SECS * 0.18, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
       villagers: [], buildings: [], families: START_FAMILIES.map((f) => ({ ...f })), roads: [],
       stock: { ...START_STOCK, bread: [...START_STOCK.bread] as BreadQ },
       chronicle: [], east: { opinion: 40, request: null, married: null },
@@ -168,7 +171,13 @@ export class Sim {
   // ---------------------------------------------------------------- main loop
   tick(dt: number) {
     const s = this.s;
-    if (s.cards.length || this.speed === 0) return;
+    if (this.skip && s.cards.length) {
+      const c = s.cards[0];
+      // Routine season summaries are skipped (the chronicle keeps the story); anything else stops the skip.
+      if (c.kind === 'summary' && !c.alert) s.cards.shift();
+      else this.stopSkip();
+    }
+    if (s.cards.length || (this.speed === 0 && !this.skip)) return;
     s.t += dt;
     if (Math.floor(s.t / SEASON_SECS) > s.season) {
       this.endSeason();
@@ -180,8 +189,9 @@ export class Sim {
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     for (const v of s.villagers) if (v.alive && !v.gone) this.updateVillager(v, dt);
     const ready = this.canSend();
-    if (ready && !s.flags.sendReady) this.post({ type: 'toast', text: 'Enough fine bread for Eastmere. Send it from the Eastmere panel.' });
+    if (ready && !s.flags.sendReady) this.stopSkip('Enough fine bread for Eastmere. Send it from the Eastmere panel.');
     s.flags.sendReady = ready;
+    if (this.skip) this.checkWarnings();
   }
 
   private updateVillager(v: Villager, dt: number) {
@@ -533,11 +543,12 @@ export class Sim {
     if (season === 3) {
       const need = houses.length * WINTER_WOOD_PER_HOUSE;
       if (s.stock.wood >= need) s.stock.wood -= need;
-      else { cold = true; s.stock.wood = 0; st.notes.push('There was not enough firewood. Houses went cold.'); this.log('A cold winter: the woodpiles ran out.'); }
+      else { cold = true; st.alert = true; s.stock.wood = 0; st.notes.push('There was not enough firewood. Houses went cold.'); this.log('A cold winter: the woodpiles ran out.'); }
     }
     if (season === 2) {
       for (const b of s.buildings) {
         if (b.field && b.field.remaining > 5) {
+          st.alert = true;
           st.notes.push(`${b.field.remaining} wheat was never harvested from the ${b.name.toLowerCase()} and rotted.`);
           this.log(`${b.field.remaining} wheat rotted in the ${b.name.toLowerCase()}.`);
         }
@@ -567,6 +578,7 @@ export class Sim {
     if (stale > 0) st.notes.push(`${stale} bread went stale.`);
     st.eaten = { bread: Math.round(breadEaten), veg: Math.round(vegEaten) };
     st.hungry = hungry.size;
+    if (hungry.size) st.alert = true;
     const qb = breadEaten ? qualityPts / breadEaten : 0;
     const variety = breadEaten > 0 && vegEaten > 0 ? 5 : 0;
     const fedShare = people.length ? 1 - hungry.size / people.length : 1;
@@ -615,6 +627,7 @@ export class Sim {
         s.east.opinion = Math.max(0, s.east.opinion - 20);
         this.log('We never sent the bread we promised Eastmere. Their headman will not forget.', true);
         st.notes.push('We broke our promise to Eastmere.');
+        st.alert = true;
       }
       s.east.request = null;
     }
@@ -730,6 +743,7 @@ export class Sim {
       id: `summary-${s.season}`, kind: 'summary', title: `${this.dateLabel()} ends`,
       body: `<ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>${st.notes.length ? `<ul class="notes">${st.notes.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}<p class="next">Next — ${next}</p>${tips.length ? `<p class="tip">Tip: ${tips[0]}</p>` : ''}`,
       options: [{ id: 'ok', label: 'Continue' }],
+      alert: !!st.alert,
     };
   }
 
@@ -814,10 +828,46 @@ export class Sim {
     s.stats.notes.push(text);
   }
 
+  // ---------------------------------------------------------------- skip ahead
+  /** Ends skip-ahead. The toast says how far it went, plus why it stopped when that isn't on screen already. */
+  stopSkip(why = '') {
+    if (!this.skip) { if (why) this.post({ type: 'toast', text: why }); return; }
+    this.skip = false;
+    const days = Math.round((this.s.t - this.skipFrom) / DAY_SECS);
+    const seasons = Math.round(days / DAYS_PER_SEASON);
+    const span = days >= DAYS_PER_SEASON ? `${seasons} season${seasons > 1 ? 's' : ''}` : days >= 1 ? `${days} day${days > 1 ? 's' : ''}` : '';
+    const text = [span && `Skipped ahead ${span}.`, why].filter(Boolean).join(' ');
+    if (text) this.post({ type: 'toast', text });
+  }
+
+  /** Problems coming up later in the season: stop skipping while there is still time to act. */
+  private checkWarnings() {
+    const s = this.s;
+    const into = (s.t % SEASON_SECS) / SEASON_SECS;
+    if (into < 0.6 || this.warnedSeason === s.season) return;
+    const people = this.present();
+    const need = people.reduce((n, v) => n + (v.age < 14 ? EAT.child : EAT.adult), 0);
+    const food = s.stock.bread[0] + s.stock.bread[1] + s.stock.bread[2] + s.stock.veg;
+    let warn = '';
+    if (food < need * 0.9) warn = `Food is short: ${Math.floor(food)} in store, the town eats about ${Math.round(need)} at season's end.`;
+    else if (s.season % 4 === 2) {
+      const houses = s.buildings.filter((b) => b.kind === 'house' && b.familyId != null && people.some((v) => v.homeId === b.id)).length;
+      const wood = houses * WINTER_WOOD_PER_HOUSE;
+      if (s.stock.wood < wood) warn = `Winter is coming: ${Math.floor(s.stock.wood)} wood, the houses need ${wood}.`;
+    }
+    if (!warn) return;
+    this.warnedSeason = s.season;
+    this.stopSkip(warn);
+  }
+
   // ---------------------------------------------------------------- commands
   handle(msg: ToSim) {
     switch (msg.type) {
-      case 'speed': this.speed = msg.value; break;
+      case 'speed': this.speed = msg.value; if (this.skip) this.stopSkip(); break;
+      case 'skip':
+        if (msg.on && !this.skip) { this.skip = true; this.skipFrom = this.s.t; }
+        else if (!msg.on) this.stopSkip();
+        break;
       case 'place': this.place(msg.kind, msg.x, msg.z, msg.rot); break;
       case 'road': this.addRoad(msg.pts); break;
       case 'undoRoad': {
@@ -1020,7 +1070,7 @@ export class Sim {
       views.push(this.view(v));
     }
     return {
-      t: s.t, season: s.season, speed: this.speed, paused: s.cards.length > 0 || this.speed === 0,
+      t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0,
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(),
     };
