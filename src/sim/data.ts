@@ -40,10 +40,10 @@ export const DEFS: Record<Kind, Def> = {
   bakehouse: { label: 'Bakehouse', w: 6, d: 5, cost: 20, work: 30, slots: 2, desc: 'Bakes flour and firewood into bread. Quality depends on the baker.' },
   woodcutter: { label: 'Woodcutter', w: 4, d: 4, cost: 5, work: 15, slots: 2, quota: 1, desc: 'Cuts wood for building, ovens and winter fires.' },
   // Tools chain (src/sim/industry.ts) — numbers are starting values for that work to tune
-  diggings: { label: 'Bog iron diggings', w: 5, d: 5, cost: 5, work: 15, slots: 2, desc: 'Digs iron ore out of the wet ground. Slow, muddy work.' },
+  diggings: { label: 'Bog iron diggings', w: 5, d: 5, cost: 5, work: 15, slots: 2, quota: 1, desc: 'Digs iron ore out of the wet ground. Slow, muddy work.' },
   charcoal: { label: 'Charcoal pile', w: 4, d: 4, cost: 5, work: 10, slots: 1, desc: 'Burns wood slowly into charcoal for smelting and smithing.' },
-  bloomery: { label: 'Bloomery', w: 4, d: 4, cost: 15, work: 30, slots: 2, desc: 'Smelts ore with charcoal into iron.' },
-  smithy: { label: 'Smithy', w: 5, d: 4, cost: 20, work: 30, slots: 2, desc: 'Forges iron and wood into tools. A good smith makes tools that last.' },
+  bloomery: { label: 'Bloomery', w: 4, d: 4, cost: 15, work: 30, slots: 2, quota: 1, desc: 'Smelts ore with charcoal into iron.' },
+  smithy: { label: 'Smithy', w: 5, d: 4, cost: 20, work: 30, slots: 2, quota: 1, desc: 'Forges iron and wood into tools. A good smith makes tools that last.' },
   // Services (src/sim/services.ts)
   well: { label: 'Well', w: 2, d: 2, cost: 5, work: 10, slots: 0, desc: 'Water for the houses around it.' },
   cemetery: { label: 'Cemetery', w: 10, d: 8, cost: 0, work: 8, slots: 1, desc: 'Where the town buries its dead. It grows with every death.' },

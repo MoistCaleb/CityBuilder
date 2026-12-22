@@ -1,23 +1,296 @@
 // The tools chain: bog iron diggings → ore; charcoal pile: wood → charcoal; bloomery: ore + charcoal → iron;
 // smithy: iron + wood → tools. Every worker carries a tool that wears out; quality sets work speed.
 // (Owned by the tools-chain work. sim.ts calls these hooks.)
+import { CARRY_MAX, LIFE, WINTER_WOOD_PER_HOUSE, footprint, front } from './data';
 import type { Fill, Sim } from './sim';
-import type { Building, Villager, WorkOp } from './types';
+import type { BreadQ, Building, Good, Step, Villager, WorkOp } from './types';
 
+// ------------------------------------------------------------------ tuning
+/** Work speed by tool quality [crude, fine, masterwork]; no tool at all is slow. */
+export const TOOL_SPEED = [1.0, 1.12, 1.25];
+export const NO_TOOL_SPEED = 0.75;
+/**
+ * Wear per second of work (v.workT), by quality. A full-time worker logs about 120 s of work a season,
+ * (measured in the headless balance run), so crude ≈ 1.5 years, fine ≈ 2.5, masterwork ≈ 4.
+ */
+const WORK_PER_SEASON = 120;
+export const TOOL_LIFE_YEARS = [1.5, 2.5, 4];
+const WEAR = TOOL_LIFE_YEARS.map((y) => 1 / (y * 4 * WORK_PER_SEASON));
+/** Starting tools: everyone of working age has a crude one, part worn. */
+const START_WEAR: [number, number] = [0.1, 0.6];
+/** Extra spare crude tools in store at the start (on top of START_STOCK). */
+const START_SPARE = 2;
+
+export const DIG = { secs: 10, out: 3 }; // diggings: one dig = 3 ore
+export const BURN = { wood: 4, out: 4, secs: 24 }; // charcoal pile: 4 wood → 4 charcoal (slow, outdoors)
+export const SMELT = { ore: 4, charcoal: 3, out: 2, secs: 18 }; // bloomery: → 2 iron
+export const FORGE = { iron: 2, wood: 1, secs: 16 }; // smithy: → 1 tool
+/** Stop making a good when this much is waiting in store (the worker gardens instead). */
+const ENOUGH = { ore: 30, charcoal: 24, iron: 12 };
+/** Spare tools wanted in store: a third of the workers, at least this many. */
+const MIN_SPARE = 3;
+/** Wood the charcoal burner leaves in store (more before winter: houses need firewood). */
+const WOOD_KEEP = 15;
+
+const INSIDE: Step = { t: 'wait', secs: 1.5, hide: true };
+const QN = ['crude', 'fine', 'masterwork'] as const;
+const sum = (q: BreadQ | undefined) => (q ? q[0] + q[1] + q[2] : 0);
+const CHAIN = new Set(['diggings', 'charcoal', 'bloomery', 'smithy']);
+
+const workers = (sim: Sim) => sim.present().filter((v) => v.age >= LIFE.adult);
+/** How many spare tools the smiths aim to keep in store. */
+export function spareTarget(sim: Sim) { return Math.max(MIN_SPARE, Math.ceil(workers(sim).length / 3)); }
+const goods = (b: Building) => (b.out.goods ??= {});
+const outN = (b: Building, g: Good) => b.out.goods?.[g] ?? 0;
+
+// ------------------------------------------------------------------ hooks
 /** Called once at the end of newGame (e.g. hand out starting tools). */
-export function industryNewGame(sim: Sim) { void sim; }
-
-/** Plan the next steps for digger/burner/smelter/smith (and fetching a new tool). Return true if v.plan was set. */
-export function planIndustry(sim: Sim, v: Villager, b: Building | undefined): boolean { void sim; void v; void b; return false; }
-
-/** Finish a work step with an op from this chain. Return true if handled. */
-export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | undefined): boolean { void sim; void v; void op; void b; return false; }
-
-/** Staff this chain's buildings (called by assignJobs before leftover people become gardeners). */
-export function assignIndustry(sim: Sim, fill: Fill) { void sim; void fill; }
-
-/** End of season: tool wear, etc. */
-export function industrySeason(sim: Sim) { void sim; }
+export function industryNewGame(sim: Sim) {
+  for (const v of workers(sim)) v.tool = { q: 0, wear: START_WEAR[0] + sim.rand() * (START_WEAR[1] - START_WEAR[0]) };
+  sim.s.stock.tools[0] += START_SPARE;
+}
 
 /** Work speed multiplier from the villager's tool. */
-export function toolFactor(sim: Sim, v: Villager): number { void sim; void v; return 1; }
+export function toolFactor(sim: Sim, v: Villager): number {
+  void sim;
+  if (v.age < LIFE.adult) return 1;
+  return v.tool ? TOOL_SPEED[v.tool.q] : NO_TOOL_SPEED;
+}
+
+/**
+ * A worker without a tool fetches the best spare one from the storehouse before doing anything else.
+ * Called at the top of plan() (after the night/sick/inside/carry checks). Returns true if v.plan was set.
+ */
+export function fetchTool(sim: Sim, v: Villager): boolean {
+  if (v.tool || v.age < LIFE.adult || v.job === 'envoy' || v.job === 'child') return false;
+  const s = sim.s;
+  if (!sum(s.stock.tools)) return false;
+  const store = sim.nearestStore(v.x, v.z);
+  if (!store) return false;
+  // The "forge" op at a storehouse means: pick up the best spare tool (done hidden, inside the door).
+  v.plan = [sim.walkB(store), { t: 'work', b: store.id, secs: 1.5, op: 'forge' }];
+  return true;
+}
+
+/** Plan the next steps for digger/burner/smelter/smith. Return true if v.plan was set. */
+export function planIndustry(sim: Sim, v: Villager, b: Building | undefined): boolean {
+  if (!b || b.built < 1 || !CHAIN.has(b.kind)) return false;
+  switch (v.job) {
+    case 'digger': return planDig(sim, v, b);
+    case 'burner': return planBurn(sim, v, b);
+    case 'smelter': return planSmelt(sim, v, b);
+    case 'smith': return planForge(sim, v, b);
+  }
+  return false;
+}
+
+/** Finish a work step with an op from this chain. Return true if handled. */
+export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | undefined): boolean {
+  if (!b) return false;
+  const s = sim.s;
+  switch (op) {
+    case 'dig':
+      v.carry = { ...(v.carry ?? {}), ore: (v.carry?.ore ?? 0) + DIG.out };
+      b.made += DIG.out;
+      return true;
+    case 'burn': {
+      const wood = b.inp.wood;
+      if (wood < BURN.wood) return true;
+      b.inp.wood -= BURN.wood;
+      goods(b).charcoal = outN(b, 'charcoal') + BURN.out;
+      b.made += BURN.out;
+      return true;
+    }
+    case 'smelt': {
+      if ((b.inp.ore ?? 0) < SMELT.ore || (b.inp.charcoal ?? 0) < SMELT.charcoal) return true;
+      b.inp.ore! -= SMELT.ore; b.inp.charcoal! -= SMELT.charcoal;
+      goods(b).iron = outN(b, 'iron') + SMELT.out;
+      b.made += SMELT.out;
+      return true;
+    }
+    case 'forge': {
+      if (b.kind === 'storehouse') { equipBest(sim, v); return true; }
+      if ((b.inp.iron ?? 0) < FORGE.iron || b.inp.wood < FORGE.wood) return true;
+      b.inp.iron! -= FORGE.iron; b.inp.wood -= FORGE.wood;
+      const q = sim.qualityOf(v.skills.smithing);
+      (b.out.tools ??= [0, 0, 0])[q]++;
+      b.made++;
+      if (q > 0 && !s.flags[`firstTool${q}`]) {
+        s.flags[`firstTool${q}`] = true;
+        sim.log(`${sim.fullName(v)} forges the town's first ${QN[q]} tool.`, q === 2);
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Staff this chain's buildings (called by assignJobs before leftover people become gardeners). */
+export function assignIndustry(sim: Sim, fill: Fill) {
+  const built = (k: string) => sim.s.buildings.filter((b) => b.kind === k && b.built >= 1);
+  // Upstream last: a smith is the most valuable, so the smithy is staffed first.
+  for (const b of built('smithy')) fill(b, 'smith', b.quota, bestSmith(sim));
+  for (const b of built('bloomery')) fill(b, 'smelter', b.quota);
+  for (const b of built('charcoal')) fill(b, 'burner', b.quota);
+  for (const b of built('diggings')) fill(b, 'digger', b.quota);
+}
+
+/** End of season: tool wear. (Runs before seasonLearning resets v.workT.) */
+export function industrySeason(sim: Sim) {
+  const s = sim.s;
+  let broke = 0, without = 0;
+  for (const v of sim.present()) {
+    if (v.age < LIFE.adult) continue;
+    if (!v.tool) { without++; continue; }
+    v.tool.wear = Math.min(1, v.tool.wear + v.workT * WEAR[v.tool.q]);
+    if (v.tool.wear >= 1) { v.tool = null; broke++; }
+  }
+  if (broke) s.stats.notes.push(`${broke} tool${broke > 1 ? 's' : ''} wore out.`);
+  if (without) s.stats.notes.push(`${without} worker${without > 1 ? 's have' : ' has'} no tool and work${without > 1 ? '' : 's'} slowly.${s.buildings.some((b) => b.kind === 'smithy') ? '' : ' A smithy makes tools.'}`);
+}
+
+// ------------------------------------------------------------------ planning
+function equipBest(sim: Sim, v: Villager) {
+  const t = sim.s.stock.tools;
+  if (v.tool) return;
+  for (let q = 2 as 0 | 1 | 2; q >= 0; q--) {
+    if (t[q] >= 1) {
+      t[q]--;
+      v.tool = { q, wear: 0 };
+      // The last spare is gone: a toast, at most once a season (season notes count the toolless).
+      const s = sim.s;
+      if (!sum(t) && s.flags.toolsOutSeason !== s.season && !sim.skip) {
+        s.flags.toolsOutSeason = s.season;
+        sim.stopSkip('The last spare tool is taken. Tools wear out: a smithy makes more.');
+      }
+      return;
+    }
+  }
+}
+
+/** Someone who already knows smithing (Godric) is wanted at the smithy if nobody has taken them yet. */
+function bestSmith(sim: Sim): Villager[] {
+  const best = workers(sim).filter((v) => v.skills.smithing >= 20 && v.masterId == null).sort((a, c) => c.skills.smithing - a.skills.smithing)[0];
+  return best ? [best] : [];
+}
+
+/** Carry a building's finished goods to the store. */
+function haul(sim: Sim, b: Building, want: Step & { t: 'take' }): Step[] {
+  const store = sim.nearestStore(b.x, b.z);
+  return [sim.walkB(b), INSIDE, want, sim.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
+}
+
+/** A spot just outside a building's footprint (paths can't end inside a solid building). */
+function besideB(sim: Sim, b: Building): [number, number] {
+  const [w, d] = footprint(b.kind, b.rot);
+  const side = Math.floor(sim.rand() * 3); // front, left, right (not the back)
+  const [fx, fz] = front(b.rot);
+  const along = (sim.rand() - 0.5);
+  if (side === 0) {
+    const depth = fx ? w : d, span = fx ? d : w;
+    return [b.x + fx * (depth / 2 + 0.9) + (fx ? 0 : along * (span - 1)), b.z + fz * (depth / 2 + 0.9) + (fz ? 0 : along * (span - 1))];
+  }
+  const sx = side === 1 ? -1 : 1; // perpendicular to the front
+  const px = -fz * sx, pz = fx * sx;
+  const depth = px ? w : d, span = px ? d : w;
+  return [b.x + px * (depth / 2 + 0.9) + (px ? 0 : along * (span - 1)), b.z + pz * (depth / 2 + 0.9) + (pz ? 0 : along * (span - 1))];
+}
+
+function planDig(sim: Sim, v: Villager, b: Building): boolean {
+  const s = sim.s;
+  if (s.stock.ore >= ENOUGH.ore) { b.status = 'Enough ore in store'; return false; }
+  const store = sim.nearestStore(b.x, b.z);
+  const [x, z] = besideB(sim, b);
+  v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: DIG.secs / sim.speedFactor(v), op: 'dig' }, sim.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
+  b.status = 'Digging ore';
+  return true;
+}
+
+function planBurn(sim: Sim, v: Villager, b: Building): boolean {
+  const s = sim.s;
+  const out = outN(b, 'charcoal');
+  const canBurn = b.inp.wood >= BURN.wood;
+  if (out >= 6 || (out > 0 && !canBurn)) {
+    v.plan = haul(sim, b, { t: 'take', from: b.id, want: { charcoal: CARRY_MAX } });
+    b.status = 'Carrying charcoal';
+    return true;
+  }
+  if (s.stock.charcoal >= ENOUGH.charcoal && !canBurn) { b.status = 'Enough charcoal in store'; return false; }
+  if (canBurn) {
+    const [x, z] = besideB(sim, b);
+    v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: BURN.secs / sim.speedFactor(v), op: 'burn' }];
+    b.status = 'Burning';
+    return true;
+  }
+  const keep = woodKeep(sim);
+  if (s.stock.wood - BURN.wood * 2 >= keep) {
+    const store = sim.nearestStore(b.x, b.z);
+    v.plan = [sim.walkB(store), INSIDE, { t: 'take', from: 'stock', want: { wood: BURN.wood * 2 } }, sim.walkB(b), { t: 'put', to: b.id }];
+    b.status = 'Fetching wood';
+    return true;
+  }
+  b.status = 'Waiting for wood';
+  return false;
+}
+
+/** Wood that should stay in store: firewood for the houses before winter. */
+function woodKeep(sim: Sim) {
+  const season = sim.s.season % 4;
+  if (season !== 2 && season !== 3) return WOOD_KEEP;
+  const people = sim.present();
+  const houses = sim.s.buildings.filter((h) => h.kind === 'house' && h.familyId != null && people.some((v) => v.homeId === h.id)).length;
+  return Math.max(WOOD_KEEP, houses * WINTER_WOOD_PER_HOUSE + 5);
+}
+
+function planSmelt(sim: Sim, v: Villager, b: Building): boolean {
+  const s = sim.s;
+  const out = outN(b, 'iron');
+  const canSmelt = (b.inp.ore ?? 0) >= SMELT.ore && (b.inp.charcoal ?? 0) >= SMELT.charcoal;
+  if (out >= 4 || (out > 0 && !canSmelt)) {
+    v.plan = haul(sim, b, { t: 'take', from: b.id, want: { iron: CARRY_MAX } });
+    b.status = 'Carrying iron';
+    return true;
+  }
+  if (s.stock.iron >= ENOUGH.iron && !canSmelt) { b.status = 'Enough iron in store'; return false; }
+  if (canSmelt) {
+    v.plan = [sim.walkB(b), { t: 'work', b: b.id, secs: SMELT.secs / sim.speedFactor(v), op: 'smelt' }];
+    b.status = 'Smelting';
+    return true;
+  }
+  const needOre = Math.max(0, SMELT.ore - (b.inp.ore ?? 0)), needChar = Math.max(0, SMELT.charcoal - (b.inp.charcoal ?? 0));
+  if (s.stock.ore >= needOre && s.stock.charcoal >= needChar) {
+    const store = sim.nearestStore(b.x, b.z);
+    v.plan = [sim.walkB(store), INSIDE, { t: 'take', from: 'stock', want: { ore: needOre, charcoal: needChar } }, sim.walkB(b), INSIDE, { t: 'put', to: b.id }];
+    b.status = 'Fetching ore and charcoal';
+    return true;
+  }
+  b.status = s.stock.ore < needOre ? 'Waiting for ore' : 'Waiting for charcoal';
+  return false;
+}
+
+function planForge(sim: Sim, v: Villager, b: Building): boolean {
+  const s = sim.s;
+  const out = sum(b.out.tools);
+  const canForge = (b.inp.iron ?? 0) >= FORGE.iron && b.inp.wood >= FORGE.wood;
+  const enough = sum(s.stock.tools) + out >= spareTarget(sim);
+  if (out >= 2 || (out > 0 && (!canForge || enough))) {
+    v.plan = haul(sim, b, { t: 'take', from: b.id, want: { tools: [CARRY_MAX, CARRY_MAX, CARRY_MAX] } });
+    b.status = 'Carrying tools';
+    return true;
+  }
+  if (enough) { b.status = 'Enough tools in store'; return false; }
+  if (canForge) {
+    v.plan = [sim.walkB(b), { t: 'work', b: b.id, secs: FORGE.secs / sim.speedFactor(v), op: 'forge' }];
+    b.status = 'Forging';
+    return true;
+  }
+  const needIron = Math.max(0, FORGE.iron * 2 - (b.inp.iron ?? 0)), needWood = Math.max(0, FORGE.wood * 2 - b.inp.wood);
+  if (s.stock.iron >= FORGE.iron - (b.inp.iron ?? 0) && s.stock.wood >= FORGE.wood - b.inp.wood) {
+    const store = sim.nearestStore(b.x, b.z);
+    v.plan = [sim.walkB(store), INSIDE, { t: 'take', from: 'stock', want: { iron: needIron, wood: needWood } }, sim.walkB(b), INSIDE, { t: 'put', to: b.id }];
+    b.status = 'Fetching iron';
+    return true;
+  }
+  b.status = s.stock.iron < FORGE.iron ? 'Waiting for iron' : 'Waiting for wood';
+  return false;
+}
