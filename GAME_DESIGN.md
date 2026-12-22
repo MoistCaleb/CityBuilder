@@ -404,6 +404,54 @@ Some needs are met by **services** rather than goods (water, safety, burial, lea
 - **Prices:** simple supply and demand at the market. Shortages raise prices, which hurts poor families first (unrest fuel).
 - **Debt** (11.8): families borrow from rich families; failing to pay forfeits land. Moneylending is how merchant families rise.
 
+#### 11.10.3 First build: wages, prices and the treasury [PROPOSED, 2026-12-22]
+Goal: make family wealth real with the smallest change to how the town already works (one shared storehouse, Banished-style), and keep it readable on a phone.
+
+**Core model: wages for work, prices for what you consume.**
+- **Silver** is the unit (shown as ◎), "silver by weight" until a mint exists (era 2–3, coin). It is physical: it sits in the **treasury** (the storehouse's till) and in **family purses**.
+- **The storehouse is the market** for now. Goods stay shared and carried on foot exactly as today; money only records who paid whom. A **Market** building (era 2) later adds stalls, family traders, fairs and a magnet for merchant families.
+- **Wages:** at the end of each season the treasury pays every worker in a player building or field a wage, set by the **Wages law** (low / fair / generous). Skill raises pay: a master earns about twice a novice (wage × (0.6 + skill/100)). Apprentices earn a third. Children, the old and idle gardeners earn nothing.
+- **Families pay for what they consume**, into the treasury, at market prices: food each season, firewood each winter, a new tool when one breaks.
+- **Who eats what:** the richest families buy the best bread first; poor families get crude bread and vegetables. A family that can't pay is helped by **Poor relief** (law: the treasury pays) or, without it, eats less and goes hungry. Hunger stays the visible signal; the summary card says *why* ("the Thornes couldn't afford bread").
+- **Prices** follow stock: price = base × (what the town needs ÷ what's in store), held between ½× and 3× base, smoothed season to season. A bad harvest makes bread dear, which hurts poor families first (unrest fuel, 9.1). Base prices (starting values to tune): crude bread 1, fine 2, masterwork 4, vegetables 1, firewood 1 per 2 wood, tools 8 / 16 / 30.
+- **Taxes:** a **Hearth tax** law (none / low / high) charges each household per year. Together with what families pay for food and firewood, it has to cover wages, or the treasury runs dry.
+- **Empty treasury:** wages are paid in part, unpaid workers get a mood penalty and the chronicle says so; two seasons unpaid → workers may refuse to work (a strike: buildings stop until paid) or a family leaves town with its silver. These are the first unrest hooks for 9.
+
+**Where silver comes from and goes**
+- **Start:** treasury ~150 ◎, families 20–60 ◎ each (the Ashfords, master bakers, are richest).
+- **Eastmere trade brings silver in and out:** sell surplus bread, tools, flour; buy wheat, iron, tools, later goods the town can't make. A simple **Trade** sheet in the Eastmere panel: rows of goods with their price, buy/sell steps of 10, and a trader (a villager) who carries the goods on foot (as the bread envoy does now). Eastmere's opinion moves their prices a little. Requests (fine bread) are still gifts for favors, not sales.
+- **Later:** silver mines and ruin salvage (11.9), tribute, ransoms, a mint.
+
+**Wealth and families**
+- **Wealth tier** per family, by silver per member: **poor** (< 5), **comfortable**, **rich** (> 30). Shown in the Families tab and on family members' cards.
+- Effects now: richer families eat better bread (mood); poor families lose mood and have fewer children; a rich family's head becomes a key person ("Richest family"). Later: status needs, settling, votes in an oligarchy (8.2), buyouts and debt (11.8).
+- **Inheritance of silver:** the purse stays with the family (it belongs to the family, not the person). A daughter marrying out may take a **dowry** (law later; custom now: 10% of the family purse goes with her).
+- **Moneylending and debt between families:** not in the first build (needs land, 11.8).
+
+**Player controls (People → Laws, renamed "Laws & Treasury")**
+- Wages: low / fair / generous. Hearth tax: none / low / high. Poor relief: yes / no.
+- These follow the government (8.2) later: under a lord or tyrant the leader sets them; a greedy leader skims the treasury.
+- Laws change once a year (as now).
+
+**What the player sees**
+- Top bar: treasury ◎ (red when it can't cover next season's wages).
+- Season summary: one line "Treasury +18 (wages −92, food & firewood +84, taxes +26)" and who couldn't pay.
+- Storehouse card: today's prices with ↑/↓ arrows.
+- Families tab: silver, tier chip, last season's income − spending. Villager card: their wage.
+- The skip-ahead stops when the treasury can't pay wages next season.
+
+**Balance targets:** a working adult earns enough to feed about 1½ people at normal prices, so a couple with three children is tight, a master's family is comfortable, and a family of old people or orphans is poor. With fair wages and a low hearth tax, the treasury roughly breaks even; trade surplus is what makes the town richer.
+
+**Build plan (parallel work, same pattern as before):**
+1. Lead: contract (types for purses, treasury, prices, laws, trade orders), UI (top bar, Laws & Treasury tab, Families wealth, summary line, storehouse prices), integration and balance.
+2. Agent A: `src/sim/economy.ts`: wages, prices, family purchases and food allocation by wealth, taxes, poor relief, empty-treasury consequences, wealth tiers.
+3. Agent B: `src/sim/trade.ts` + its UI: Eastmere trade sheet, prices by opinion, trader trips.
+
+**Open questions for Caleb**
+1. Wages (as above) vs piece rates (producers are paid per good delivered to the store; fairer to fast workers, but intermediate goods get paid twice and it's harder to balance). Recommend wages.
+2. Poor relief on by default? Recommend **on** at the start (the town is a small community), with the cost visible, so turning it off is a real choice.
+3. Should the player control wages and taxes from the start (Chieftain government, "mid" player power), or only after a council exists? Recommend: from the start, moving to the leader later as governments arrive.
+
 ### 11.11 Service buildings [DECIDED]
 
 Buildings that don't produce goods. They **cover an area** (walking distance, so placement matters like everything else), may need **workers**, and either meet a need directly or provide something raw to the houses nearby. Houses outside coverage have that need unmet.
