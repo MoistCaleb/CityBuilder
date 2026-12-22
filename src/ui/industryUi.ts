@@ -1,11 +1,45 @@
 // UI lines for the tools chain. (Owned by the tools-chain work.)
 import type { Building, Tool, UIState } from '../sim/types';
 
-/** Extra rows for a tools-chain building's info card (HTML strings, one per row). */
-export function industryBuildingLines(b: Building, s: UIState): string[] { void b; void s; return []; }
+const QN = ['crude', 'fine', 'masterwork'];
+const n = (x: number | undefined) => Math.floor(x ?? 0);
+const spare = (s: UIState) => s.stock.tools[0] + s.stock.tools[1] + s.stock.tools[2];
 
-/** One row for a villager's card describing their tool, or '' for none. */
-export function toolLine(tool: Tool | null): string { void tool; return ''; }
+/** Extra rows for a tools-chain building's info card (HTML strings, one per row). */
+export function industryBuildingLines(b: Building, s: UIState): string[] {
+  if (b.built < 1) return [];
+  const g = b.out.goods ?? {};
+  const st = s.stock;
+  switch (b.kind) {
+    case 'diggings':
+      return [`Digs ore → store <span class="dim">(store: ${n(st.ore)} ore)</span>`];
+    case 'charcoal':
+      return [`Wood ${n(b.inp.wood)} → Charcoal ${n(g.charcoal)} <span class="dim">(store: ${n(st.charcoal)})</span>`];
+    case 'bloomery':
+      return [`Ore ${n(b.inp.ore)} · Charcoal ${n(b.inp.charcoal)} → Iron ${n(g.iron)} <span class="dim">(store: ${n(st.iron)})</span>`];
+    case 'smithy': {
+      const t = b.out.tools ?? [0, 0, 0];
+      const workers = s.villagers.filter((v) => v.age >= 14).length;
+      const want = Math.max(3, Math.ceil(workers / 3));
+      return [
+        `Iron ${n(b.inp.iron)} · Wood ${n(b.inp.wood)} → Tools ${t[0]}·${t[1]}·${t[2]}`,
+        `Spare tools in store: <b>${spare(s)}</b> <span class="dim">(${st.tools[0]}·${st.tools[1]}·${st.tools[2]}, wanted ${want})</span>`,
+      ];
+    }
+  }
+  return [];
+}
+
+/** One row for a villager's card describing their tool, or '' for none. Children (age < 14) don't use tools. */
+export function toolLine(tool: Tool | null, age = 99): string {
+  if (age < 14) return '';
+  if (!tool) return '<span style="color:var(--bad)">No tool — works slowly</span>';
+  return `Tool: ${QN[tool.q]}, ${Math.round(tool.wear * 100)}% worn`;
+}
 
 /** A compact top-bar item for tools/iron (HTML), or '' to show nothing. */
-export function industryTopItem(s: UIState): string { void s; return ''; }
+export function industryTopItem(s: UIState): string {
+  const t = s.stock.tools;
+  const total = spare(s);
+  return `<span${total < 3 ? ' class="low"' : ''} title="Spare tools: ${t[0]} crude, ${t[1]} fine, ${t[2]} masterwork">⚒ ${total}</span>`;
+}

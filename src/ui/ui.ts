@@ -263,7 +263,7 @@ export class UI {
       ${v.bornFamily ? `<div class="row dim">born a ${v.bornFamily}</div>` : ''}
       <div class="row">${v.age} years old · ${v.job}</div>
       <div class="chips">${chips}</div>${traitText ? `<div class="row dim" style="font-size:12px">${traitText}.</div>` : ''}
-      ${skills}${toolLine(v.tool) ? `<div class="row">${toolLine(v.tool)}</div>` : ''}
+      ${skills}${toolLine(v.tool, v.age) ? `<div class="row">${toolLine(v.tool, v.age)}</div>` : ''}
       <div class="row">Mood: ${moodLabel(v.mood)} (${v.mood})</div>
       <div class="thought">“${v.thought}”</div>
       ${lines}<div class="row dim">Home: ${v.home}</div>

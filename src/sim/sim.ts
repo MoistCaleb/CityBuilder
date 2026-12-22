@@ -13,7 +13,7 @@ import type {
   BreadQ, Building, Card, Carry, FamilyView, FromSim, Job, Kind, PersonRef, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
 } from './types';
 import { GOODS, INDOOR_OPS, TRADES, type WorkOp } from './types';
-import { assignIndustry, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
+import { assignIndustry, fetchTool, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
 import {
   assignServices, healthFactor, onDeathServices, planService, serviceMood, servicesNewGame, servicesSeason, serviceWork,
 } from './services';
@@ -182,7 +182,6 @@ export class Sim {
     const t = v.job ? JOB_TRADE[v.job] : undefined;
     if (t) f *= 0.85 + 0.4 * (v.skills[t] / 100); // skill: up to 25% faster
     for (const t of v.traits) f *= TRAITS[t]?.speed ?? 1;
-    if (this.s.bonus.tools) f *= 1.15;
     f *= toolFactor(this, v);
     if (v.name === 'Bren' && v.familyId === 1 && this.s.flags.brenFrail) f *= 0.7;
     return f;
@@ -299,6 +298,7 @@ export class Sim {
     }
     if (v.inside) { v.plan = [{ t: 'exit' }]; return; }
     if (v.carry) { const st = this.nearestStore(v.x, v.z); v.plan = [this.walkB(st), INSIDE, { t: 'put', to: 'stock' }]; return; }
+    if (fetchTool(this, v)) return;
     const b = this.bById(v.jobB);
     switch (v.job) {
       case 'child': {
@@ -1078,7 +1078,7 @@ export class Sim {
     let gain = 15;
     if (sent[2] >= 5) { gain += 10; this.log("Eastmere's headman praises our masterwork bread."); }
     s.east.opinion = Math.min(100, s.east.opinion + gain);
-    if (r.reward === 'tools') { s.bonus.tools = true; this.log('Eastmere sends iron tools. Work goes faster.', true); }
+    if (r.reward === 'tools') { s.stock.tools[1] += 12; this.log('Eastmere sends a cart of 12 fine iron tools.', true); }
     if (r.reward === 'seed') { s.bonus.seed = true; this.log('Eastmere sends good seed grain. Our fields will yield more.', true); }
     if (r.reward === 'family') this.familyArrives();
     s.east.request = null;
