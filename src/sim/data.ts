@@ -45,9 +45,9 @@ export const DEFS: Record<Kind, Def> = {
   bloomery: { label: 'Bloomery', w: 4, d: 4, cost: 15, work: 30, slots: 2, desc: 'Smelts ore with charcoal into iron.' },
   smithy: { label: 'Smithy', w: 5, d: 4, cost: 20, work: 30, slots: 2, desc: 'Forges iron and wood into tools. A good smith makes tools that last.' },
   // Services (src/sim/services.ts)
-  well: { label: 'Well', w: 2, d: 2, cost: 5, work: 10, slots: 0, desc: 'Water for the houses around it.' },
-  cemetery: { label: 'Cemetery', w: 10, d: 8, cost: 0, work: 8, slots: 1, desc: 'Where the town buries its dead. It grows with every death.' },
-  healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'Cares for the sick and helps at births.' },
+  well: { label: 'Well', w: 2, d: 2, cost: 5, work: 10, slots: 0, desc: 'Clean water for the houses within 24 m. Houses without it drink from the stream: unhappy, and sometimes sick.' },
+  cemetery: { label: 'Cemetery', w: 10, d: 8, cost: 5, work: 10, slots: 1, desc: 'Where the town buries its dead; room for 28 graves. A gravedigger works only when someone needs burying.' },
+  healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'A healer cares for the sick and helps at births for houses within 40 m. A skilled healer saves more lives.' },
 };
 
 export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'well', 'cemetery', 'healer'];
@@ -174,6 +174,8 @@ export const START_BUILDINGS: StartBuilding[] = [
   { kind: 'house', x: -26, z: 7, rot: 2, name: 'Thorne house', history: 'Home of the Thornes, woodcutters.', fam: 5 },
   { kind: 'house', x: 22, z: -5, rot: 0, name: 'Empty cottage', history: 'Its family moved away. It stands empty.' },
   { kind: 'field', x: 22, z: 20, rot: 0, name: 'Long field', history: 'Ploughed by the Cobbs and Fenwicks for three generations.' },
+  { kind: 'well', x: 0, z: 3, rot: 2, name: 'Town well', history: 'Dug by the founders. The water is cold and sweet.' },
+  { kind: 'cemetery', x: -10, z: -17, rot: 0, name: 'Old churchyard', history: 'The founders of the town lie here, behind the bakehouse.' },
   { kind: 'woodcutter', x: -40, z: 4, rot: 1, name: "Thorne's woodlot", history: 'The Thornes have cut wood here since the old empire fell.' },
 ];
 

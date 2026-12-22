@@ -1,14 +1,143 @@
 // Meshes for services: well, cemetery (graves grow with each burial), healer's hut. (Owned by the services work.)
+import * as THREE from 'three';
+import { graveLocal, isNotableGrave } from '../sim/services';
 import type { Building } from '../sim/types';
 import type { BView, MeshCtx } from './town';
+import { withSnow } from './world';
+
+const stoneMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x8e8a82, roughness: 1 }));
+const darkStoneMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x6f6b64, roughness: 1 }));
+const ringMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x8e8a82, roughness: 1, side: THREE.DoubleSide }));
+const waterMat = new THREE.MeshStandardMaterial({ color: 0x2e4a5a, roughness: 0.3 });
+const herbMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x5f8a3a, roughness: 1 }));
+const herbDarkMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x3f6a30, roughness: 1 }));
+const bundleMat = new THREE.MeshStandardMaterial({ color: 0x8a8a4a, roughness: 1 });
+const moundMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x5c4a34, roughness: 1 }));
+const grassMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x55703a, roughness: 1 }));
+const leafMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x3d5a2c, roughness: 1 }));
+
+const slabGeo = new THREE.BoxGeometry(0.5, 0.6, 0.14);
+const tallGeo = new THREE.BoxGeometry(0.55, 0.95, 0.16);
+const crossV = new THREE.BoxGeometry(0.14, 1.1, 0.14);
+const crossH = new THREE.BoxGeometry(0.6, 0.14, 0.14);
+const moundGeo = new THREE.BoxGeometry(0.55, 0.12, 0.9);
 
 /** Builds the mesh for a service building. Returns false if the kind isn't one of ours. */
 export function makeServiceMesh(b: Building, ctx: MeshCtx): boolean {
-  void b; void ctx;
+  switch (b.kind) {
+    case 'well': return makeWell(ctx), true;
+    case 'cemetery': return makeCemetery(b, ctx), true;
+    case 'healer': return makeHealer(ctx), true;
+  }
   return false;
+}
+
+function add(ctx: MeshCtx, m: THREE.Mesh) { m.castShadow = true; m.receiveShadow = true; ctx.body.add(m); return m; }
+
+function makeWell(ctx: MeshCtx) {
+  const { box, mats } = ctx;
+  const ring = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.88, 0.8, 10, 1, true), ringMat));
+  ring.position.y = 0.4;
+  const rim = add(ctx, new THREE.Mesh(new THREE.TorusGeometry(0.82, 0.1, 5, 10), darkStoneMat));
+  rim.rotation.x = Math.PI / 2; rim.position.y = 0.82;
+  const water = new THREE.Mesh(new THREE.CircleGeometry(0.72, 10), waterMat);
+  water.rotation.x = -Math.PI / 2; water.position.y = 0.45; ctx.body.add(water);
+  box(0.14, 2.0, 0.14, mats.wood, -0.82, 1.0, 0);
+  box(0.14, 2.0, 0.14, mats.wood, 0.82, 1.0, 0);
+  const axle = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.8, 6), mats.wood));
+  axle.rotation.z = Math.PI / 2; axle.position.y = 1.6;
+  // little gable roof
+  const r1 = box(1.0, 0.07, 1.4, mats.thatch, -0.4, 2.15, 0); r1.rotation.z = 0.55;
+  const r2 = box(1.0, 0.07, 1.4, mats.thatch, 0.4, 2.15, 0); r2.rotation.z = -0.55;
+  // rope and bucket, and a spare bucket on the rim
+  box(0.03, 0.7, 0.03, mats.wood, 0.1, 1.25, 0);
+  const bucket = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.26, 7), mats.wood));
+  bucket.position.set(0.1, 0.95, 0);
+  const b2 = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.26, 7), mats.wood));
+  b2.position.set(0.55, 0.13, 0.75);
+}
+
+function makeCemetery(b: Building, ctx: MeshCtx) {
+  const { box, mats, w, d } = ctx;
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.4, d - 0.4), grassMat);
+  ground.rotation.x = -Math.PI / 2; ground.position.y = 0.02; ground.receiveShadow = true; ctx.body.add(ground);
+  // low wooden fence with a gate gap at the front (+z)
+  const rail = (len: number, x: number, z: number, along: 'x' | 'z') => {
+    box(along === 'x' ? len : 0.07, 0.07, along === 'x' ? 0.07 : len, mats.wood, x, 0.75, z);
+    box(along === 'x' ? len : 0.07, 0.07, along === 'x' ? 0.07 : len, mats.wood, x, 0.4, z);
+    const n = Math.max(2, Math.round(len / 1.6));
+    for (let i = 0; i <= n; i++) {
+      const t = -len / 2 + (len * i) / n;
+      box(0.12, 0.95, 0.12, mats.wood, along === 'x' ? x + t : x, 0.47, along === 'x' ? z : z + t);
+    }
+  };
+  const hw = w / 2 - 0.2, hd = d / 2 - 0.2, gate = 1.6;
+  rail(w - 0.4, 0, -hd, 'x');
+  rail(d - 0.4, -hw, 0, 'z');
+  rail(d - 0.4, hw, 0, 'z');
+  const side = (w - 0.4 - gate) / 2;
+  rail(side, -hw + side / 2, hd, 'x');
+  rail(side, hw - side / 2, hd, 'x');
+  // gate posts and an old yew in the back corner
+  box(0.18, 1.4, 0.18, mats.wood, -gate / 2, 0.7, hd);
+  box(0.18, 1.4, 0.18, mats.wood, gate / 2, 0.7, hd);
+  const trunk = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 1.6, 6), mats.wood));
+  trunk.position.set(hw - 0.7, 0.8, -hd + 0.7);
+  const crown = add(ctx, new THREE.Mesh(new THREE.ConeGeometry(1.0, 2.4, 7), leafMat));
+  crown.position.set(hw - 0.7, 2.6, -hd + 0.7);
+  ctx.view.extra = { graves: new THREE.Group(), count: 0, kind: b.kind };
+  ctx.body.add(ctx.view.extra.graves as THREE.Group);
+}
+
+function graveMesh(b: Building, i: number): THREE.Group {
+  const g = b.graves![i];
+  const grp = new THREE.Group();
+  const [x, z] = graveLocal(b.kind, i);
+  grp.position.set(x, 0, z);
+  const notable = isNotableGrave(g);
+  const old = g.died <= 0;
+  const mk = (geo: THREE.BufferGeometry, mat: THREE.Material, y: number, zz = -0.35) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(0, y, zz); m.castShadow = true; m.receiveShadow = true; grp.add(m); return m;
+  };
+  if (notable && !old) { mk(crossV, stoneMat, 0.55); mk(crossH, stoneMat, 0.8); }
+  else if (notable) mk(tallGeo, darkStoneMat, 0.47);
+  else {
+    const s = mk(slabGeo, old ? darkStoneMat : stoneMat, 0.3);
+    s.rotation.z = ((g.id * 37) % 9 - 4) * 0.02; // a little crooked
+  }
+  const mound = mk(moundGeo, old ? grassMat : moundMat, 0.06, 0.1);
+  mound.castShadow = false;
+  return grp;
+}
+
+function makeHealer(ctx: MeshCtx) {
+  const { box, roof, mats, doorAt, d } = ctx;
+  box(2.6, 2.0, 2.4, mats.wall, 0, 1.0, -0.6);
+  roof(3.0, 2.8, 1.5, 2.0, mats.thatch).position.z = -0.6;
+  const door = doorAt(1.4); door.position.z = -0.6 + 1.2 + 0.03;
+  // herb beds in front, either side of the path
+  for (const sx of [-1.25, 1.25]) {
+    box(1.1, 0.16, 1.1, moundMat, sx, 0.08, d / 2 - 0.85);
+    for (let k = 0; k < 4; k++) {
+      const h = add(ctx, new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), k % 2 ? herbMat : herbDarkMat));
+      h.position.set(sx + (k % 2 ? 0.25 : -0.25), 0.28, d / 2 - 0.85 + (k < 2 ? 0.25 : -0.25));
+    }
+  }
+  // drying rack on the side with bundles of herbs
+  box(0.08, 1.4, 0.08, mats.wood, 1.7, 0.7, -1.4);
+  box(0.08, 1.4, 0.08, mats.wood, 1.7, 0.7, 0.2);
+  box(0.06, 0.06, 1.7, mats.wood, 1.7, 1.38, -0.6);
+  for (let k = 0; k < 4; k++) box(0.14, 0.4, 0.14, bundleMat, 1.7, 1.12, -1.2 + k * 0.4);
 }
 
 /** Per-frame updates (e.g. add a gravestone when b.graves grows; keep state in view.extra). */
 export function updateServiceMesh(b: Building, view: BView, t: number) {
-  void b; void view; void t;
+  void t;
+  if (b.kind !== 'cemetery' || !view.extra) return;
+  const ex = view.extra as { graves: THREE.Group; count: number };
+  const n = b.graves?.length ?? 0;
+  if (n === ex.count) return;
+  while (ex.graves.children.length > n) ex.graves.remove(ex.graves.children[ex.graves.children.length - 1]);
+  for (let i = ex.graves.children.length; i < n; i++) ex.graves.add(graveMesh(b, i));
+  ex.count = n;
 }
