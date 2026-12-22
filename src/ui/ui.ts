@@ -1,10 +1,16 @@
 // DOM interface: top bar, Eastmere panel, chronicle, info cards, build bar, event cards.
 import { BUILDABLE, DEFS, DAY_SECS, DAYS_PER_SEASON, FIELD, SEASON_SECS, SEASONS, TRAITS, sunT } from '../sim/data';
 import { moodLabel } from '../sim/sim';
-import type { Building, Card, Kind, UIState, VillagerView } from '../sim/types';
+import type { Building, Card, FamilyView, Kind, PersonRef, Trade, UIState, VillagerView } from '../sim/types';
 
 const $ = (id: string) => document.getElementById(id)!;
-const QUAL = (s: number) => (s >= 75 ? 'masterwork' : s >= 40 ? 'fine' : 'crude');
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Quality word for a skill level: bread quality for baking, a rank for other trades. */
+const skillLabel = (t: Trade, n: number) => t === 'baking'
+  ? (n >= 75 ? 'masterwork' : n >= 40 ? 'fine' : 'crude')
+  : (n >= 75 ? 'master' : n >= 40 ? 'skilled' : 'novice');
+const first = (name: string) => name.split(' ')[0];
+const MAX_PINS = 2;
 
 export interface UIHandlers {
   speed(v: number): void;
@@ -21,6 +27,10 @@ export interface UIHandlers {
   roadUndo(): void;
   newGame(): void;
   continueGame(): void;
+  /** Toggle a pin on a villager (keeps them among the key people). */
+  pin(id: number): void;
+  /** The UI changed the selected villager itself (People panel, relative links); keep the map in step. */
+  selected(id: number | null): void;
 }
 
 export class UI {
@@ -28,6 +38,12 @@ export class UI {
   selVillager: number | null = null;
   selBuilding: number | null = null;
   following: number | null = null;
+  /** People panel (shares the info card's spot; only one of them shows at a time). */
+  peopleOpen = false;
+  peopleTab: 'key' | 'fam' = 'key';
+  /** Villager card was opened from the People panel: show a back button. */
+  fromPeople = false;
+  private famOpen = new Set<number>();
   private html = new Map<string, string>();
   private toastTimer = 0;
 
@@ -52,7 +68,18 @@ export class UI {
         case 'chron': $('side').classList.toggle('collapsed'); break;
         case 'new': h.newGame(); break;
         case 'continue': h.continueGame(); break;
-        case 'pick': this.selectVillager(Number(v)); break;
+        case 'pick': this.pickVillager(Number(v), this.fromPeople); break;
+        case 'ppick': this.pickVillager(Number(v), true); break;
+        case 'people': this.togglePeople(); break;
+        case 'pback': this.openPeople(); break;
+        case 'ptab': this.peopleTab = v === 'fam' ? 'fam' : 'key'; this.render(); break;
+        case 'fam': {
+          const id = Number(v);
+          if (this.famOpen.has(id)) this.famOpen.delete(id); else this.famOpen.add(id);
+          this.render();
+          break;
+        }
+        case 'pin': h.pin(Number(v)); break;
       }
     });
   }
@@ -104,8 +131,30 @@ export class UI {
       : `<span class="hint">Drag to draw a road.</span><button data-act="undo">Undo</button><button data-act="cancel" class="on">Done</button>`;
   }
 
-  selectVillager(id: number | null) { this.selVillager = id; this.selBuilding = null; this.render(); }
-  selectBuilding(id: number | null) { this.selBuilding = id; this.selVillager = null; this.render(); }
+  /** Selection from the map (or clearing it): closes the People panel. */
+  selectVillager(id: number | null) { this.selVillager = id; this.selBuilding = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
+  selectBuilding(id: number | null) { this.selBuilding = id; this.selVillager = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
+
+  /** Selection made inside the UI (People panel rows, relative links). */
+  private pickVillager(id: number, fromPeople: boolean) {
+    if (this.following !== id) this.following = null;
+    this.h.selected(id);
+    this.selVillager = id; this.selBuilding = null;
+    this.peopleOpen = false; this.fromPeople = fromPeople;
+    this.render();
+  }
+
+  openPeople() {
+    this.following = null;
+    this.h.selected(null);
+    this.selVillager = null; this.selBuilding = null;
+    this.peopleOpen = true; this.fromPeople = false;
+    this.render();
+  }
+
+  togglePeople() {
+    if (this.peopleOpen) { this.peopleOpen = false; this.render(); } else this.openPeople();
+  }
 
   render(s: UIState | null = this.state) {
     if (!s) return;
@@ -115,6 +164,7 @@ export class UI {
     this.renderChron(s);
     this.renderBuild(s);
     this.renderInfo(s);
+    this.renderPeople(s);
   }
 
   private renderTop(s: UIState) {
@@ -133,7 +183,7 @@ export class UI {
         <span${low(bread, 15)}>🍞 ${bread} <small>${st.bread[0]}·${st.bread[1]}·${st.bread[2]}</small></span>
         <span>🥕 ${Math.floor(st.veg)}</span>
         <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>
-        <span>👥 ${s.pop}</span>
+        <button data-act="people" class="pop${this.peopleOpen ? ' on' : ''}" title="People and families">👥 ${s.pop}</button>
         <span>${s.mood >= 55 ? '🙂' : s.mood >= 40 ? '😐' : '☹️'} ${moodLabel(s.mood)}</span>
       </span>`);
   }
@@ -178,27 +228,79 @@ export class UI {
     }
   }
 
+  /** A relative or colleague: a link if they can be opened, otherwise plain text marked dead / left. */
+  private refHtml(p: PersonRef, s: UIState) {
+    if (p.alive && !p.gone && s.villagers.some((x) => x.id === p.id)) return `<a class="lnk" data-act="pick" data-v="${p.id}">${p.name}</a>`;
+    return `<span class="dim">${p.name}${!p.alive ? ' †' : p.gone ? ' (left town)' : ''}</span>`;
+  }
+
   private villagerHtml(v: VillagerView, s: UIState) {
     const fam = s.families.find((f) => f.id === v.familyId);
-    const isBaker = v.job.toLowerCase().includes('baker') || v.apprentice || v.skill > 0;
     const chips = [
+      ...v.roles.map((r) => `<span class="chip role">${r}</span>`),
+      v.pinned ? '<span class="chip role">📌 Pinned</span>' : '',
       ...v.traits.map((t) => `<span class="chip" title="${TRAITS[t]?.desc ?? ''}">${t}</span>`),
       v.sick ? '<span class="chip bad">Sick</span>' : '', v.hungry ? '<span class="chip bad">Hungry</span>' : '',
     ].join('');
     const traitText = v.traits.map((t) => TRAITS[t]?.desc).filter(Boolean).join('. ');
-    const kin = [
-      v.parents.length ? `Parents: ${v.parents.join(', ')}` : '',
-      v.spouse ? `${v.male ? 'Wife' : 'Husband'}: ${v.spouse}` : '',
-      v.children.length ? `Children: ${v.children.join(', ')}` : '',
-    ].filter(Boolean).map((x) => `<div class="row dim">${x}</div>`).join('');
-    return `<h3><span class="dot" style="background:${fam?.color}"></span>${v.notable ? '★ ' : ''}${v.name}</h3>
+    const skills = (Object.entries(v.skills) as [Trade, number][])
+      .filter(([, n]) => n >= 1).sort((a, b) => b[1] - a[1])
+      .map(([t, n]) => `<div class="row">${cap(t)} ${n} · ${skillLabel(t, n)}<div class="skill"><i style="width:${Math.min(100, n)}%"></i></div></div>`).join('');
+    const ref = (p: PersonRef) => this.refHtml(p, s);
+    const lines = [
+      v.master ? `Apprenticed to ${ref(v.master)}` : '',
+      v.apprentices.length ? `Teaching: ${v.apprentices.map(ref).join(', ')}` : '',
+      v.spouse ? `${v.male ? 'Wife' : 'Husband'}: ${ref(v.spouse)}` : '',
+      v.parents.length ? `Parents: ${v.parents.map(ref).join(', ')}` : '',
+      v.children.length ? `Children: ${v.children.map(ref).join(', ')}` : '',
+    ].filter(Boolean).map((x) => `<div class="row">${x}</div>`).join('');
+    const pins = s.villagers.filter((x) => x.pinned).length;
+    const pinOff = !v.pinned && pins >= MAX_PINS;
+    return `${this.fromPeople ? '<button class="back" data-act="pback">← People</button>' : ''}
+      <h3><span class="dot" style="background:${fam?.color}"></span>${v.notable ? '★ ' : ''}${v.name}</h3>
+      ${v.bornFamily ? `<div class="row dim">born a ${v.bornFamily}</div>` : ''}
       <div class="row">${v.age} years old · ${v.job}</div>
       <div class="chips">${chips}</div>${traitText ? `<div class="row dim" style="font-size:12px">${traitText}.</div>` : ''}
-      ${isBaker ? `<div class="row">Baking: ${v.skill} (${QUAL(v.skill)})<div class="skill"><i style="width:${v.skill}%"></i></div></div>` : ''}
+      ${skills}
       <div class="row">Mood: ${moodLabel(v.mood)} (${v.mood})</div>
       <div class="thought">“${v.thought}”</div>
-      ${kin}<div class="row dim">Home: ${v.home}</div>
-      <div class="btns"><button data-act="follow" data-v="${v.id}" class="${this.following === v.id ? 'on' : ''}">${this.following === v.id ? 'Following' : 'Follow'}</button><button data-act="close">Close</button></div>`;
+      ${lines}<div class="row dim">Home: ${v.home}</div>
+      <div class="btns"><button data-act="follow" data-v="${v.id}" class="${this.following === v.id ? 'on' : ''}">${this.following === v.id ? 'Following' : 'Follow'}</button><button data-act="pin" data-v="${v.id}" class="${v.pinned ? 'on' : ''}" ${pinOff ? 'disabled title="Unpin someone first"' : ''}>${v.pinned ? '📌 Unpin' : '📌 Pin'}</button><button data-act="close">Close</button></div>`;
+  }
+
+  private renderPeople(s: UIState) {
+    const el = $('people');
+    if (!this.peopleOpen) { el.hidden = true; return; }
+    el.hidden = false;
+    const tab = (id: 'key' | 'fam', label: string) => `<button data-act="ptab" data-v="${id}" class="${this.peopleTab === id ? 'on' : ''}">${label}</button>`;
+    const body = this.peopleTab === 'key' ? this.keyHtml(s) : this.familiesHtml(s);
+    this.set('people', `<div class="phead"><h3>People</h3><div class="tabs">${tab('key', 'Key people')}${tab('fam', 'Families')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
+  }
+
+  private keyHtml(s: UIState) {
+    const color = (fid: number) => s.families.find((f) => f.id === fid)?.color ?? '#888';
+    const rows = s.key.map((id) => s.villagers.find((v) => v.id === id)).filter((v): v is VillagerView => !!v).map((v) => {
+      const chips = [...v.roles.map((r) => `<span class="chip role">${r}</span>`), v.pinned ? '<span class="chip role">📌</span>' : ''].join('');
+      return `<div class="prow" data-act="ppick" data-v="${v.id}"><div><span class="dot" style="background:${color(v.familyId)}"></span><b>${v.name}</b> <span class="dim">${v.age}</span></div>${chips ? `<div class="chips">${chips}</div>` : ''}</div>`;
+    }).join('');
+    return `${rows || '<div class="dim row">No one yet.</div>'}<div class="note">Key people are heads of families, masters of a trade, and anyone caught up in events. Pin up to ${MAX_PINS} others from their card.</div>`;
+  }
+
+  private familiesHtml(s: UIState) {
+    const vil = (id: number | null) => (id == null ? undefined : s.villagers.find((v) => v.id === id));
+    const block = (f: FamilyView) => {
+      const head = vil(f.headId);
+      const best = f.bestSkill ? vil(f.bestSkill.id) : undefined;
+      const open = this.famOpen.has(f.id);
+      const members = open ? `<div class="members">${f.members.map((id) => vil(id)).filter((v): v is VillagerView => !!v)
+        .map((v) => `<div class="prow mem" data-act="ppick" data-v="${v.id}">${f.headId === v.id ? '★ ' : ''}${v.name} <span class="dim">${v.age} · ${v.job}</span></div>`).join('')}</div>` : '';
+      return `<div class="fam${open ? ' open' : ''}"><div class="prow" data-act="fam" data-v="${f.id}">
+          <div><span class="caret">${open ? '▾' : '▸'}</span><span class="dot" style="background:${f.color}"></span><b>The ${f.name}s</b> <span class="dim">${f.trade}</span></div>
+          <div class="dim">${f.members.length} ${f.members.length === 1 ? 'person' : 'people'} · ${f.houses.length} ${f.houses.length === 1 ? 'house' : 'houses'}${head ? ` · ★ ${head.name}` : ''}</div>
+          ${f.bestSkill ? `<div class="dim">Best: ${f.bestSkill.trade} ${f.bestSkill.skill}${best ? ` (${first(best.name)})` : ''}</div>` : ''}
+        </div>${members}</div>`;
+    };
+    return s.familyViews.map(block).join('') || '<div class="dim row">No families.</div>';
   }
 
   private buildingHtml(b: Building, s: UIState) {
@@ -210,7 +312,7 @@ export class UI {
     else if (s.progress[b.id] != null) lines.push(bar(b.kind === 'bakehouse' ? 'Current batch of bread' : b.kind === 'woodcutter' ? 'Chopping' : 'Current batch', s.progress[b.id]));
     if (b.kind === 'house') {
       const fam = s.families.find((f) => f.id === b.familyId);
-      const people = s.villagers.filter((v) => v.home === b.name);
+      const people = s.villagers.filter((v) => v.homeId === b.id);
       lines.push(fam ? `Family: <span class="dot" style="background:${fam.color}"></span>${fam.name}` : 'Nobody lives here.');
       if (people.length) lines.push(people.map((v) => `<a data-act="pick" data-v="${v.id}" style="text-decoration:underline">${v.name.split(' ')[0]}</a>`).join(', '));
       if (workers.length) lines.push('Grinding by hand: ' + workers.map((v) => v.name.split(' ')[0]).join(', '));

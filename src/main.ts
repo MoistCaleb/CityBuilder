@@ -56,6 +56,8 @@ const ui = new UI({
   roadUndo: () => send({ type: 'undoRoad' }),
   newGame: () => { localStorage.removeItem(SAVE_KEY); startGame(null); },
   continueGame: () => startGame(localStorage.getItem(SAVE_KEY)),
+  pin: (id) => send({ type: 'pin', id }),
+  selected: (id) => { town.selected = id; },
 });
 
 function endMode() {
