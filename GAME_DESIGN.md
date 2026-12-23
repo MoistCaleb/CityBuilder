@@ -494,7 +494,12 @@ Goal: make family wealth real with the smallest change to how the town already w
   - **Branches:** each spring a family of 8+ living members may put out a branch: a married couple (not the head or heir) already in a house of their own takes a new surname and ~60% of their share of the family silver, and remembers its parent family (`branchOf`, for alliances later). One a year.
   - **Newcomers:** each spring, if a house stands empty and the town is content (mood ≥ 50, nobody hungry, the commons not petitioning), a family from the road may settle (40%): a couple with a trade and some skill, up to two children, 10–35 ◎.
   - At most 9 living families. Bot runs (30 years): 8–9 families and 28–53 people, where before towns shrank to 3–5 families.
-  - Still to come (agreed, in order): marriage (dowries, matches within a class, alliances and feuds), houses and rent, apprentice fees and loans, heads' ambitions and requests, care for widows, orphans and elders inside the family.
+- **Marriage ties [DECIDED, built 2026-12-23]** (src/sim/kinship.ts):
+  - **Dowry:** the joining spouse's family sends 15% of its purse (max 30 ◎) to the family they join; shown on the marriage card.
+  - **Like marries like:** matchmaking prefers families of the same class (poor / comfortable / rich); cross-class matches still happen and the card says so.
+  - **Ties (−100..100)** between families: a marriage +45 (one marriage = allies at ≥ 40), a branch starts at +60 with its parent; a rising the commons win −60 (rulers vs. the rising's leader), a rising crushed −25 with each commons family, losing the seat to a non-ally −20. Feud at ≤ −40. Ties fade 5% a year.
+  - **Effects:** influence = standing + ¼ of allies' standing decides the ruling seat (marrying well is a road to power); feuding families won't marry; a family ruled by its feud enemy −4 mood. Families tab lists allies and feuds.
+  - Still to come (agreed, in order): houses and rent, apprentice fees and loans, heads' ambitions and requests, care for widows, orphans and elders inside the family.
 - **Pay rise [DECIDED, 2026-12-23]:** when the treasury holds more than 3 seasons of wages, 30% of the excess is paid out as higher wages that season (at most +60%), with a summary line. Silver the town doesn't need goes back to working families. Bot runs (25 years): relief off 19–22 people, relief on 26–31.
 
 ### 11.11 Service buildings [DECIDED]
