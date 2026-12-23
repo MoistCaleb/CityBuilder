@@ -210,8 +210,8 @@ export class UI {
       <span class="speed">${sp(0, '⏸')}${sp(1, '1×')}${sp(2, '2×')}${sp(4, '4×')}${sp(8, '8×')}<button data-act="skip" class="skip${s.skipping ? ' on' : ''}" title="Skip to the next event">⏭</button></span>
       <span class="res">
         <span${low(st.wheat, 10)}>🌾 ${Math.floor(st.wheat)}</span>
-        <span${low(st.flour, 5)}>Flour ${Math.floor(st.flour)}</span>
-        <span${low(bread, 15)}>🍞 ${bread} <small>${st.bread[0]}·${st.bread[1]}·${st.bread[2]}</small></span>
+        <span${low(st.flour, 5)} title="Flour">🥣 ${Math.floor(st.flour)}</span>
+        <span${low(bread, 15)} title="Bread: ${st.bread[0]} crude, ${st.bread[1]} fine, ${st.bread[2]} masterwork">🍞 ${bread}</span>
         <span>🥕 ${Math.floor(st.veg)}</span>
         <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>${industryTopItem(s)}${economyTopItem(s)}
         <button data-act="people" class="pop${this.peopleOpen ? ' on' : ''}" title="People and families">👥 ${s.pop}</button>

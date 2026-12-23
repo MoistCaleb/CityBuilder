@@ -466,6 +466,17 @@ Goal: make family wealth real with the smallest change to how the town already w
 
 **Decided with Caleb (2026-12-22):** wages for work in town buildings, piece rates for what families make themselves on market day; poor relief on by default; the player sets wages and taxes from the start, moving to the leader as governments arrive.
 
+**Built (2026-12-23):**
+- Silver only moves between the treasury and family purses (fixed money supply); trade with Eastmere is the only way more comes in or goes out. Start: treasury 200 ◎; purses Ashford 64, others 22–35.
+- Wages: low 9 / fair 13 / generous 18 ◎ per full season at skill 40, × (0.6 + skill/100); apprentices a third. Hearth tax collected at the end of spring: none 0 / low 5 / high 12 per household.
+- Eating: richer families pick better bread first; families pay at market prices; poor relief feeds families who can't pay (booked as food sold and relief given, so it costs the treasury no cash; without it towns go hungry and shrink).
+- Market day: families sell their garden vegetables to the treasury (only from silver above next season's wages), and families spend 10% of savings above 15 ◎ a head on comforts, so silver doesn't pile up in purses.
+- Unpaid wages (< 90% paid): mood −10; after 2 seasons half of one trade's unpaid workers strike for a season; a poor family may leave town with its silver (at most one a year). A family line that dies out leaves its silver to the town.
+- Wealth tiers by silver per member (poor < 5, rich > 30): rich +4 mood and ×1.1 births, poor −6 and ×0.6; the head of the richest (rich) family is a key person.
+- Trade (Eastmere panel → Trade): standing buy/sell orders in steps of 10 (max ±60 a good); a trader walks up to 40 units each way per trip, a day between trips; Eastmere pays 0.75× and charges 1.3× the market price at opinion 25, 0.85×/1.15× at 80+; each trip +1 opinion (to 75). Eastmere won't sell wood or fine goods, won't buy ore. Purchases never spend next season's wages.
+- UI: ◎ treasury in the top bar (red when it can't cover next season's wages); storehouse card shows prices with ↑/↓; Families tab shows silver, tier and last season's net; villager card shows last season's wage; Laws tab adds Wages, Hearth tax and Poor relief. Skip-ahead stops when the treasury can't cover wages.
+- Balance (30-year bot runs, default laws): towns of 19–25, treasury 70–180 ◎, no unpaid seasons.
+
 ### 11.11 Service buildings [DECIDED]
 
 Buildings that don't produce goods. They **cover an area** (walking distance, so placement matters like everything else), may need **workers**, and either meet a need directly or provide something raw to the houses nearby. Houses outside coverage have that need unmet.
