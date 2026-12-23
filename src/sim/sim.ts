@@ -20,7 +20,7 @@ import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from '
 import { propertyNewGame } from './property';
 import { debtsOf } from './finance';
 import { retired } from './care';
-import { GOV, CALM_COST, REFORM_COST, calmCommons, callCouncil, decideGov, govMood, govNewGame, govSeason, lawCost } from './gov';
+import { GOV, ASSEMBLY_COST, CALM_COST, REFORM_COST, callAssembly, calmCommons, callCouncil, decideGov, govMood, govNewGame, govSeason, lawCost } from './gov';
 import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
 import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
@@ -1002,7 +1002,7 @@ export class Sim {
       }
       case 'sendBread': this.sendBread(); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
-      case 'gov': if (msg.act === 'calm') calmCommons(this); else callCouncil(this); break;
+      case 'gov': if (msg.act === 'calm') calmCommons(this); else if (msg.act === 'assembly') callAssembly(this); else callCouncil(this); break;
       case 'trade': tradeOrder(this, msg.good, msg.qty); break;
       case 'jobOrder':
         if (msg.order.length === DEFAULT_JOB_ORDER.length && DEFAULT_JOB_ORDER.every((j) => msg.order.includes(j))) { this.s.jobOrder = [...msg.order]; this.assignJobs(); }
@@ -1259,7 +1259,8 @@ export class Sim {
       lawCosts[key] = {};
       for (const v of Object.keys(LAWS[key])) if (v !== s.policies[key]) lawCosts[key][v] = lawCost(this, key, v);
     }
-    return { type, label: GOV[type].label, desc: GOV[type].desc, since: s.gov?.since ?? 0, influence: Math.floor(s.influence ?? 0), lawCosts, calmCost: CALM_COST, reformCost: REFORM_COST };
+    return { type, label: GOV[type].label, desc: GOV[type].desc, since: s.gov?.since ?? 0, influence: Math.floor(s.influence ?? 0), lawCosts, calmCost: CALM_COST, reformCost: REFORM_COST, assemblyCost: ASSEMBLY_COST,
+      pending: s.gov?.pending ? `${(LAWS[s.gov.pending.key] as Record<string, { label: string }>)[s.gov.pending.value].label.toLowerCase()}` : null };
   }
 
   private lawReactions() {

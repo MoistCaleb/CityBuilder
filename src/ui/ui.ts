@@ -46,7 +46,7 @@ export interface UIHandlers {
   /** Toggle a pin on a villager (keeps them among the key people). */
   pin(id: number): void;
   policy(key: PolicyKey, value: string): void;
-  gov(act: 'calm' | 'council'): void;
+  gov(act: 'calm' | 'council' | 'assembly'): void;
   trade(good: TradeGood, qty: number): void;
   jobOrder(order: WorkJob[]): void;
   /** The UI changed the selected villager itself (People panel, relative links); keep the map in step. */
@@ -103,7 +103,7 @@ export class UI {
           break;
         }
         case 'law': h.policy(el.dataset.key as PolicyKey, v); break;
-        case 'gov': h.gov(v as 'calm' | 'council'); break;
+        case 'gov': h.gov(v as 'calm' | 'council' | 'assembly'); break;
         case 'trade': h.trade(v as TradeGood, Number(el.dataset.n ?? 0)); break;
         case 'bgroup': this.buildGroup = Number(v); this.render(); break;
         case 'fam': {
@@ -336,7 +336,7 @@ export class UI {
           return f ? `<span class="react ${d > 0 ? 'pro' : 'con'}"><span class="dot" style="background:${f.color}"></span>${f.name}s ${d > 0 ? '▲' : '▼'}</span>` : '';
         }).join('');
         const cost = on ? null : s.gov.lawCosts[key]?.[id] ?? null;
-        const price = cost == null ? '' : cost === 0 ? ` <span class="cost free">${s.gov.type === 'commune' ? 'the families would vote yes' : 'the council would vote yes'}</span>` : ` <span class="cost${cost > s.gov.influence ? ' short' : ''}">${cost} ✦</span>`;
+        const price = cost == null ? '' : cost === 0 ? ` <span class="cost free">${s.gov.type === 'commune' || s.gov.type === 'assembly' ? 'the families would vote yes' : 'the council would vote yes'}</span>` : ` <span class="cost${cost > s.gov.influence ? ' short' : ''}">${cost} ✦</span>`;
         return `<button data-act="law" data-key="${key}" data-v="${id}" class="law${on ? ' on' : ''}" ${locked && !on ? 'disabled' : ''}>${on ? '● ' : '○ '}${o.label}${price}<small>${o.desc}</small>${react ? `<small class="reacts">${react}</small>` : ''}</button>`;
       }).join('');
       return `<div class="lawgroup"><div class="row"><b>${title}</b></div>${opts}</div>`;
@@ -355,7 +355,8 @@ export class UI {
     const govHtml = `<div class="lawgroup"><div class="row"><b>Government: ${g.label}</b> <span class="dim">since Year ${g.since || 1}</span></div>
       <div class="dim">${g.desc}</div>
       <div>The town's voice: <b>✦ ${g.influence}</b> <span class="dim">influence, earned by a content, fed town and kept promises</span></div>
-      <div class="govacts">${s.unrest.level > 0 ? `<button data-act="gov" data-v="calm" ${g.influence < g.calmCost ? 'disabled' : ''}>Calm the commons (${g.calmCost} ✦)</button>` : ''}${g.type === 'chieftain' || g.type === 'lord' ? `<button data-act="gov" data-v="council" ${g.influence < g.reformCost ? 'disabled' : ''}>Call a council of elders (${g.reformCost} ✦)</button>` : ''}</div></div>`;
+      <div class="govacts">${s.unrest.level > 0 ? `<button data-act="gov" data-v="calm" ${g.influence < g.calmCost ? 'disabled' : ''}>Calm the commons (${g.calmCost} ✦)</button>` : ''}${['chieftain', 'lord', 'tyrant', 'oligarchy', 'elected'].includes(g.type) ? `<button data-act="gov" data-v="council" ${g.influence < g.reformCost ? 'disabled' : ''}>Call a council of elders (${g.reformCost} ✦)</button>` : ''}${g.type !== 'assembly' && g.type !== 'tyrant' ? `<button data-act="gov" data-v="assembly" ${g.influence < g.assemblyCost ? 'disabled' : ''}>Call a town assembly (${g.assemblyCost} ✦)</button>` : ''}</div>
+      ${g.pending ? `<div class="note">The assembly is debating <b>${g.pending}</b>; it passes at the end of the season.</div>` : ''}</div>`;
     return `${govHtml}${councilHtml}${group('wages', 'Wages')}${group('tax', 'Hearth tax')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
       <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year.'}</div>`;
   }

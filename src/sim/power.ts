@@ -5,7 +5,7 @@ import { familyTier, giveToTreasury } from './economy';
 import { CRAFTS, LAWS } from './people';
 import { ALLY, addTie, allies, fadeTies, tie } from './kinship';
 import { ambitionOf } from './ambitions';
-import { changeGov, voters } from './gov';
+import { HELD, OPEN, changeGov, masterFamilies, voters } from './gov';
 
 /** Seats on the council: the ruling family plus the next ones by standing. */
 export const COUNCIL_SEATS = 3;
@@ -49,8 +49,13 @@ function eligible(sim: Sim) {
 /** The council, ruler first, then by standing. */
 export function council(sim: Sim): Family[] {
   const s = sim.s;
-  if (s.gov?.type === 'commune') return []; // no seats: every family votes
-  const ranked = eligible(sim).sort((a, b) => standing(sim, b) - standing(sim, a));
+  const t = s.gov?.type ?? 'chieftain';
+  if (OPEN.includes(t)) return []; // no seats: every family votes
+  // Who sits depends on the government: the best masters (guild), the richest (oligarchy), else standing.
+  const masters = t === 'guild' ? masterFamilies(sim) : [];
+  const score = t === 'guild' ? (f: Family) => (masters.includes(f) ? 1000 - masters.indexOf(f) * 10 : 0) + standing(sim, f) / 100
+    : t === 'oligarchy' ? (f: Family) => f.purse : (f: Family) => standing(sim, f);
+  const ranked = eligible(sim).sort((a, b) => score(b) - score(a));
   const ruler = ranked.find((f) => f.id === s.power?.rulerId);
   const rest = ranked.filter((f) => f !== ruler);
   return (ruler ? [ruler, ...rest] : rest).slice(0, COUNCIL_SEATS);
@@ -131,7 +136,17 @@ export function powerSeason(sim: Sim) {
   if (season === 2) spendForStanding(sim);
 
   if (season === 3) fadeTies(sim);
-  if (s.gov?.type === 'commune') return; // no ruling family
+  const gt = s.gov?.type ?? 'chieftain';
+  if (OPEN.includes(gt)) return; // no ruling family
+  // Guild council and oligarchy: the first seat leads (the best master's family, the richest family).
+  if (gt === 'guild' || gt === 'oligarchy') {
+    const cur = s.families.find((f) => f.id === s.power!.rulerId);
+    const seats = council(sim);
+    const lead = gt === 'oligarchy' ? [...seats].sort((a, b) => b.purse - a.purse)[0] : masterFamilies(sim).find((f) => seats.includes(f)) ?? seats[0];
+    if (lead && lead !== cur) { s.power!.rulerId = lead.id; s.power!.since = sim.year; if (cur) sim.log(`The ${plural(lead.name)} now lead the ${gt === 'guild' ? 'guild council' : 'ruling merchants'}.`); }
+    return;
+  }
+  if (gt === 'elected') return; // the council elects (gov.ts)
   const ranked = eligible(sim).sort((a, b) => influence(sim, b) - influence(sim, a));
   const top = ranked[0];
   const ruler = s.families.find((f) => f.id === s.power!.rulerId);
@@ -139,12 +154,13 @@ export function powerSeason(sim: Sim) {
   if (!top) return;
   if (!rulerOk) {
     s.power.rulerId = top.id; s.power.since = sim.year;
-    if (ruler && s.gov?.type === 'lord') { changeGov(sim, 'chieftain', `The lord's line, the ${plural(ruler.name)}, is gone; the title dies with it.`); }
+    if (ruler && s.gov?.type === 'lord') { changeGov(sim, sim.rand() < 0.5 ? 'elected' : 'chieftain', `The lord's line, the ${plural(ruler.name)}, is gone; the title dies with it.`); }
+    if (ruler && s.gov?.type === 'tyrant') { changeGov(sim, 'chieftain', `The tyrant's line, the ${plural(ruler.name)}, is gone. The town breathes again.`); }
     if (ruler) sim.log(`With the ${plural(ruler.name)} fallen away, the ${plural(top.name)} now lead the town.`, true);
     else if (s.season > 0) sim.log(`The ${plural(top.name)} are the leading family of the town.`, true);
     return;
   }
-  if (season === 3 && s.gov?.type !== 'lord' && top !== ruler && influence(sim, top) > influence(sim, ruler!) * OVERTAKE) { // a lord's seat is inherited, not won
+  if (season === 3 && !HELD.includes(gt) && top !== ruler && influence(sim, top) > influence(sim, ruler!) * OVERTAKE) { // a lord's seat is inherited, not won
     s.power.rulerId = top.id; s.power.since = sim.year + 1;
     ruler!.favor = Math.max(-50, (ruler!.favor ?? 0) - 15);
     if (tie(sim, top.id, ruler!.id) < ALLY) addTie(sim, top.id, ruler!.id, -20); // allies hand over in peace

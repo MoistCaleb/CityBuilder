@@ -21,7 +21,7 @@ function members(sim: Sim, f: Family) { return sim.present().filter((v) => v.fam
 
 /** The commons: families with living members that hold no council seat. */
 export function commons(sim: Sim): Family[] {
-  if (sim.s.gov?.type === 'commune') return sim.s.families.filter((f) => members(sim, f).length > 0); // everyone is the commons
+  if (sim.s.gov?.type === 'commune' || sim.s.gov?.type === 'assembly') return sim.s.families.filter((f) => members(sim, f).length > 0); // everyone is the commons
   const seats = new Set(council(sim).map((f) => f.id));
   return sim.s.families.filter((f) => !seats.has(f.id) && members(sim, f).length > 0);
 }
@@ -44,6 +44,7 @@ function grievances(sim: Sim): [number, string][] {
   const favor = fams.reduce((a, f) => a + (f.favor ?? 0), 0) / fams.length;
   if (favor < -3) out.push([-favor * 0.4, 'unpopular laws']);
   if (s.unpaid > 0) out.push([10, 'unpaid wages']);
+  if (s.gov?.type === 'tyrant') out.push([5, 'tyranny']); // rule by fear: it only builds
   const perHead = (f: Family) => Math.max(0, f.purse) / Math.max(1, members(sim, f).length);
   const all = s.families.filter((f) => members(sim, f).length > 0).map(perHead).sort((a, b) => a - b);
   const median = all[Math.floor(all.length / 2)] ?? 0;
@@ -236,6 +237,8 @@ export function decideUnrest(sim: Sim, id: string, option: string): boolean {
       const v = hurt[Math.floor(sim.rand() * hurt.length)];
       if (v) { v.sick = 2; sim.log(`The rising is put down. ${sim.fullName(v)} is badly hurt in the fighting.`, true); }
       else sim.log('The rising is put down.', true);
+      // Emboldened, a ruler who crushed a rising may rule by fear from now on.
+      if (['lord', 'chieftain', 'elected', 'oligarchy'].includes(s.gov?.type ?? 'chieftain') && sim.rand() < 0.5) changeGov(sim, 'tyrant', `Emboldened by their victory, the ${plural(ruler.name)} rule by fear.`);
     } else {
       const deal = Math.min(Math.round(s.treasury * 0.4), 8 * fams.length + 20);
       s.treasury = r1(s.treasury - deal); s.ledger.relief = r1(s.ledger.relief - deal);

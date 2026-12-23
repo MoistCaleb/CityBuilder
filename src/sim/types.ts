@@ -232,7 +232,7 @@ export interface FamilyAsk {
 /** A loan between families (finance.ts). */
 export interface Loan { lender: number; borrower: number; owed: number; late: number; since: number }
 
-export type GovType = 'chieftain' | 'lord' | 'council' | 'commune';
+export type GovType = 'chieftain' | 'lord' | 'council' | 'commune' | 'tyrant' | 'guild' | 'oligarchy' | 'assembly' | 'elected';
 
 export interface Request {
   need: number;
@@ -267,7 +267,7 @@ export interface SimState {
   east: { opinion: number; request: Request | null; married: string | null };
   flags: Record<string, number | boolean | string>;
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
-  gov?: { type: GovType; since: number }; // government (gov.ts)
+  gov?: { type: GovType; since: number; pending?: { key: PolicyKey; value: string; season: number }; lordHead?: number }; // government (gov.ts)
   influence?: number; // the player's political voice, ✦ (gov.ts)
   loans?: Loan[]; // debts between families (finance.ts)
   asks?: FamilyAsk[]; // promises the town made to families (ambitions.ts)
@@ -304,7 +304,7 @@ export type ToSim =
   | { type: 'jobOrder'; order: WorkJob[] }
   | { type: 'trade'; good: TradeGood; qty: number } // adds to (or with qty 0 clears) the standing order for a good
   | { type: 'policy'; key: PolicyKey; value: string }
-  | { type: 'gov'; act: 'calm' | 'council' }
+  | { type: 'gov'; act: 'calm' | 'council' | 'assembly' }
   | { type: 'newGame' };
 
 export interface VillagerView {
@@ -375,7 +375,7 @@ export interface UIState {
   treasury: number; prices: Record<PriceGood, number>; ledger: Ledger; trade: TradeView; wagesDue: number; // next season's wage bill
   council: { id: number; seat: 'ruler' | 'council'; standing: number }[]; rulerSince: number;
   unrest: { level: number; stage: number; why: string[]; strike: boolean };
-  gov: { type: GovType; label: string; desc: string; since: number; influence: number; lawCosts: Record<string, Record<string, number>>; calmCost: number; reformCost: number };
+  gov: { type: GovType; label: string; desc: string; since: number; influence: number; lawCosts: Record<string, Record<string, number>>; calmCost: number; reformCost: number; assemblyCost: number; pending: string | null };
   lawReactions: Record<string, Record<string, [number, number][]>>; // law key → option → [family id, −1|0|1] per council seat
   familyViews: FamilyView[]; // only families with living members, largest first
   key: number[]; // key people (ids), most important first: at most 10 plus pins

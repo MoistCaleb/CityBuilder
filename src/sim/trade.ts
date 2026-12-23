@@ -107,14 +107,14 @@ function priceKey(good: TradeGood, q: 0 | 1 | 2): PriceGood {
 export function buyPrice(sim: Sim, good: TradeGood) {
   const m = MARKET[good];
   if (!m.sells) return 0;
-  return price(sim, m.sells) * m.plenty * spread(sim.s.east.opinion)[0];
+  return price(sim, m.sells) * m.plenty * spread(sim.s.east.opinion + (sim.s.gov?.type === 'oligarchy' ? 25 : 0))[0];
 }
 
 /** Price per unit Eastmere pays us for quality q, or 0 if they don't want it. */
 export function sellPrice(sim: Sim, good: TradeGood, q: 0 | 1 | 2 = 0) {
   const m = MARKET[good];
   if (!m.wants) return 0;
-  return price(sim, priceKey(good, q)) * m.wants * spread(sim.s.east.opinion)[1];
+  return price(sim, priceKey(good, q)) * m.wants * spread(sim.s.east.opinion + (sim.s.gov?.type === 'oligarchy' ? 25 : 0))[1];
 }
 
 /** How much of a good the store holds that could be sold. */
