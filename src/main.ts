@@ -7,7 +7,7 @@ import { createWorld } from './render/world';
 import { TownView } from './render/town';
 import { UI } from './ui/ui';
 
-const SAVE_KEY = 'citybuilder-proto-4';
+const SAVE_KEY = 'citybuilder-proto-5';
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 
 // Keep trees off the starting buildings and roads.
@@ -59,6 +59,7 @@ const ui = new UI({
   pin: (id) => send({ type: 'pin', id }),
   policy: (key, value) => send({ type: 'policy', key, value }),
   jobOrder: (order) => send({ type: 'jobOrder', order }),
+  trade: (good, qty) => send({ type: 'trade', good, qty }),
   selected: (id) => { town.selected = id; },
 });
 

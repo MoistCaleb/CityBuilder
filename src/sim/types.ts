@@ -11,7 +11,8 @@ export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'wo
   | 'well' | 'cemetery' | 'healer'; // services (src/sim/services.ts)
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
   | 'digger' | 'burner' | 'smelter' | 'smith' // tools chain
-  | 'gravedigger' | 'healer'; // services
+  | 'gravedigger' | 'healer' // services
+  | 'trader'; // carries goods to and from Eastmere (trade.ts)
 /** Skills grow with work and are taught master → apprentice. */
 export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building' | 'smithing' | 'healing';
 export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building', 'smithing', 'healing'];
@@ -66,8 +67,30 @@ export interface WorkRow { job: WorkJob; workers: number; places: number }
 export interface Policies {
   residence: 'husband' | 'wife' | 'larger'; // whose family a married couple joins
   inheritance: 'seniority' | 'eldestChild' | 'eldestSon'; // who becomes head of a family (and keeps the family house)
+  wages: 'low' | 'fair' | 'generous'; // what the treasury pays workers each season (economy.ts)
+  tax: 'none' | 'low' | 'high'; // hearth tax per household per year
+  relief: 'yes' | 'no'; // the treasury buys food for families who can't pay
   changedYear: number; // laws can change once a year
 }
+export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'tax' | 'relief';
+
+// ------------------------------------------------------------------ money (GAME_DESIGN 11.10.3)
+/** Goods with a market price, in silver (◎) per unit. bread0..2 = crude/fine/masterwork; tool0..2 likewise. */
+export type PriceGood = 'wheat' | 'flour' | 'veg' | 'wood' | 'ore' | 'charcoal' | 'iron' | 'bread0' | 'bread1' | 'bread2' | 'tool0' | 'tool1' | 'tool2';
+/** Treasury money flows last season, signed from the treasury's side (+ in, − out). */
+export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number }
+/** Goods that can be traded with Eastmere. */
+export type TradeGood = 'wheat' | 'flour' | 'bread' | 'veg' | 'wood' | 'ore' | 'iron' | 'tools';
+/** A standing order: qty > 0 buy from Eastmere, < 0 sell to Eastmere. A trader carries it on the next trip. */
+export interface TradeOrder { good: TradeGood; qty: number }
+export interface TradeState {
+  orders: TradeOrder[];
+  traderId: number | null; // villager on the road now
+  nextTrip: number; // sim time of the next possible trip
+  log: string[]; // last few trips, newest last, for the panel
+}
+export interface TradeRow { good: TradeGood; label: string; buy: number; sell: number; have: number; order: number }
+export interface TradeView { rows: TradeRow[]; trader: string | null; note: string }
 
 export interface FieldState {
   planted: number; // 0..1 planting progress this year
@@ -148,6 +171,7 @@ export interface Villager {
   learnT: number; // seconds worked alongside the master this season
   workT: number; // seconds worked at their job this season
   tool: Tool | null; // workers without a tool are slow
+  wage: number; // silver earned last season
   bornT: number; // game time of birth (for children born in game)
 }
 
@@ -157,6 +181,9 @@ export interface Family {
   color: string;
   trade: Job;
   headId: number | null; // head of the family; passes to the eldest adult when they die
+  purse: number; // the family's silver (it belongs to the family, not a person)
+  garden: number; // vegetables the family grew this season (sold on market day)
+  earned: number; spent: number; // last season, for the Families tab
 }
 
 export interface Road {
@@ -205,7 +232,7 @@ export interface SeasonStats {
 }
 
 export interface SimState {
-  version: 4;
+  version: 5;
   t: number;
   season: number; // absolute season index (0 = spring, year 1)
   rng: number;
@@ -227,6 +254,11 @@ export interface SimState {
   policies: Policies;
   burials: number[]; // dead villager ids waiting for burial (services)
   jobOrder: WorkJob[]; // the player's job priority list: the job at the top is filled first
+  treasury: number; // the town's silver
+  prices: Record<PriceGood, number>;
+  ledger: Ledger; // last season
+  unpaid: number; // seasons in a row the treasury couldn't pay full wages
+  trade: TradeState;
 }
 
 // ----- messages -----
@@ -242,7 +274,8 @@ export type ToSim =
   | { type: 'sendBread' }
   | { type: 'pin'; id: number } // toggles a pin
   | { type: 'jobOrder'; order: WorkJob[] }
-  | { type: 'policy'; key: 'residence' | 'inheritance'; value: string }
+  | { type: 'trade'; good: TradeGood; qty: number } // adds to (or with qty 0 clears) the standing order for a good
+  | { type: 'policy'; key: PolicyKey; value: string }
   | { type: 'newGame' };
 
 export interface VillagerView {
@@ -271,6 +304,7 @@ export interface VillagerView {
   home: string;
   homeId: number;
   tool: Tool | null;
+  wage: number; // silver earned last season
 }
 
 /** A relative or colleague; only living, present people can be opened (selected). */
@@ -290,6 +324,7 @@ export interface FamilyView {
   members: number[]; // living, present villager ids, oldest first
   houses: number[]; // building ids
   bestSkill: { trade: Trade; skill: number; id: number } | null;
+  purse: number; tier: 'poor' | 'comfortable' | 'rich'; net: number; // net = earned − spent last season
 }
 
 export interface UIState {
@@ -305,6 +340,7 @@ export interface UIState {
   buildings: Building[];
   families: Family[];
   work: WorkRow[]; // in priority order
+  treasury: number; prices: Record<PriceGood, number>; ledger: Ledger; trade: TradeView; wagesDue: number; // next season's wage bill
   familyViews: FamilyView[]; // only families with living members, largest first
   key: number[]; // key people (ids), most important first: at most 10 plus pins
   roads: Road[];

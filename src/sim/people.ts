@@ -2,7 +2,7 @@
 // births, deaths and who counts as a key person. Functions take the Sim and change its state.
 import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS, BOY_NAMES, GIRL_NAMES, EAST_EDGE } from './data';
 import type { Sim } from './sim';
-import type { Building, Card, Family, Trade, Villager } from './types';
+import type { Building, Card, Family, PolicyKey, Trade, Villager } from './types';
 import { TRADES } from './types';
 
 const OUTSIDER = -1; // bornFamilyId of people who married in from Eastmere
@@ -106,10 +106,24 @@ export const LAWS = {
     eldestChild: { label: "Head's eldest child", desc: 'Passes to the late head\'s eldest grown child, son or daughter.' },
     eldestSon: { label: "Head's eldest son", desc: 'Passes to the eldest son, else the eldest man of the family.' },
   },
+  wages: {
+    low: { label: 'Low wages', desc: 'The treasury saves silver; families struggle and grumble.' },
+    fair: { label: 'Fair wages', desc: 'A working adult can feed about one and a half people.' },
+    generous: { label: 'Generous wages', desc: 'Families prosper; the treasury needs trade or taxes to keep up.' },
+  },
+  tax: {
+    none: { label: 'No hearth tax', desc: 'Households keep their silver.' },
+    low: { label: 'Low hearth tax', desc: 'Each household pays a little every year.' },
+    high: { label: 'High hearth tax', desc: 'Fills the treasury; poor families feel it first.' },
+  },
+  relief: {
+    yes: { label: 'Poor relief', desc: 'The treasury buys food for families who cannot pay.' },
+    no: { label: 'No poor relief', desc: 'Families who cannot pay go hungry. Cheaper, harsher.' },
+  },
 } as const;
 
 /** Changes a law. Allowed once a year; family heads grumble when custom changes. */
-export function setPolicy(sim: Sim, key: 'residence' | 'inheritance', value: string) {
+export function setPolicy(sim: Sim, key: PolicyKey, value: string) {
   const p = sim.s.policies;
   const laws = LAWS[key] as Record<string, { label: string }>;
   if (!laws[value] || p[key] === value) return;

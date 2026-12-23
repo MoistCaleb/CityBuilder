@@ -1,6 +1,7 @@
 // The tools chain: bog iron diggings → ore; charcoal pile: wood → charcoal; bloomery: ore + charcoal → iron;
 // smithy: iron + wood → tools. Every worker carries a tool that wears out; quality sets work speed.
 // (Owned by the tools-chain work. sim.ts calls these hooks.)
+import { onToolTaken } from './economy';
 import { CARRY_MAX, LIFE, WINTER_WOOD_PER_HOUSE, footprint, front } from './data';
 import type { Fill, Sim } from './sim';
 import type { BreadQ, Building, Good, Step, Villager, WorkOp } from './types';
@@ -166,6 +167,7 @@ function equipBest(sim: Sim, v: Villager) {
     if (t[q] >= 1) {
       t[q]--;
       v.tool = { q, wear: 0 };
+      onToolTaken(sim, v, q); // the family pays for it (economy.ts)
       // The last spare is gone: a toast, at most once a season (season notes count the toolless).
       const s = sim.s;
       if (!sum(t) && s.flags.toolsOutSeason !== s.season && !sim.skip) {

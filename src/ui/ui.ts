@@ -4,7 +4,9 @@ import { moodLabel } from '../sim/sim';
 import { LAWS } from '../sim/people';
 import { industryBuildingLines, industryTopItem, toolLine } from './industryUi';
 import { serviceBuildingLines } from './serviceUi';
-import type { Building, Card, FamilyView, Kind, PersonRef, Trade, UIState, VillagerView, WorkJob } from '../sim/types';
+import type { Building, Card, FamilyView, Kind, PersonRef, PolicyKey, Trade, TradeGood, UIState, VillagerView, WorkJob } from '../sim/types';
+import { economyBuildingLines, economyTopItem, familyWealthHtml, wageLine } from './economyUi';
+import { tradeHtml } from './tradeUi';
 
 const JOB_LABEL: Record<WorkJob, string> = {
   healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
@@ -43,7 +45,8 @@ export interface UIHandlers {
   continueGame(): void;
   /** Toggle a pin on a villager (keeps them among the key people). */
   pin(id: number): void;
-  policy(key: 'residence' | 'inheritance', value: string): void;
+  policy(key: PolicyKey, value: string): void;
+  trade(good: TradeGood, qty: number): void;
   jobOrder(order: WorkJob[]): void;
   /** The UI changed the selected villager itself (People panel, relative links); keep the map in step. */
   selected(id: number | null): void;
@@ -98,7 +101,8 @@ export class UI {
           h.jobOrder(order);
           break;
         }
-        case 'law': h.policy(el.dataset.key as 'residence' | 'inheritance', v); break;
+        case 'law': h.policy(el.dataset.key as PolicyKey, v); break;
+        case 'trade': h.trade(v as TradeGood, Number(el.dataset.n ?? 0)); break;
         case 'bgroup': this.buildGroup = Number(v); this.render(); break;
         case 'fam': {
           const id = Number(v);
@@ -209,7 +213,7 @@ export class UI {
         <span${low(st.flour, 5)}>Flour ${Math.floor(st.flour)}</span>
         <span${low(bread, 15)}>🍞 ${bread} <small>${st.bread[0]}·${st.bread[1]}·${st.bread[2]}</small></span>
         <span>🥕 ${Math.floor(st.veg)}</span>
-        <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>${industryTopItem(s)}
+        <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>${industryTopItem(s)}${economyTopItem(s)}
         <button data-act="people" class="pop${this.peopleOpen ? ' on' : ''}" title="People and families">👥 ${s.pop}</button>
         <span title="The town is ${moodLabel(s.mood)}">${s.mood >= 55 ? '🙂' : s.mood >= 40 ? '😐' : '☹️'}</span>
       </span>`);
@@ -222,7 +226,7 @@ export class UI {
     if (r && r.accepted) body = `<div>Promised: <b>${r.need} fine bread</b> before winter.</div><button data-act="send" ${s.canSend ? 'class="on"' : 'disabled'}>${s.canSend ? 'Send the bread' : `Need ${r.need} fine+ bread`}</button>`;
     else if (e.married) body = `<div class="dim">${e.married} married into Eastmere.</div>`;
     else body = '<div class="dim">A village to the east, along the road.</div>';
-    this.set('east', `<h3>Eastmere</h3><div class="dim">Opinion of us: ${Math.round(e.opinion)}</div><div class="bar"><i style="width:${Math.round(e.opinion)}%"></i></div>${body}`);
+    this.set('east', `<h3>Eastmere</h3><div class="dim">Opinion of us: ${Math.round(e.opinion)}</div><div class="bar"><i style="width:${Math.round(e.opinion)}%"></i></div>${body}${tradeHtml(s)}`);
   }
 
   private renderChron(s: UIState) {
@@ -290,7 +294,7 @@ export class UI {
       ${v.bornFamily ? `<div class="row dim">born a ${v.bornFamily}</div>` : ''}
       <div class="row">${v.age} years old · ${v.job}</div>
       <div class="chips">${chips}</div>${traitText ? `<div class="row dim" style="font-size:12px">${traitText}.</div>` : ''}
-      ${skills}${toolLine(v.tool, v.age) ? `<div class="row">${toolLine(v.tool, v.age)}</div>` : ''}
+      ${skills}${toolLine(v.tool, v.age) ? `<div class="row">${toolLine(v.tool, v.age)}</div>` : ''}${wageLine(v) ? `<div class="row">${wageLine(v)}</div>` : ''}
       <div class="row">Mood: ${moodLabel(v.mood)} (${v.mood})</div>
       <div class="thought">“${v.thought}”</div>
       ${lines}<div class="row dim">Home: ${v.home}</div>
@@ -322,14 +326,14 @@ export class UI {
     const p = s.policies;
     const year = Math.floor(s.season / 4) + 1;
     const locked = p.changedYear === year;
-    const group = (key: 'residence' | 'inheritance', title: string) => {
+    const group = (key: PolicyKey, title: string) => {
       const opts = Object.entries(LAWS[key]).map(([id, o]) => {
         const on = p[key] === id;
         return `<button data-act="law" data-key="${key}" data-v="${id}" class="law${on ? ' on' : ''}" ${locked && !on ? 'disabled' : ''}>${on ? '● ' : '○ '}${o.label}<small>${o.desc}</small></button>`;
       }).join('');
       return `<div class="lawgroup"><div class="row"><b>${title}</b></div>${opts}</div>`;
     };
-    return `${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
+    return `${group('wages', 'Wages')}${group('tax', 'Hearth tax')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
       <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year. Family heads dislike broken custom.'}</div>`;
   }
 
@@ -354,6 +358,7 @@ export class UI {
           <div><span class="caret">${open ? '▾' : '▸'}</span><span class="dot" style="background:${f.color}"></span><b>The ${f.name}s</b> <span class="dim">${f.trade}</span></div>
           <div class="dim">${f.members.length} ${f.members.length === 1 ? 'person' : 'people'} · ${f.houses.length} ${f.houses.length === 1 ? 'house' : 'houses'}${head ? ` · ★ ${head.name}` : ''}</div>
           ${f.bestSkill ? `<div class="dim">Best: ${f.bestSkill.trade} ${f.bestSkill.skill}${best ? ` (${first(best.name)})` : ''}</div>` : ''}
+          ${familyWealthHtml(f)}
         </div>${members}</div>`;
     };
     return s.familyViews.map(block).join('') || '<div class="dim row">No families.</div>';
@@ -380,7 +385,7 @@ export class UI {
       const f = b.field;
       lines.push(season === 0 ? bar('Planted', f.planted) : season === 2 ? (f.yieldTotal ? bar('Harvested', 1 - f.remaining / f.yieldTotal) + `<span class="dim">${f.remaining} wheat still in the field</span>` : 'Nothing was planted this year.') : season === 1 ? bar('Tended', f.tended / FIELD.tendMax) : 'Fallow for winter.');
     }
-    lines.push(...industryBuildingLines(b, s), ...serviceBuildingLines(b, s));
+    lines.push(...industryBuildingLines(b, s), ...serviceBuildingLines(b, s), ...economyBuildingLines(b, s));
     if (b.status && b.built >= 1 && b.kind !== 'house') lines.push(`<span class="dim">${b.status}</span>`);
     if (b.made) lines.push(`<span class="dim">Made so far: ${b.made}</span>`);
     const slots = def.slots && b.built >= 1

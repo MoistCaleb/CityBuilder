@@ -13,6 +13,8 @@ import type {
   BreadQ, Building, Card, Carry, FamilyView, FromSim, Job, Kind, PersonRef, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
 } from './types';
 import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp, type WorkRow } from './types';
+import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, striking, wagesDue } from './economy';
+import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
 import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
 import {
   assignServices, healthFactor, onDeathServices, planService, serviceMood, servicesNewGame, servicesSeason, serviceWork,
@@ -47,13 +49,15 @@ export class Sim {
   // ---------------------------------------------------------------- setup
   newGame() {
     const s: SimState = {
-      version: 4, t: DAY_SECS * 0.18, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
-      villagers: [], buildings: [], families: START_FAMILIES.map((f) => ({ ...f, headId: null })), roads: [],
+      version: 5, t: DAY_SECS * 0.18, season: 0, rng: (Math.random() * 2 ** 31) | 0, nextId: 1,
+      villagers: [], buildings: [], families: START_FAMILIES.map((f) => ({ ...f, headId: null, purse: 0, garden: 0, earned: 0, spent: 0 })), roads: [],
       stock: { ...START_STOCK, bread: [...START_STOCK.bread] as BreadQ, tools: [...START_STOCK.tools] as BreadQ },
       chronicle: [], east: { opinion: 40, request: null, married: null },
       flags: { gardenWork: 0 }, bonus: { tools: false, seed: false }, stats: emptyStats(),
       totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0, pins: [],
-      policies: { residence: 'husband', inheritance: 'seniority', changedYear: 0 }, burials: [], jobOrder: [...DEFAULT_JOB_ORDER],
+      policies: { residence: 'husband', inheritance: 'seniority', wages: 'fair', tax: 'low', relief: 'yes', changedYear: 0 }, burials: [], jobOrder: [...DEFAULT_JOB_ORDER],
+      treasury: 0, prices: {} as SimState['prices'], ledger: { wages: 0, food: 0, firewood: 0, tools: 0, tax: 0, relief: 0, market: 0, trade: 0 }, unpaid: 0,
+      trade: { orders: [], traderId: null, nextTrip: 0, log: [] },
     };
     this.s = s;
     this.index.clear();
@@ -90,6 +94,8 @@ export class Sim {
       options: [{ id: 'ok', label: 'Begin' }],
     });
     industryNewGame(this);
+    economyNewGame(this);
+    tradeNewGame(this);
     servicesNewGame(this);
     this.queueApprentice();
     this.assignJobs();
@@ -97,7 +103,7 @@ export class Sim {
 
   load(json: string) {
     const s = JSON.parse(json) as SimState;
-    if (s.version !== 4) throw new Error('old save');
+    if (s.version !== 5) throw new Error('old save');
     if (!Array.isArray(s.jobOrder) || s.jobOrder.length !== DEFAULT_JOB_ORDER.length) s.jobOrder = [...DEFAULT_JOB_ORDER];
     this.s = s;
     this.index = new Map(s.villagers.map((v) => [v.id, v]));
@@ -127,7 +133,7 @@ export class Sim {
     const [dx, dz] = this.door(home);
     const v: Villager = {
       id, name, familyId, male, age, traits: [], skills: noSkills(), mood: 60, grief: 0, hungry: 0, sick: 0, alive: true, gone: false,
-      job: null, jobB: null, masterId: null, bornFamilyId: familyId, spouseId: null, parents: [], homeId,
+      wage: 0, job: null, jobB: null, masterId: null, bornFamilyId: familyId, spouseId: null, parents: [], homeId,
       x: dx + (this.rand() - 0.5) * 2, z: dz + (this.rand() - 0.5) * 2, heading: 0, path: [], pathI: 0,
       inside: false, away: false, carry: null, plan: [], stepT: 0, learnT: 0, workT: 0, bornT: this.s.t, tool: null,
     };
@@ -218,6 +224,7 @@ export class Sim {
     if (day !== this.lastDay) { this.lastDay = day; this.assignJobs(); }
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
+    tradeTick(this);
     for (const v of s.villagers) if (v.alive && !v.gone) this.updateVillager(v, dt);
     const ready = this.canSend();
     if (ready && !s.flags.sendReady) this.stopSkip('Enough fine bread for Eastmere. Send it from the Eastmere panel.');
@@ -290,6 +297,7 @@ export class Sim {
     v.path = [];
     v.pathI = 0;
     if (!v.plan.length && v.job === 'envoy') { v.job = null; this.assignJobs(); }
+    if (!v.plan.length && v.job === 'trader') { tradeArrived(this, v); v.job = null; this.assignJobs(); }
   }
 
   // ---------------------------------------------------------------- planning
@@ -299,7 +307,7 @@ export class Sim {
   private plan(v: Villager) {
     const home = this.bById(v.homeId);
     if (v.job === 'envoy') { v.job = null; this.assignJobs(); return; }
-    if (v.sick > 0 || !this.isWorkHours()) {
+    if (v.sick > 0 || !this.isWorkHours() || striking(this, v)) {
       if (!v.inside && home) v.plan = [this.walkB(home), { t: 'enter' }];
       else v.plan = [{ t: 'wait', secs: 3 }];
       return;
@@ -445,8 +453,12 @@ export class Sim {
         s.stats.wood += CHOP.out;
         b.made += CHOP.out;
         break;
-      case 'garden':
+      case 'garden': {
         s.flags.gardenWork = (s.flags.gardenWork as number) + 6;
+        const fam = s.families.find((f) => f.id === v.familyId);
+        if (fam) fam.garden += 6 / 25; // the family's own vegetables, sold on market day
+        break;
+      }
         break;
       default:
         industryWork(this, v, op, b) || serviceWork(this, v, op, b);
@@ -530,7 +542,7 @@ export class Sim {
     const pool: Villager[] = [];
     const apprentices: Villager[] = [];
     for (const v of this.present()) {
-      if (v.job === 'envoy') continue;
+      if (v.job === 'envoy' || v.job === 'trader') continue;
       if (v.masterId != null && this.vById(v.masterId)?.alive) { apprentices.push(v); continue; }
       if (v.age < LIFE.adult) { this.setJob(v, 'child', v.homeId); continue; }
       pool.push(v);
@@ -614,13 +626,15 @@ export class Sim {
 
     if (season !== 3) {
       const veg = houses.length * GARDEN_PER_HOUSE + Math.floor((s.flags.gardenWork as number) / 25);
+      for (const b of houses) { const fam = s.families.find((f) => f.id === b.familyId); if (fam) fam.garden += GARDEN_PER_HOUSE; }
       s.stock.veg += veg;
       st.notes.push(`Gardens gave ${veg} vegetables.`);
     }
     s.flags.gardenWork = 0;
-    let cold = false;
+    let cold = false, winterWood = 0;
     if (season === 3) {
       const need = houses.length * WINTER_WOOD_PER_HOUSE;
+      winterWood = Math.min(need, s.stock.wood);
       if (s.stock.wood >= need) s.stock.wood -= need;
       else { cold = true; st.alert = true; s.stock.wood = 0; st.notes.push('There was not enough firewood. Houses went cold.'); this.log('A cold winter: the woodpiles ran out.'); }
     }
@@ -638,21 +652,9 @@ export class Sim {
     const wasSick = new Set(people.filter((v) => v.sick > 0).map((v) => v.id));
     servicesSeason(this);
     industrySeason(this);
-    // Eating: children first. Some vegetables for variety, then bread (crude first), then more vegetables.
-    const eaters = [...people].sort((a, c) => a.age - c.age);
-    let qualityPts = 0, breadEaten = 0, vegEaten = 0;
-    const hungry = new Set<number>();
-    for (const v of eaters) {
-      let need = v.age < 14 ? EAT.child : EAT.adult;
-      const vegFirst = Math.min(need * EAT.vegShare, s.stock.veg);
-      s.stock.veg -= vegFirst; need -= vegFirst; vegEaten += vegFirst;
-      for (let q = 0; q < 3 && need > 0; q++) {
-        const n = Math.min(need, s.stock.bread[q]);
-        s.stock.bread[q] -= n; need -= n; breadEaten += n; qualityPts += n * [0, 8, 15][q];
-      }
-      if (need > 0) { const n = Math.min(need, s.stock.veg); s.stock.veg -= n; need -= n; vegEaten += n; }
-      if (need > 0.01) hungry.add(v.id);
-    }
+    // Eating: the economy decides who gets what and who pays (economy.ts).
+    const { hungry, qualityPts, breadEaten, vegEaten, notes: eatNotes } = eatSeason(this, people);
+    st.notes.push(...eatNotes);
     // Bread goes stale and vegetables rot.
     let stale = 0;
     for (let q = 0; q < 3; q++) { const keep = Math.floor(s.stock.bread[q] * (1 - SPOIL.bread)); stale += Math.floor(s.stock.bread[q]) - keep; s.stock.bread[q] = keep; }
@@ -665,12 +667,13 @@ export class Sim {
     const variety = breadEaten > 0 && vegEaten > 0 ? 5 : 0;
     const fedShare = people.length ? 1 - hungry.size / people.length : 1;
     if (hungry.size) this.log(`${hungry.size} went hungry this ${SEASONS[season].toLowerCase()}.`);
+    economySeason(this, winterWood); // wages, firewood, taxes, market day, prices
 
     const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
@@ -692,7 +695,7 @@ export class Sim {
       if (!mother.alive || mother.male || mother.age < LIFE.fertileMin || mother.age > LIFE.fertileMax) continue;
       const father = this.vById(mother.spouseId);
       if (!father?.alive || father.gone) continue;
-      const chance = LIFE.birthChance * (crowdedHomes.has(father.homeId) ? 0.4 : 1) * (hungry.has(mother.id) ? 0.5 : 1);
+      const chance = LIFE.birthChance * (crowdedHomes.has(father.homeId) ? 0.4 : 1) * (hungry.has(mother.id) ? 0.5 : 1) * birthFactor(this, mother);
       if (this.rand() < chance) this.birth(mother, father);
     }
     // Eastmere deadline
@@ -973,6 +976,7 @@ export class Sim {
       }
       case 'sendBread': this.sendBread(); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
+      case 'trade': tradeOrder(this, msg.good, msg.qty); break;
       case 'jobOrder':
         if (msg.order.length === DEFAULT_JOB_ORDER.length && DEFAULT_JOB_ORDER.every((j) => msg.order.includes(j))) { this.s.jobOrder = [...msg.order]; this.assignJobs(); }
         break;
@@ -1119,7 +1123,7 @@ export class Sim {
     const s = this.s;
     const house = s.buildings.find((b) => b.kind === 'house' && b.familyId == null);
     if (!house) return;
-    s.families.push({ ...EAST_FAMILY, headId: null });
+    s.families.push({ ...EAST_FAMILY, headId: null, purse: 25, garden: 0, earned: 0, spent: 0 });
     house.familyId = EAST_FAMILY.id;
     house.name = 'Marlow house';
     house.history += ` In Year ${this.year} the Marlows came from Eastmere and made it their home.`;
@@ -1212,6 +1216,7 @@ export class Sim {
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,
       roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies, work: this.workRows(),
+      treasury: s.treasury, prices: s.prices, ledger: s.ledger, trade: tradeView(this), wagesDue: wagesDue(this),
     };
   }
 
@@ -1226,6 +1231,7 @@ export class Sim {
       out.push({
         id: f.id, name: f.name, color: f.color, trade: f.trade, headId: f.headId, members: members.map((v) => v.id),
         houses: s.buildings.filter((b) => b.kind === 'house' && b.familyId === f.id).map((b) => b.id), bestSkill: best,
+        purse: Math.floor(f.purse), tier: familyTier(this, f), net: Math.round(f.earned - f.spent),
       });
     }
     return out.sort((a, b) => b.members.length - a.members.length);
@@ -1239,7 +1245,7 @@ export class Sim {
     const job = v.masterId != null && master ? `Apprentice ${v.job === 'child' || v.job === 'gardener' ? '' : ''}to ${master.name}`.replace('  ', ' ')
       : v.job === 'baker' ? (v.name === 'Bren' && v.familyId === 1 ? 'Master baker' : 'Baker')
         : v.job === 'miller' ? (this.bById(v.jobB)?.kind === 'house' ? 'Miller (hand quern)' : 'Miller')
-          : v.job === 'child' ? 'Child' : v.job === 'envoy' ? 'Traveling' : v.job ? v.job[0].toUpperCase() + v.job.slice(1) : 'Idle';
+          : v.job === 'child' ? 'Child' : v.job === 'envoy' ? 'Traveling' : v.job === 'trader' ? 'Trading in Eastmere' : v.job ? v.job[0].toUpperCase() + v.job.slice(1) : 'Idle';
     const skills = Object.fromEntries(TRADES.map((t) => [t, Math.round(v.skills[t])])) as VillagerView['skills'];
     const roles = info.roles.get(v.id) ?? [];
     return {
@@ -1253,7 +1259,7 @@ export class Sim {
       spouse: ref(v.spouseId),
       parents: v.parents.map((id) => ref(id)).filter((r): r is PersonRef => !!r),
       children: this.s.villagers.filter((o) => o.parents.includes(v.id)).map((o) => this.ref(o)),
-      home: this.bById(v.homeId)?.name ?? '', homeId: v.homeId, tool: v.tool,
+      home: this.bById(v.homeId)?.name ?? '', homeId: v.homeId, tool: v.tool, wage: Math.round(v.wage),
     };
   }
 
