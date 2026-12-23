@@ -164,3 +164,4 @@ button:disabled { opacity: 0.4; }
 #east .tr .tb button.ord.s { border-color: var(--accent); }
 #east .tr .tb .ord.none { color: var(--dim); }
 #east .tnote { font-size: 11px; margin-top: 4px; }
+#info .low { color: var(--bad); }
