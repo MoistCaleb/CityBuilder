@@ -478,6 +478,12 @@ Goal: make family wealth real with the smallest change to how the town already w
 - Balance (30-year bot runs, default laws): towns of 19–25, treasury 70–180 ◎, no unpaid seasons.
 - **Silver is mined [DECIDED, 2026-12-23]:** a Silver mine (Wood & iron, 25 wood, 2 miners) digs silver ore (3 a dig, fewer as the vein runs low) and refines it at the mine's hearth: 6 ore + 2 charcoal → 2 ◎ straight into the treasury (ledger "silver mined"). Each vein holds 600 ore (~200 ◎), then the mine is worked out and a new one is needed. Mining and Eastmere trade are the only ways the town's silver grows. Later: veins as map features in the hills; a mint (era 2–3) turns silver into coin.
 - **Poor relief has a real cost [DECIDED, 2026-12-23]:** besides feeding families who can't pay, the treasury pays every poor family alms of 1.5 ◎ a head each season (ledger "poor relief"). Without relief, the store sells food on credit down to −6 ◎ a head (purses can go negative, repaid from wages); after that, they go hungry. Without relief, silver used to drain from families into the treasury and towns declined slowly; fixed by the pay rise below.
+- **Wealth into power, first slice [DECIDED, built 2026-12-23]** (src/sim/power.ts):
+  - **Standing** per family = ¼ of its silver + skilled adults (skilled +2, master +6) + 1.5 per member + renown.
+  - **Council:** the ruling family plus the next two by standing. Laws tab shows each seat's ▲/▼ reaction to every option (by tier: the rich like low tax and no relief, the poor want relief and fair wages; a law change moves council favor ±20, the ruler's ×1.5). Favor (−50..50, fades 20%/season) adds ±10 mood to the family.
+  - **Feasts and gifts:** in autumn a family with silver to spare (> 20 + 6 a head) may hold a harvest feast (town mood +4) or give silver to the treasury; both earn renown (fades 3%/season). The silver goes to the treasury, so the money supply is kept.
+  - **Ruling family:** the top family by standing; a rival must stand 15% higher at year's end to take over (chronicle). 30-year bot runs: leadership changes 1–3 times.
+  - Next: the commons (families off the council) with an unrest meter, petitions, strikes and uprisings (section 9).
 - **Pay rise [DECIDED, 2026-12-23]:** when the treasury holds more than 3 seasons of wages, 30% of the excess is paid out as higher wages that season (at most +60%), with a summary line. Silver the town doesn't need goes back to working families. Bot runs (25 years): relief off 19–22 people, relief on 26–31.
 
 ### 11.11 Service buildings [DECIDED]
