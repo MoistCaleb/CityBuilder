@@ -20,6 +20,7 @@ import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from '
 import { propertyNewGame } from './property';
 import { debtsOf } from './finance';
 import { retired } from './care';
+import { GOV, CALM_COST, REFORM_COST, calmCommons, callCouncil, decideGov, govMood, govNewGame, govSeason, lawCost } from './gov';
 import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
 import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
@@ -106,6 +107,7 @@ export class Sim {
     powerNewGame(this);
     unrestNewGame(this);
     propertyNewGame(this);
+    govNewGame(this);
     servicesNewGame(this);
     this.queueApprentice();
     this.assignJobs();
@@ -690,12 +692,13 @@ export class Sim {
     powerSeason(this); // standing, feasts and gifts, the ruling family
     unrestSeason(this); // the commons: grumbling, petitions, strikes, uprisings
     asksSeason(this); // promises kept or broken; families' requests
+    govSeason(this); // influence, the lord's share, proposals, changes of government
 
     const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v) + govMood(this, v.familyId);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
@@ -999,6 +1002,7 @@ export class Sim {
       }
       case 'sendBread': this.sendBread(); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
+      case 'gov': if (msg.act === 'calm') calmCommons(this); else callCouncil(this); break;
       case 'trade': tradeOrder(this, msg.good, msg.qty); break;
       case 'jobOrder':
         if (msg.order.length === DEFAULT_JOB_ORDER.length && DEFAULT_JOB_ORDER.every((j) => msg.order.includes(j))) { this.s.jobOrder = [...msg.order]; this.assignJobs(); }
@@ -1093,7 +1097,7 @@ export class Sim {
         s.flags.endless = true;
         break;
       default:
-        if (!decideUnrest(this, cardId, option) && !decideAsk(this, cardId, option)) decidePeople(this, cardId, option);
+        if (!decideUnrest(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option)) decidePeople(this, cardId, option);
     }
   }
 
@@ -1242,8 +1246,20 @@ export class Sim {
       treasury: s.treasury, prices: s.prices, ledger: s.ledger, trade: tradeView(this), wagesDue: wagesDue(this),
       council: council(this).map((f) => ({ id: f.id, seat: f.id === s.power?.rulerId ? 'ruler' as const : 'council' as const, standing: standing(this, f) })),
       rulerSince: s.power?.since ?? 0, lawReactions: this.lawReactions(),
+      gov: this.govView(),
       unrest: { level: Math.round(s.unrest?.level ?? 0), stage: s.unrest?.stage ?? 0, why: s.unrest?.why ?? [], strike: s.unrest?.strike === s.season },
     };
+  }
+
+  private govView() {
+    const s = this.s;
+    const type = s.gov?.type ?? 'chieftain';
+    const lawCosts: Record<string, Record<string, number>> = {};
+    for (const key of Object.keys(LAWS) as (keyof typeof LAWS)[]) {
+      lawCosts[key] = {};
+      for (const v of Object.keys(LAWS[key])) if (v !== s.policies[key]) lawCosts[key][v] = lawCost(this, key, v);
+    }
+    return { type, label: GOV[type].label, desc: GOV[type].desc, since: s.gov?.since ?? 0, influence: Math.floor(s.influence ?? 0), lawCosts, calmCost: CALM_COST, reformCost: REFORM_COST };
   }
 
   private lawReactions() {

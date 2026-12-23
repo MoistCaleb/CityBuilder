@@ -5,6 +5,7 @@ import { familyTier, giveToTreasury } from './economy';
 import { CRAFTS, LAWS } from './people';
 import { ALLY, addTie, allies, fadeTies, tie } from './kinship';
 import { ambitionOf } from './ambitions';
+import { changeGov, voters } from './gov';
 
 /** Seats on the council: the ruling family plus the next ones by standing. */
 export const COUNCIL_SEATS = 3;
@@ -48,6 +49,7 @@ function eligible(sim: Sim) {
 /** The council, ruler first, then by standing. */
 export function council(sim: Sim): Family[] {
   const s = sim.s;
+  if (s.gov?.type === 'commune') return []; // no seats: every family votes
   const ranked = eligible(sim).sort((a, b) => standing(sim, b) - standing(sim, a));
   const ruler = ranked.find((f) => f.id === s.power?.rulerId);
   const rest = ranked.filter((f) => f !== ruler);
@@ -86,7 +88,7 @@ export function stance(sim: Sim, f: Family, key: PolicyKey, value: string): numb
 /** How the council would react to switching a law to this value: [family id, −1|0|+1] for each seat. */
 export function reaction(sim: Sim, key: PolicyKey, value: string): [number, number][] {
   const cur = sim.s.policies[key] as string;
-  return council(sim).map((f) => [f.id, Math.max(-1, Math.min(1, stance(sim, f, key, value) - stance(sim, f, key, cur)))]);
+  return voters(sim).map((f) => [f.id, Math.max(-1, Math.min(1, stance(sim, f, key, value) - stance(sim, f, key, cur)))]);
 }
 
 /** Called just before a law changes: the council families welcome or resent it. */
@@ -129,6 +131,7 @@ export function powerSeason(sim: Sim) {
   if (season === 2) spendForStanding(sim);
 
   if (season === 3) fadeTies(sim);
+  if (s.gov?.type === 'commune') return; // no ruling family
   const ranked = eligible(sim).sort((a, b) => influence(sim, b) - influence(sim, a));
   const top = ranked[0];
   const ruler = s.families.find((f) => f.id === s.power!.rulerId);
@@ -136,11 +139,12 @@ export function powerSeason(sim: Sim) {
   if (!top) return;
   if (!rulerOk) {
     s.power.rulerId = top.id; s.power.since = sim.year;
+    if (ruler && s.gov?.type === 'lord') { changeGov(sim, 'chieftain', `The lord's line, the ${plural(ruler.name)}, is gone; the title dies with it.`); }
     if (ruler) sim.log(`With the ${plural(ruler.name)} fallen away, the ${plural(top.name)} now lead the town.`, true);
     else if (s.season > 0) sim.log(`The ${plural(top.name)} are the leading family of the town.`, true);
     return;
   }
-  if (season === 3 && top !== ruler && influence(sim, top) > influence(sim, ruler!) * OVERTAKE) {
+  if (season === 3 && s.gov?.type !== 'lord' && top !== ruler && influence(sim, top) > influence(sim, ruler!) * OVERTAKE) { // a lord's seat is inherited, not won
     s.power.rulerId = top.id; s.power.since = sim.year + 1;
     ruler!.favor = Math.max(-50, (ruler!.favor ?? 0) - 15);
     if (tie(sim, top.id, ruler!.id) < ALLY) addTie(sim, top.id, ruler!.id, -20); // allies hand over in peace

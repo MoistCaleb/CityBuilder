@@ -39,7 +39,8 @@ export function propertySeason(sim: Sim, notes: string[]) {
     const o = ownerOf(sim, b);
     if (b.ownerId != null && (!o || !members(sim, o).length)) b.ownerId = null;
   }
-  // Rent
+  // Rent (none in a commune: houses are shared)
+  if (s.gov?.type === 'commune') return; // and nobody buys or sells houses
   let toTown = 0, toFamilies = 0;
   for (const b of houses(sim)) {
     if (b.familyId == null || b.familyId === b.ownerId) continue;

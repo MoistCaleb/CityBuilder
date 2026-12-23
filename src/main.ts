@@ -58,6 +58,7 @@ const ui = new UI({
   continueGame: () => startGame(localStorage.getItem(SAVE_KEY)),
   pin: (id) => send({ type: 'pin', id }),
   policy: (key, value) => send({ type: 'policy', key, value }),
+  gov: (act) => send({ type: 'gov', act }),
   jobOrder: (order) => send({ type: 'jobOrder', order }),
   trade: (good, qty) => send({ type: 'trade', good, qty }),
   selected: (id) => { town.selected = id; },

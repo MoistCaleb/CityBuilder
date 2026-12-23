@@ -7,6 +7,7 @@ import { LAWS } from './people';
 import { addTie } from './kinship';
 import { rentToCouncil } from './property';
 import { debtToCouncil } from './finance';
+import { changeGov, gainInfluence } from './gov';
 
 /** Unrest thresholds (0–100). */
 export const STAGE = { grumble: 25, petition: 45, strike: 65, rise: 85 };
@@ -20,6 +21,7 @@ function members(sim: Sim, f: Family) { return sim.present().filter((v) => v.fam
 
 /** The commons: families with living members that hold no council seat. */
 export function commons(sim: Sim): Family[] {
+  if (sim.s.gov?.type === 'commune') return sim.s.families.filter((f) => members(sim, f).length > 0); // everyone is the commons
   const seats = new Set(council(sim).map((f) => f.id));
   return sim.s.families.filter((f) => !seats.has(f.id) && members(sim, f).length > 0);
 }
@@ -193,9 +195,11 @@ export function decideUnrest(sim: Sim, id: string, option: string): boolean {
       }
       u.level = Math.max(0, u.level - 25);
       for (const f of fams) favor(f, 15);
+      gainInfluence(sim, 3);
     } else {
       u.level = Math.min(100, u.level + 10);
       for (const f of fams) favor(f, -10);
+      gainInfluence(sim, -3);
       sim.log('The petition is refused. The commons go home angry.', true);
     }
     u.stage = u.level >= STAGE.strike ? 3 : u.level >= STAGE.petition ? 2 : u.level >= STAGE.grumble ? 1 : 0;
@@ -211,13 +215,18 @@ export function decideUnrest(sim: Sim, id: string, option: string): boolean {
       const seized = r1(Math.max(0, ruler.purse) / 2);
       ruler.purse = r1(ruler.purse - seized); ruler.renown = 0;
       share(seized);
-      s.power = { rulerId: lead.id, since: sim.year };
-      lead.renown = r1((lead.renown ?? 0) + 25); // the seat holds while the rising's glow lasts
+      if (u.why[0] === 'hunger' || u.why[0] === 'poverty') {
+        changeGov(sim, 'commune', `The hungry commons will have no more masters.`);
+      } else {
+        s.power = { rulerId: lead.id, since: sim.year };
+        lead.renown = r1((lead.renown ?? 0) + 25); // the seat holds while the rising's glow lasts
+        if (s.gov?.type === 'lord') changeGov(sim, 'chieftain', 'The lordship is broken.');
+      }
       favor(ruler, -40);
       addTie(sim, ruler.id, lead.id, -60);
       for (const f of fams) favor(f, 25);
       u.level = 20;
-      sim.log(`The commons overthrow the ${plural(ruler.name)}. ${seized} ◎ of their silver is shared out, and the ${plural(lead.name)} now lead the town.`, true);
+      sim.log(`The commons overthrow the ${plural(ruler.name)}. ${seized} ◎ of their silver is shared out${s.gov?.type === 'commune' ? '' : `, and the ${plural(lead.name)} now lead the town`}.`, true);
       s.stats.notes.push(`The ${plural(lead.name)} lead the town after the rising.`);
     } else if (option === 'ruler') {
       for (const f of fams) { favor(f, -30); addTie(sim, ruler.id, f.id, -25); }
@@ -234,6 +243,7 @@ export function decideUnrest(sim: Sim, id: string, option: string): boolean {
       ruler.renown = r1((ruler.renown ?? 0) * 0.5);
       for (const f of fams) favor(f, 10);
       u.level = 35;
+      gainInfluence(sim, 5); // a crisis brokered
       sim.log(`A deal is struck: the commons get ${deal} ◎ from the treasury, and the ${plural(ruler.name)} keep the seat, humbled.`, true);
     }
     u.stage = u.level >= STAGE.petition ? 2 : u.level >= STAGE.grumble ? 1 : 0;

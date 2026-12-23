@@ -175,3 +175,9 @@ button:disabled { opacity: 0.4; }
 .react.con { color: var(--bad); }
 #info .good, #people .good { color: var(--good, #7fc37f); }
 .skill.unrest i { background: var(--bad); }
+
+.law .cost { font-size: 0.85em; color: var(--accent); margin-left: 4px; }
+.law .cost.short { color: var(--bad); }
+.law .cost.free { color: var(--good); }
+.govacts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.govacts button { font-size: 0.85em; padding: 4px 8px; }

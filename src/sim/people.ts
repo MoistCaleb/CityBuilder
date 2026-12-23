@@ -4,6 +4,7 @@ import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS,
 import type { Sim } from './sim';
 import { familyTier } from './economy';
 import { onLawChange } from './power';
+import { payForLaw } from './gov';
 import { branchFamilies, newcomers } from './lineage';
 import { gatherHouseholds } from './care';
 import { ALLY, classGap, dowryFor, marriageTies, tie } from './kinship';
@@ -133,6 +134,7 @@ export function setPolicy(sim: Sim, key: PolicyKey, value: string) {
   const laws = LAWS[key] as Record<string, { label: string }>;
   if (!laws[value] || p[key] === value) return;
   if (p.changedYear === sim.year) { sim.toast('The laws were already changed this year.'); return; }
+  if (!payForLaw(sim, key, value)) return;
   onLawChange(sim, key, value);
   (p as unknown as Record<string, string>)[key] = value;
   p.changedYear = sim.year;

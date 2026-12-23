@@ -3,6 +3,7 @@ import type { Sim } from './sim';
 import type { Family, FamilyAsk, Kind, PolicyKey } from './types';
 import { familyTier } from './economy';
 import { crowded, LAWS } from './people';
+import { gainInfluence } from './gov';
 
 export type Ambition = 'wealth' | 'power' | 'craft' | 'kin';
 export const AMBITION_LABEL: Record<Ambition, string> = { wealth: 'silver', power: 'a say in the town', craft: 'their craft', kin: 'their kin' };
@@ -79,11 +80,13 @@ export function asksSeason(sim: Sim) {
     if (met(sim, a)) {
       s.asks.splice(s.asks.indexOf(a), 1);
       favor(f, KEPT);
+      gainInfluence(sim, 4);
       f.renown = (f.renown ?? 0) + 3;
       sim.log(`The town kept its word to the ${plural(f.name)}: ${a.label}. They are grateful.`, true);
     } else if (s.season >= a.until) {
       s.asks.splice(s.asks.indexOf(a), 1);
       favor(f, BROKEN);
+      gainInfluence(sim, -6);
       sim.log(`The town broke its promise to the ${plural(f.name)} (${a.label}). They will not forget it.`, true);
       s.stats.notes.push(`Promise broken: the ${plural(f.name)} asked for ${a.label}.`);
     }

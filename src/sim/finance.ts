@@ -54,7 +54,7 @@ export function financeSeason(sim: Sim, notes: string[]) {
   // New loans: a family with almost nothing borrows from the family best able to lend.
   const people = (f: Family) => members(sim, f).length;
   const borrowers = s.families.filter((f) => people(f) && f.headId != null && f.purse < BORROW_BELOW * people(f) && !s.loans!.some((l) => l.borrower === f.id));
-  for (const d of borrowers) {
+  for (const d of s.gov?.type === 'commune' ? [] : borrowers) { // a commune shares, it doesn't lend
     if (sim.rand() > 0.5) continue;
     const lender = s.families.filter((f) => f !== d && people(f) && f.purse > LEND_KEEP + 8 * people(f))
       .sort((a, b) => b.purse / people(b) - a.purse / people(a))[0];
