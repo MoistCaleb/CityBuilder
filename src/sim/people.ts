@@ -2,6 +2,7 @@
 // births, deaths and who counts as a key person. Functions take the Sim and change its state.
 import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS, BOY_NAMES, GIRL_NAMES, EAST_EDGE } from './data';
 import type { Sim } from './sim';
+import { familyTier } from './economy';
 import type { Building, Card, Family, PolicyKey, Trade, Villager } from './types';
 import { TRADES } from './types';
 
@@ -571,6 +572,10 @@ export function keyInfo(sim: Sim): KeyInfo {
   for (const v of people) sizes.set(v.familyId, (sizes.get(v.familyId) ?? 0) + 1);
   const fams = s.families.filter((f) => f.headId != null && sizes.get(f.id)).sort((a, b) => (sizes.get(b.id) ?? 0) - (sizes.get(a.id) ?? 0)).slice(0, 6);
   for (const f of fams) if ((sim.vById(f.headId)?.age ?? 0) >= 16) add(f.headId!, `Head of the ${plural(f.name)}`, 1);
+  // The head of the richest family (silver per member), if it is rich
+  const richest = s.families.filter((f) => f.headId != null && sizes.get(f.id) && familyTier(sim, f) === 'rich')
+    .sort((a, b) => b.purse / sizes.get(b.id)! - a.purse / sizes.get(a.id)!)[0];
+  if (richest) add(richest.headId!, 'Richest family', 1);
   // The best in each trade, and who they teach
   for (const t of CRAFTS) {
     const best = people.filter((v) => v.age >= LIFE.adult).sort((a, b) => b.skills[t] - a.skills[t])[0];
