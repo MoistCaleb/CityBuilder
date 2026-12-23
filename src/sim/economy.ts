@@ -34,6 +34,8 @@ const JOB_PLURAL: Partial<Record<Job, string>> = {
 };
 /** Poor relief: silver alms per member of a poor family, each season (the law's real cost). */
 const ALMS_PER_HEAD = 1.5;
+/** Without relief, a family may owe the store this much per member before it goes hungry. */
+const DEBT_PER_HEAD = 6;
 /** Hearth tax per household, once a year (end of spring). */
 export const TAX: Record<'none' | 'low' | 'high', number> = { none: 0, low: 5, high: 12 };
 /** Prices: how many seasons of eating the town wants in store; price = base × clamp(need ÷ stock, ½, 3), smoothed. */
@@ -71,7 +73,7 @@ const setIds = (s: Sim['s'], k: string, set: Iterable<number>) => { s.flags[k] =
 function pay(sim: Sim, f: Family, amount: number, line: keyof Ledger): number {
   const s = sim.s;
   let a = r1(amount);
-  if (a > 0) a = Math.min(a, r1(f.purse));
+  if (a > 0) a = Math.min(a, Math.max(0, r1(f.purse)));
   else a = -Math.min(-a, r1(s.treasury));
   if (!a) return 0;
   f.purse = r1(f.purse - a);
@@ -168,7 +170,7 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
   const price = [s.prices.bread0, s.prices.bread1, s.prices.bread2];
   let qualityPts = 0, breadEaten = 0, vegEaten = 0;
   const hungry = new Set<number>();
-  const noFood = new Set<number>(), helped = new Map<number, number>();
+  const noFood = new Set<number>(), helped = new Map<number, number>(), credit = new Set<number>();
 
   const byFam = new Map<number, Villager[]>();
   for (const v of people) (byFam.get(v.familyId) ?? byFam.set(v.familyId, []).get(v.familyId)!).push(v);
@@ -183,8 +185,18 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
       if (!f) return qty; // nobody to bill (shouldn't happen)
       const cost = qty * unit;
       if (f.purse >= cost - 0.05) { pay(sim, f, cost, 'food'); return qty; }
-      const paid = pay(sim, f, f.purse, 'food');
+      const paid = pay(sim, f, Math.max(0, f.purse), 'food');
       if (relief) { relieve(sim, cost - paid, 'food'); helped.set(f.id, (helped.get(f.id) ?? 0) + cost - paid); return qty; }
+      // No relief: the store sells on credit, down to a limit; the debt is repaid from wages (the purse goes negative).
+      const room = Math.max(0, f.purse + DEBT_PER_HEAD * n);
+      if (room > 0.05) {
+        const owe = r1(Math.min(cost - paid, room));
+        f.purse = r1(f.purse - owe); s.treasury = r1(s.treasury + owe); s.ledger.food = r1(s.ledger.food + owe); f.spent = r1(f.spent + owe);
+        credit.add(f.id);
+        if (owe >= cost - paid - 0.05) return qty;
+        noFood.add(f.id);
+        return unit > 0 ? Math.min(qty, (paid + owe) / unit) : qty;
+      }
       noFood.add(f.id);
       return unit > 0 ? Math.min(qty, paid / unit) : qty;
     };
@@ -214,6 +226,7 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
   const poor = [...noFood].map(name);
   if (poor.length) notes.push(`The ${poor.slice(0, 2).join(' and the ')}${poor.length > 2 ? ` and ${poor.length - 2} more` : ''} couldn't afford enough food.`);
   const fed = [...helped.entries()].filter(([, x]) => x >= 0.5).sort((a, b) => b[1] - a[1]);
+  if (credit.size) notes.push(`The ${[...credit].slice(0, 2).map(name).join(' and the ')}${credit.size > 2 ? ` and ${credit.size - 2} more` : ''} bought food on credit.`);
   if (fed.length) notes.push(`Poor relief fed the ${fed.slice(0, 2).map(([id]) => name(id)).join(' and the ')}${fed.length > 2 ? ` and ${fed.length - 2} more` : ''} (${Math.round(fed.reduce((a, [, x]) => a + x, 0))} ◎).`);
   return { hungry, qualityPts, breadEaten, vegEaten, notes };
 }
