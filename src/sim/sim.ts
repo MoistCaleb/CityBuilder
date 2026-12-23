@@ -948,6 +948,7 @@ export class Sim {
       const wood = houses * WINTER_WOOD_PER_HOUSE;
       if (s.stock.wood < wood) warn = `Winter is coming: ${Math.floor(s.stock.wood)} wood, the houses need ${wood}.`;
     }
+    if (!warn) { const due = wagesDue(this); if (due > 0 && s.treasury < due) warn = `The treasury holds ${Math.floor(s.treasury)} ◎; next season's wages come to about ${Math.round(due)} ◎.`; }
     if (!warn) return;
     this.warnedSeason = s.season;
     this.stopSkip(warn);
