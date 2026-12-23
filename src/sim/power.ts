@@ -112,7 +112,7 @@ export function powerSeason(sim: Sim) {
   const season = s.season % 4;
   for (const f of s.families) {
     if (f.favor) f.favor = Math.abs(f.favor) < 1 ? 0 : r1(f.favor * 0.8);
-    if (f.renown) f.renown = r1(f.renown * 0.97);
+    if (f.renown) f.renown = r1(f.renown * 0.94);
   }
   if (season === 2) spendForStanding(sim);
 
@@ -145,13 +145,13 @@ function spendForStanding(sim: Sim) {
     if (sim.rand() < 0.5 && s.flags.feastSeason !== s.season) {
       const cost = Math.min(Math.round(f.purse * 0.35), 10 + 2 * pop);
       giveToTreasury(sim, f, cost); // the food and ale come from the town store
-      f.renown = r1((f.renown ?? 0) + cost * 0.6);
+      f.renown = r1((f.renown ?? 0) + cost * 0.4);
       s.flags.feastSeason = s.season;
       sim.log(`The ${plural(f.name)} hold a harvest feast for the whole town (${cost} ◎).`, true);
     } else {
       const cost = Math.round(f.purse * 0.3);
       giveToTreasury(sim, f, cost);
-      f.renown = r1((f.renown ?? 0) + cost * 0.8);
+      f.renown = r1((f.renown ?? 0) + cost * 0.5);
       sim.log(`The ${plural(f.name)} give ${cost} ◎ to the town treasury.`, true);
     }
   }

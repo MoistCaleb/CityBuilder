@@ -8,7 +8,7 @@ import { LAWS } from './people';
 /** Unrest thresholds (0–100). */
 export const STAGE = { grumble: 25, petition: 45, strike: 65, rise: 85 };
 /** Unrest that fades on its own each season, as long as nothing feeds it. */
-const CALM = 8;
+const CALM = 5;
 
 const plural = (name: string) => (/(s|sh|ch|x)$/.test(name) ? name + 'es' : name + 's');
 const r1 = (n: number) => Math.round(n * 10) / 10;
@@ -33,9 +33,9 @@ function grievances(sim: Sim): [number, string][] {
   if (!people.length) return [];
   const out: [number, string][] = [];
   const hungry = people.filter((v) => v.hungry > 0).length / people.length;
-  if (hungry > 0) out.push([30 * hungry, 'hunger']);
+  if (hungry > 0) out.push([12 + 40 * hungry, 'hunger']);
   const poor = fams.filter((f) => familyTier(sim, f) === 'poor').length / fams.length;
-  if (poor > 0.2) out.push([15 * poor, 'poverty']);
+  if (poor > 0.2) out.push([4 + 15 * poor, 'poverty']);
   const favor = fams.reduce((a, f) => a + (f.favor ?? 0), 0) / fams.length;
   if (favor < -3) out.push([-favor * 0.4, 'unpopular laws']);
   if (s.unpaid > 0) out.push([10, 'unpaid wages']);
