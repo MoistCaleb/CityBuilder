@@ -6,7 +6,7 @@ import { familyTier } from './economy';
 /** A tie at or above this is an alliance; at or below −this, a feud. */
 export const ALLY = 40;
 /** Tie gained by a marriage between two families, and by a branch with its parent family. */
-export const MARRIAGE_TIE = 30, BRANCH_TIE = 50;
+export const MARRIAGE_TIE = 45, BRANCH_TIE = 60;
 /** Dowry: share of the joining spouse's family purse that goes with them (at most DOWRY_MAX). */
 const DOWRY_SHARE = 0.15, DOWRY_MAX = 30;
 
@@ -45,7 +45,7 @@ export function feuds(sim: Sim, f: Family): Family[] {
 export function fadeTies(sim: Sim) {
   const t = sim.s.ties;
   if (!t) return;
-  for (const k of Object.keys(t)) { t[k] = Math.round(t[k] * 0.92); if (Math.abs(t[k]) < 3) delete t[k]; }
+  for (const k of Object.keys(t)) { t[k] = Math.round(t[k] * 0.95); if (Math.abs(t[k]) < 3) delete t[k]; }
 }
 
 const TIER = { poor: 0, comfortable: 1, rich: 2 } as const;
