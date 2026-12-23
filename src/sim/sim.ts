@@ -5,7 +5,7 @@ import {
   START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, JOB_TRADE, LIFE, footprint, front,
 } from './data';
 import {
-  CRAFTS, afterLoss, babyName, crowded, decidePeople, famName, inheritTraits, keyInfo, noSkills, seasonLearning, setPolicy, spring,
+  CRAFTS, LAWS, afterLoss, babyName, crowded, decidePeople, famName, inheritTraits, keyInfo, noSkills, seasonLearning, setPolicy, spring,
   updateHeads, type KeyInfo,
 } from './people';
 import { Grid, N } from './grid';
@@ -14,6 +14,7 @@ import type {
 } from './types';
 import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp, type WorkRow } from './types';
 import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, striking, wagesDue } from './economy';
+import { council, powerMood, powerNewGame, powerSeason, reaction, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
 import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
 import {
@@ -96,6 +97,7 @@ export class Sim {
     industryNewGame(this);
     economyNewGame(this);
     tradeNewGame(this);
+    powerNewGame(this);
     servicesNewGame(this);
     this.queueApprentice();
     this.assignJobs();
@@ -669,12 +671,13 @@ export class Sim {
     const fedShare = people.length ? 1 - hungry.size / people.length : 1;
     if (hungry.size) this.log(`${hungry.size} went hungry this ${SEASONS[season].toLowerCase()}.`);
     economySeason(this, winterWood); // wages, firewood, taxes, market day, prices
+    powerSeason(this); // standing, feasts and gifts, the ruling family
 
     const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
@@ -1219,12 +1222,24 @@ export class Sim {
       families: s.families, familyViews: this.familyViews(), key: info.key,
       roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies, work: this.workRows(),
       treasury: s.treasury, prices: s.prices, ledger: s.ledger, trade: tradeView(this), wagesDue: wagesDue(this),
+      council: council(this).map((f) => ({ id: f.id, seat: f.id === s.power?.rulerId ? 'ruler' as const : 'council' as const, standing: standing(this, f) })),
+      rulerSince: s.power?.since ?? 0, lawReactions: this.lawReactions(),
     };
+  }
+
+  private lawReactions() {
+    const out: Record<string, Record<string, [number, number][]>> = {};
+    for (const key of Object.keys(LAWS) as (keyof typeof LAWS)[]) {
+      out[key] = {};
+      for (const v of Object.keys(LAWS[key])) out[key][v] = reaction(this, key, v);
+    }
+    return out;
   }
 
   private familyViews(): FamilyView[] {
     const s = this.s;
     const out: FamilyView[] = [];
+    const seats = new Map(council(this).map((f) => [f.id, f.id === s.power?.rulerId ? 'ruler' as const : 'council' as const]));
     for (const f of s.families) {
       const members = this.present().filter((v) => v.familyId === f.id).sort((a, b) => b.age - a.age);
       if (!members.length) continue;
@@ -1234,6 +1249,7 @@ export class Sim {
         id: f.id, name: f.name, color: f.color, trade: f.trade, headId: f.headId, members: members.map((v) => v.id),
         houses: s.buildings.filter((b) => b.kind === 'house' && b.familyId === f.id).map((b) => b.id), bestSkill: best,
         purse: Math.floor(f.purse), tier: familyTier(this, f), net: Math.round(f.earned - f.spent),
+        standing: standing(this, f), favor: Math.round(f.favor ?? 0), seat: seats.get(f.id) ?? null,
       });
     }
     return out.sort((a, b) => b.members.length - a.members.length);

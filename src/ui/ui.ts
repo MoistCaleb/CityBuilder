@@ -329,12 +329,21 @@ export class UI {
     const group = (key: PolicyKey, title: string) => {
       const opts = Object.entries(LAWS[key]).map(([id, o]) => {
         const on = p[key] === id;
-        return `<button data-act="law" data-key="${key}" data-v="${id}" class="law${on ? ' on' : ''}" ${locked && !on ? 'disabled' : ''}>${on ? '● ' : '○ '}${o.label}<small>${o.desc}</small></button>`;
+        const react = on ? '' : (s.lawReactions[key]?.[id] ?? []).filter(([, d]) => d).map(([fid, d]) => {
+          const f = s.families.find((x) => x.id === fid);
+          return f ? `<span class="react ${d > 0 ? 'pro' : 'con'}"><span class="dot" style="background:${f.color}"></span>${f.name}s ${d > 0 ? '▲' : '▼'}</span>` : '';
+        }).join('');
+        return `<button data-act="law" data-key="${key}" data-v="${id}" class="law${on ? ' on' : ''}" ${locked && !on ? 'disabled' : ''}>${on ? '● ' : '○ '}${o.label}<small>${o.desc}</small>${react ? `<small class="reacts">${react}</small>` : ''}</button>`;
       }).join('');
       return `<div class="lawgroup"><div class="row"><b>${title}</b></div>${opts}</div>`;
     };
-    return `${group('wages', 'Wages')}${group('tax', 'Hearth tax')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
-      <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year. Family heads dislike broken custom.'}</div>`;
+    const seats = s.council.map((c) => {
+      const f = s.families.find((x) => x.id === c.id);
+      return f ? `<span class="seat${c.seat === 'ruler' ? ' ruler' : ''}"><span class="dot" style="background:${f.color}"></span>${c.seat === 'ruler' ? '👑 ' : ''}${f.name}s <span class="dim">${c.standing}</span></span>` : '';
+    }).join('');
+    const councilHtml = seats ? `<div class="lawgroup"><div class="row"><b>The council</b></div><div class="seats">${seats}</div><div class="note">The leading families by standing. ▲▼ on a law: who would welcome or resent the change. Resentful families work and live less happily.</div></div>` : '';
+    return `${councilHtml}${group('wages', 'Wages')}${group('tax', 'Hearth tax')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
+      <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year.'}</div>`;
   }
 
   private keyHtml(s: UIState) {
@@ -355,7 +364,8 @@ export class UI {
       const members = open ? `<div class="members">${f.members.map((id) => vil(id)).filter((v): v is VillagerView => !!v)
         .map((v) => `<div class="prow mem" data-act="ppick" data-v="${v.id}">${f.headId === v.id ? '★ ' : ''}${v.name} <span class="dim">${v.age} · ${v.job}</span></div>`).join('')}</div>` : '';
       return `<div class="fam${open ? ' open' : ''}"><div class="prow" data-act="fam" data-v="${f.id}">
-          <div><span class="caret">${open ? '▾' : '▸'}</span><span class="dot" style="background:${f.color}"></span><b>The ${f.name}s</b> <span class="dim">${f.trade}</span></div>
+          <div><span class="caret">${open ? '▾' : '▸'}</span><span class="dot" style="background:${f.color}"></span><b>The ${f.name}s</b> <span class="dim">${f.trade}</span>${f.seat === 'ruler' ? ' <span class="chip role">👑 Leads</span>' : f.seat === 'council' ? ' <span class="chip role">Council</span>' : ''}</div>
+          <div class="dim">Standing <b>${f.standing}</b>${f.favor >= 10 ? ' · <span class="good">Pleased</span>' : f.favor <= -10 ? ' · <span class="low">Resentful</span>' : ''}</div>
           <div class="dim">${f.members.length} ${f.members.length === 1 ? 'person' : 'people'} · ${f.houses.length} ${f.houses.length === 1 ? 'house' : 'houses'}${head ? ` · ★ ${head.name}` : ''}</div>
           ${f.bestSkill ? `<div class="dim">Best: ${f.bestSkill.trade} ${f.bestSkill.skill}${best ? ` (${first(best.name)})` : ''}</div>` : ''}
           ${familyWealthHtml(f)}

@@ -80,7 +80,7 @@ function pay(sim: Sim, f: Family, amount: number, line: keyof Ledger): number {
   if (!a) return 0;
   f.purse = r1(f.purse - a);
   s.treasury = r1(s.treasury + a);
-  s.ledger[line] = r1(s.ledger[line] + a);
+  s.ledger[line] = r1((s.ledger[line] ?? 0) + a);
   if (a > 0) f.spent = r1(f.spent + a); else f.earned = r1(f.earned - a);
   return a;
 }
@@ -89,8 +89,16 @@ function pay(sim: Sim, f: Family, amount: number, line: keyof Ledger): number {
 function relieve(sim: Sim, amount: number, line: keyof Ledger) {
   const a = r1(amount);
   if (!a) return;
-  sim.s.ledger[line] = r1(sim.s.ledger[line] + a);
+  sim.s.ledger[line] = r1((sim.s.ledger[line] ?? 0) + a);
   sim.s.ledger.relief = r1(sim.s.ledger.relief - a);
+}
+
+/** A family gives silver to the town (feasts and gifts, power.ts). */
+export function giveToTreasury(sim: Sim, f: Family, amount: number) {
+  const a = Math.min(amount, Math.max(0, f.purse));
+  f.purse = r1(f.purse - a); f.spent = r1(f.spent + a);
+  sim.s.treasury = r1(sim.s.treasury + a);
+  sim.s.ledger.gifts = r1((sim.s.ledger.gifts ?? 0) + a);
 }
 
 function members(sim: Sim, f: Family) { return sim.present().filter((v) => v.familyId === f.id); }
@@ -377,6 +385,7 @@ export function economySeason(sim: Sim, winterWood: number) {
   add('tools', L.tools);
   add('trade', L.trade);
   add('silver mined', L.mined);
+  add('gifts', L.gifts ?? 0);
   const change = Math.round(delta) === 0 ? 'unchanged' : `${delta > 0 ? '+' : '−'}${Math.round(Math.abs(delta))}`;
   s.stats.notes.push(`Treasury ${change}${parts.length ? ` (${parts.join(', ')})` : ''}.`);
   s.stats.notes.push(...notes.slice(0, 2));

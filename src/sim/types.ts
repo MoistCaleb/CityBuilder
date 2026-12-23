@@ -79,7 +79,7 @@ export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'tax' | 'relief'
 /** Goods with a market price, in silver (◎) per unit. bread0..2 = crude/fine/masterwork; tool0..2 likewise. */
 export type PriceGood = 'wheat' | 'flour' | 'veg' | 'wood' | 'ore' | 'charcoal' | 'iron' | 'bread0' | 'bread1' | 'bread2' | 'tool0' | 'tool1' | 'tool2';
 /** Treasury money flows last season, signed from the treasury's side (+ in, − out). */
-export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number }
+export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number; gifts?: number }
 /** Goods that can be traded with Eastmere. */
 export type TradeGood = 'wheat' | 'flour' | 'bread' | 'veg' | 'wood' | 'ore' | 'iron' | 'tools';
 /** A standing order: qty > 0 buy from Eastmere, < 0 sell to Eastmere. A trader carries it on the next trip. */
@@ -186,6 +186,8 @@ export interface Family {
   purse: number; // the family's silver (it belongs to the family, not a person)
   garden: number; // vegetables the family grew this season (sold on market day)
   earned: number; spent: number; // last season, for the Families tab
+  renown?: number; // standing earned by feasts and gifts; fades slowly (power.ts)
+  favor?: number; // −50..50: how the family feels about the town's leadership and laws (power.ts)
 }
 
 export interface Road {
@@ -247,6 +249,7 @@ export interface SimState {
   chronicle: Entry[];
   east: { opinion: number; request: Request | null; married: string | null };
   flags: Record<string, number | boolean | string>;
+  power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
   bonus: { tools: boolean; seed: boolean };
   stats: SeasonStats;
   totals: { baked: BreadQ; births: number; deaths: number };
@@ -327,6 +330,7 @@ export interface FamilyView {
   houses: number[]; // building ids
   bestSkill: { trade: Trade; skill: number; id: number } | null;
   purse: number; tier: 'poor' | 'comfortable' | 'rich'; net: number; // net = earned − spent last season
+  standing: number; favor: number; seat: 'ruler' | 'council' | null;
 }
 
 export interface UIState {
@@ -343,6 +347,8 @@ export interface UIState {
   families: Family[];
   work: WorkRow[]; // in priority order
   treasury: number; prices: Record<PriceGood, number>; ledger: Ledger; trade: TradeView; wagesDue: number; // next season's wage bill
+  council: { id: number; seat: 'ruler' | 'council'; standing: number }[]; rulerSince: number;
+  lawReactions: Record<string, Record<string, [number, number][]>>; // law key → option → [family id, −1|0|1] per council seat
   familyViews: FamilyView[]; // only families with living members, largest first
   key: number[]; // key people (ids), most important first: at most 10 plus pins
   roads: Road[];

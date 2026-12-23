@@ -3,6 +3,7 @@
 import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS, BOY_NAMES, GIRL_NAMES, EAST_EDGE } from './data';
 import type { Sim } from './sim';
 import { familyTier } from './economy';
+import { onLawChange } from './power';
 import type { Building, Card, Family, PolicyKey, Trade, Villager } from './types';
 import { TRADES } from './types';
 
@@ -129,10 +130,11 @@ export function setPolicy(sim: Sim, key: PolicyKey, value: string) {
   const laws = LAWS[key] as Record<string, { label: string }>;
   if (!laws[value] || p[key] === value) return;
   if (p.changedYear === sim.year) { sim.toast('The laws were already changed this year.'); return; }
+  onLawChange(sim, key, value);
   (p as unknown as Record<string, string>)[key] = value;
   p.changedYear = sim.year;
   sim.log(`New law: ${laws[value].label.toLowerCase()}.`, true);
-  for (const f of sim.s.families) { const h = sim.vById(f.headId); if (h) h.mood = Math.max(0, h.mood - 5); }
+  if (key === 'residence' || key === 'inheritance') for (const f of sim.s.families) { const h = sim.vById(f.headId); if (h) h.mood = Math.max(0, h.mood - 5); } // broken custom
 }
 
 export function updateHeads(sim: Sim, quiet = false) {
@@ -576,6 +578,8 @@ export function keyInfo(sim: Sim): KeyInfo {
   const richest = s.families.filter((f) => f.headId != null && sizes.get(f.id) && familyTier(sim, f) === 'rich')
     .sort((a, b) => b.purse / sizes.get(b.id)! - a.purse / sizes.get(a.id)!)[0];
   if (richest) add(richest.headId!, 'Richest family', 1);
+  const ruling = s.families.find((f) => f.id === s.power?.rulerId);
+  if (ruling && ruling.headId != null && sizes.get(ruling.id)) add(ruling.headId, 'Leads the town', 0);
   // The best in each trade, and who they teach
   for (const t of CRAFTS) {
     const best = people.filter((v) => v.age >= LIFE.adult).sort((a, b) => b.skills[t] - a.skills[t])[0];
