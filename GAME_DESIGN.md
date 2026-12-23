@@ -499,7 +499,13 @@ Goal: make family wealth real with the smallest change to how the town already w
   - **Like marries like:** matchmaking prefers families of the same class (poor / comfortable / rich); cross-class matches still happen and the card says so.
   - **Ties (−100..100)** between families: a marriage +45 (one marriage = allies at ≥ 40), a branch starts at +60 with its parent; a rising the commons win −60 (rulers vs. the rising's leader), a rising crushed −25 with each commons family, losing the seat to a non-ally −20. Feud at ≤ −40. Ties fade 5% a year.
   - **Effects:** influence = standing + ¼ of allies' standing decides the ruling seat (marrying well is a road to power); feuding families won't marry; a family ruled by its feud enemy −4 mood. Families tab lists allies and feuds.
-  - Still to come (agreed, in order): houses and rent, apprentice fees and loans, heads' ambitions and requests, care for widows, orphans and elders inside the family.
+- **Houses and rent [DECIDED, built 2026-12-23]** (src/sim/property.ts):
+  - Houses have an owner: the founding families own their homes; houses the player builds belong to the town. A line that ends leaves its houses to the town.
+  - Tenants pay 2 ◎ a season to the owner (the treasury for town houses; ledger "rent").
+  - In autumn a family with silver to spare (45 ◎ plus 15 + 5 a head left over) may buy its own house from the town, or, owning its home, buy another town house to let and become a landlord. One sale a year.
+  - Each house owned adds 5 standing. Commons families paying rent to council families feeds unrest ("rent to the rich").
+  - House card shows owner and rent; Families tab shows houses owned and let.
+  - Still to come (agreed, in order): apprentice fees and loans, heads' ambitions and requests, care for widows, orphans and elders inside the family.
 - **Pay rise [DECIDED, 2026-12-23]:** when the treasury holds more than 3 seasons of wages, 30% of the excess is paid out as higher wages that season (at most +60%), with a summary line. Silver the town doesn't need goes back to working families. Bot runs (25 years): relief off 19–22 people, relief on 26–31.
 
 ### 11.11 Service buildings [DECIDED]
