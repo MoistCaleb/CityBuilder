@@ -216,10 +216,7 @@ export class UI {
         <span${low(bread, 15)} title="Bread: ${st.bread[0]} crude, ${st.bread[1]} fine, ${st.bread[2]} masterwork">🍞 ${bread}</span>
         <span>🥕 ${Math.floor(st.veg)}</span>
         <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>${industryTopItem(s)}${economyTopItem(s)}
-        <button data-act="people" class="pop${this.peopleOpen ? ' on' : ''}" title="People and families">👥 ${s.pop}</button>
-        <span title="Influence: the town's political voice">✦${s.gov.influence}</span>
-        ${s.unrest.stage >= 1 ? `<span title="The commons: ${s.unrest.strike ? 'on strike' : ['', 'grumbling', 'petitioning', 'close to striking', 'ready to rise'][s.unrest.stage]}">✊</span>` : ''}
-        <span title="The town is ${moodLabel(s.mood)}">${s.mood >= 55 ? '🙂' : s.mood >= 40 ? '😐' : '☹️'}</span>
+        <button data-act="people" class="pop${this.peopleOpen ? ' on' : ''}" title="People, families and laws. The town is ${moodLabel(s.mood)}; ✦ is its influence">👥 ${s.pop} ${s.unrest.stage >= 1 ? `<span title="The commons: ${s.unrest.strike ? 'on strike' : ['', 'grumbling', 'petitioning', 'close to striking', 'ready to rise'][s.unrest.stage]}">✊</span>` : ''}${s.mood >= 55 ? '🙂' : s.mood >= 40 ? '😐' : '☹️'}<small class="inf">✦${s.gov.influence}</small></button>
       </span>`);
   }
 
