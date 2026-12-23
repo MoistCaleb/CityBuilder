@@ -12,8 +12,8 @@ import { Grid, N } from './grid';
 import type {
   BreadQ, Building, Card, Carry, FamilyView, FromSim, Job, Kind, PersonRef, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
 } from './types';
-import { GOODS, INDOOR_OPS, TRADES, type WorkOp } from './types';
-import { assignIndustry, fetchTool, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
+import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp, type WorkRow } from './types';
+import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
 import {
   assignServices, healthFactor, onDeathServices, planService, serviceMood, servicesNewGame, servicesSeason, serviceWork,
 } from './services';
@@ -24,6 +24,9 @@ import { CARRY_CODES, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from './types';
 
 const QUALITY = ['crude', 'fine', 'masterwork'];
 const qName = (skill: number) => QUALITY[skill >= 75 ? 2 : skill >= 40 ? 1 : 0];
+const MAX_BUILDERS = 3;
+/** Mills and woodcutters stop (their workers move down the Work list) with this much in store. */
+const FLOUR_ENOUGH = 150, WOOD_ENOUGH = 150;
 const emptyStats = (): SeasonStats => ({ baked: [0, 0, 0], flour: 0, wheat: 0, wood: 0, eaten: { bread: 0, veg: 0 }, hungry: 0, notes: [] });
 const breadSum = (b: BreadQ) => b[0] + b[1] + b[2];
 /** A short stop inside a building (storehouse, workshop): the villager disappears through the door. */
@@ -50,7 +53,7 @@ export class Sim {
       chronicle: [], east: { opinion: 40, request: null, married: null },
       flags: { gardenWork: 0 }, bonus: { tools: false, seed: false }, stats: emptyStats(),
       totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0, pins: [],
-      policies: { residence: 'husband', inheritance: 'seniority', changedYear: 0 }, burials: [],
+      policies: { residence: 'husband', inheritance: 'seniority', changedYear: 0 }, burials: [], jobOrder: [...DEFAULT_JOB_ORDER],
     };
     this.s = s;
     this.index.clear();
@@ -95,6 +98,7 @@ export class Sim {
   load(json: string) {
     const s = JSON.parse(json) as SimState;
     if (s.version !== 4) throw new Error('old save');
+    if (!Array.isArray(s.jobOrder) || s.jobOrder.length !== DEFAULT_JOB_ORDER.length) s.jobOrder = [...DEFAULT_JOB_ORDER];
     this.s = s;
     this.index = new Map(s.villagers.map((v) => [v.id, v]));
     this.rebuildGrid();
@@ -209,6 +213,9 @@ export class Sim {
       this.startSeason();
       this.post({ type: 'save', data: JSON.stringify(s), label: this.dateLabel() });
     }
+    // Each morning, people move to where work is needed (the Work list and idle workplaces).
+    const day = Math.floor(s.t / DAY_SECS);
+    if (day !== this.lastDay) { this.lastDay = day; this.assignJobs(); }
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     for (const v of s.villagers) if (v.alive && !v.gone) this.updateVillager(v, dt);
@@ -516,6 +523,7 @@ export class Sim {
   }
 
   // ---------------------------------------------------------------- jobs
+  private lastDay = -1;
   assignJobs() {
     const s = this.s;
     const season = s.season % 4;
@@ -547,37 +555,36 @@ export class Sim {
       const cands = pool.filter((v) => !taken.has(v.id)).sort((a, c) => score(a) - score(c));
       for (const v of cands.slice(0, Math.max(0, n))) add(v);
     };
-    const built = (k: Kind) => s.buildings.filter((b) => b.kind === k && b.built >= 1);
+    // Workplaces with nothing to do (enough of their good in store) let their workers go down the list.
+    const idleWhy = new Map<number, string>();
+    for (const b of s.buildings) { const why = b.built >= 1 && b.quota > 0 ? this.idleReason(b) : null; if (why) { idleWhy.set(b.id, why); b.status = why; } }
+    const built = (k: Kind) => s.buildings.filter((b) => b.kind === k && b.built >= 1 && !idleWhy.has(b.id));
 
-    for (round = 1; round <= 2; round++) {
-      // Healers first: the only one who knows healing shouldn't be lost to the ovens.
-      for (const b of built('healer')) fill(b, 'healer', b.quota);
-      // Bakers: Bren always works his own ovens.
-      const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
-      const bren = this.bren();
-      for (const b of built('bakehouse')) fill(b, 'baker', b.quota, b === ash && bren?.alive && !bren.gone ? [bren] : []);
-      // Millers: the mill, or a hand quern at the Harrows' until there is one.
-      const mills = built('mill');
-      if (mills.length) for (const b of mills) fill(b, 'miller', b.quota);
-      else {
-        const quern = s.buildings.find((b) => b.kind === 'house' && b.familyId === 4) ?? null;
-        fill(quern, 'miller', 1);
-      }
-      if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota);
-      assignServices(this, fill); // the gravedigger only works while someone waits for burial
-      let builders = 3;
-      for (const b of s.buildings.filter((o) => o.built < 1)) {
-        const n = Math.min(builders, 2);
-        fill(b, 'builder', n);
-        builders -= n;
-        if (builders <= 0) break;
-      }
-      // Woodcutters before the iron chain while wood is short: without wood there is no bread and no warmth.
-      const woodFirst = s.stock.wood < 40;
-      if (woodFirst) for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota);
-      assignIndustry(this, fill);
-      if (!woodFirst) for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota);
-    }
+    // The player's priority list: each job is filled completely before the next one gets anyone.
+    // Within a job, every building gets one worker before any gets a second.
+    const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
+    const bren = this.bren();
+    const staff: Record<WorkJob, () => void> = {
+      healer: () => { for (const b of built('healer')) fill(b, 'healer', b.quota); },
+      baker: () => { for (const b of built('bakehouse')) fill(b, 'baker', b.quota, b === ash && bren?.alive && !bren.gone ? [bren] : []); },
+      miller: () => {
+        const mills = built('mill');
+        if (mills.length) for (const b of mills) fill(b, 'miller', b.quota);
+        else fill(s.buildings.find((b) => b.kind === 'house' && b.familyId === 4) ?? null, 'miller', 1); // hand quern at the Harrows'
+      },
+      farmer: () => { if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota); },
+      woodcutter: () => { for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota); },
+      builder: () => {
+        let builders = MAX_BUILDERS;
+        for (const b of s.buildings.filter((o) => o.built < 1)) { const n = Math.min(builders, 2); fill(b, 'builder', n); builders -= n; if (builders <= 0) break; }
+      },
+      gravedigger: () => assignServices(this, fill), // only while someone waits for burial
+      smith: () => { for (const b of built('smithy')) fill(b, 'smith', b.quota, bestSmith(this)); },
+      smelter: () => { for (const b of built('bloomery')) fill(b, 'smelter', b.quota); },
+      burner: () => { for (const b of built('charcoal')) fill(b, 'burner', b.quota); },
+      digger: () => { for (const b of built('diggings')) fill(b, 'digger', b.quota); },
+    };
+    for (const job of s.jobOrder) for (round = 1; round <= 2; round++) staff[job]();
     for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
     // Apprentices work at their master's side (or play/garden while the master has no trade work).
     for (const v of apprentices) {
@@ -966,6 +973,9 @@ export class Sim {
       }
       case 'sendBread': this.sendBread(); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
+      case 'jobOrder':
+        if (msg.order.length === DEFAULT_JOB_ORDER.length && DEFAULT_JOB_ORDER.every((j) => msg.order.includes(j))) { this.s.jobOrder = [...msg.order]; this.assignJobs(); }
+        break;
       case 'pin': {
         const s = this.s;
         if (s.pins.includes(msg.id)) s.pins = s.pins.filter((id) => id !== msg.id);
@@ -1152,6 +1162,38 @@ export class Sim {
     this.post({ type: 'frame', t: this.s.t, ids, pos }, [ids.buffer, pos.buffer]);
   }
 
+  /** Why a workplace needs nobody right now, or null. */
+  idleReason(b: Building): string | null {
+    const st = this.s.stock;
+    if (b.kind === 'mill' && st.flour >= FLOUR_ENOUGH) return 'Enough flour in store';
+    if (b.kind === 'mill' && st.wheat < MILL.in && b.inp.wheat < MILL.in) return 'Waiting for wheat';
+    if (b.kind === 'bakehouse' && st.flour < BAKE.flour && b.inp.flour < BAKE.flour) return 'Waiting for flour';
+    if (b.kind === 'bakehouse' && st.wood < BAKE.wood && b.inp.wood < BAKE.wood) return 'Waiting for firewood';
+    if (b.kind === 'woodcutter' && st.wood >= this.woodEnough()) return 'Enough wood in store';
+    return industryIdle(this, b);
+  }
+  private woodEnough() {
+    const houses = this.s.buildings.filter((b) => b.kind === 'house' && b.familyId != null).length;
+    return Math.max(WOOD_ENOUGH, houses * WINTER_WOOD_PER_HOUSE * 2 + 60);
+  }
+
+  /** The Work list: workers and open places per job, in the player's order. */
+  private workRows(): WorkRow[] {
+    const s = this.s;
+    const built = (k: Kind) => s.buildings.filter((b) => b.kind === k && b.built >= 1);
+    const quota = (k: Kind) => built(k).reduce((n, b) => n + (this.idleReason(b) ? 0 : b.quota), 0);
+    const places: Record<WorkJob, number> = {
+      healer: quota('healer'), baker: quota('bakehouse'), miller: built('mill').length ? quota('mill') : 1,
+      farmer: s.season % 4 === 3 ? 0 : quota('field'), woodcutter: quota('woodcutter'),
+      builder: Math.min(MAX_BUILDERS, s.buildings.filter((b) => b.built < 1).length * 2),
+      gravedigger: built('cemetery').length && s.burials.length ? 1 : 0,
+      smith: quota('smithy'), smelter: quota('bloomery'), burner: quota('charcoal'), digger: quota('diggings'),
+    };
+    const count: Record<string, number> = {};
+    for (const v of this.present()) if (v.job && v.masterId == null) count[v.job] = (count[v.job] ?? 0) + 1;
+    return s.jobOrder.map((job) => ({ job, workers: count[job] ?? 0, places: places[job] }));
+  }
+
   uiState(): UIState {
     const s = this.s;
     const info = this.keyCache = keyInfo(this);
@@ -1168,7 +1210,7 @@ export class Sim {
       t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0,
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,
-      roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies,
+      roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies, work: this.workRows(),
     };
   }
 

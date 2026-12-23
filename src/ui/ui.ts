@@ -4,8 +4,12 @@ import { moodLabel } from '../sim/sim';
 import { LAWS } from '../sim/people';
 import { industryBuildingLines, industryTopItem, toolLine } from './industryUi';
 import { serviceBuildingLines } from './serviceUi';
-import type { Building, Card, FamilyView, Kind, PersonRef, Trade, UIState, VillagerView } from '../sim/types';
+import type { Building, Card, FamilyView, Kind, PersonRef, Trade, UIState, VillagerView, WorkJob } from '../sim/types';
 
+const JOB_LABEL: Record<WorkJob, string> = {
+  healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
+  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers',
+};
 /** Short build-bar labels so a group fits in one row on the phone. */
 const SHORT: Partial<Record<Kind, string>> = { field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer' };
 const $ = (id: string) => document.getElementById(id)!;
@@ -35,6 +39,7 @@ export interface UIHandlers {
   /** Toggle a pin on a villager (keeps them among the key people). */
   pin(id: number): void;
   policy(key: 'residence' | 'inheritance', value: string): void;
+  jobOrder(order: WorkJob[]): void;
   /** The UI changed the selected villager itself (People panel, relative links); keep the map in step. */
   selected(id: number | null): void;
 }
@@ -46,7 +51,7 @@ export class UI {
   following: number | null = null;
   /** People panel (shares the info card's spot; only one of them shows at a time). */
   peopleOpen = false;
-  peopleTab: 'key' | 'fam' | 'laws' = 'key';
+  peopleTab: 'key' | 'fam' | 'work' | 'laws' = 'key';
   private buildGroup = 0;
   /** Villager card was opened from the People panel: show a back button. */
   fromPeople = false;
@@ -79,7 +84,15 @@ export class UI {
         case 'ppick': this.pickVillager(Number(v), true); break;
         case 'people': this.togglePeople(); break;
         case 'pback': this.openPeople(); break;
-        case 'ptab': this.peopleTab = v === 'fam' ? 'fam' : v === 'laws' ? 'laws' : 'key'; this.render(); break;
+        case 'ptab': this.peopleTab = (['fam', 'work', 'laws'] as const).find((t) => t === v) ?? 'key'; this.render(); break;
+        case 'jobup': case 'jobdown': {
+          const order = this.state?.work.map((r) => r.job);
+          const i = order?.indexOf(v as WorkJob) ?? -1, j = a === 'jobup' ? i - 1 : i + 1;
+          if (!order || i < 0 || j < 0 || j >= order.length) break;
+          [order[i], order[j]] = [order[j], order[i]];
+          h.jobOrder(order);
+          break;
+        }
         case 'law': h.policy(el.dataset.key as 'residence' | 'inheritance', v); break;
         case 'bgroup': this.buildGroup = Number(v); this.render(); break;
         case 'fam': {
@@ -283,9 +296,21 @@ export class UI {
     const el = $('people');
     if (!this.peopleOpen) { el.hidden = true; return; }
     el.hidden = false;
-    const tab = (id: 'key' | 'fam' | 'laws', label: string) => `<button data-act="ptab" data-v="${id}" class="${this.peopleTab === id ? 'on' : ''}">${label}</button>`;
-    const body = this.peopleTab === 'key' ? this.keyHtml(s) : this.peopleTab === 'fam' ? this.familiesHtml(s) : this.lawsHtml(s);
-    this.set('people', `<div class="phead"><h3>People</h3><div class="tabs">${tab('key', 'Key')}${tab('fam', 'Families')}${tab('laws', 'Laws')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
+    const tab = (id: 'key' | 'fam' | 'work' | 'laws', label: string) => `<button data-act="ptab" data-v="${id}" class="${this.peopleTab === id ? 'on' : ''}">${label}</button>`;
+    const body = this.peopleTab === 'key' ? this.keyHtml(s) : this.peopleTab === 'fam' ? this.familiesHtml(s) : this.peopleTab === 'work' ? this.workHtml(s) : this.lawsHtml(s);
+    this.set('people', `<div class="phead"><h3>People</h3><div class="tabs">${tab('key', 'Key')}${tab('fam', 'Families')}${tab('work', 'Work')}${tab('laws', 'Laws')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
+  }
+
+  private workHtml(s: UIState) {
+    const n = s.work.length;
+    const rows = s.work.map((r, i) => {
+      const short = r.workers < r.places;
+      const count = r.places || r.workers ? `<span class="${short ? 'low' : 'dim'}">${r.workers} / ${r.places}</span>` : '<span class="dim">—</span>';
+      return `<div class="jrow"><span class="jn">${i + 1}.</span><span class="jl">${JOB_LABEL[r.job]}</span>${count}
+        <button data-act="jobup" data-v="${r.job}" ${i === 0 ? 'disabled' : ''} title="Higher">▲</button><button data-act="jobdown" data-v="${r.job}" ${i === n - 1 ? 'disabled' : ''} title="Lower">▼</button></div>`;
+    }).join('');
+    const idle = s.villagers.filter((v) => v.job === 'gardener').length;
+    return `${rows}<div class="note">Jobs at the top are filled first; a job takes all the workers it wants before the next gets any. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}.</div>`;
   }
 
   private lawsHtml(s: UIState) {

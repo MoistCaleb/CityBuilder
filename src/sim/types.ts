@@ -55,6 +55,14 @@ export interface Grave {
 }
 
 /** Laws the player sets (6: policies run the masses). */
+/** Jobs the player can rank (everyone else gardens, plays or follows a master). */
+export type WorkJob = 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger';
+// Finished goods first, raw materials last: every job above farmers stands idle when it has nothing to do,
+// so its workers drop down the list; farmers take whoever is left.
+export const DEFAULT_JOB_ORDER: WorkJob[] = ['healer', 'gravedigger', 'builder', 'baker', 'miller', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'farmer'];
+/** One row of the Work list: workers now and places that want workers. */
+export interface WorkRow { job: WorkJob; workers: number; places: number }
+
 export interface Policies {
   residence: 'husband' | 'wife' | 'larger'; // whose family a married couple joins
   inheritance: 'seniority' | 'eldestChild' | 'eldestSon'; // who becomes head of a family (and keeps the family house)
@@ -218,6 +226,7 @@ export interface SimState {
   pins: number[]; // up to 2 villagers the player follows in the People panel
   policies: Policies;
   burials: number[]; // dead villager ids waiting for burial (services)
+  jobOrder: WorkJob[]; // the player's job priority list: the job at the top is filled first
 }
 
 // ----- messages -----
@@ -232,6 +241,7 @@ export type ToSim =
   | { type: 'quota'; id: number; delta: number }
   | { type: 'sendBread' }
   | { type: 'pin'; id: number } // toggles a pin
+  | { type: 'jobOrder'; order: WorkJob[] }
   | { type: 'policy'; key: 'residence' | 'inheritance'; value: string }
   | { type: 'newGame' };
 
@@ -294,6 +304,7 @@ export interface UIState {
   villagers: VillagerView[];
   buildings: Building[];
   families: Family[];
+  work: WorkRow[]; // in priority order
   familyViews: FamilyView[]; // only families with living members, largest first
   key: number[]; // key people (ids), most important first: at most 10 plus pins
   roads: Road[];

@@ -135,3 +135,8 @@ button:disabled { opacity: 0.4; }
 #build button.grp { min-width: 44px; padding: 2px 4px; font-size: 16px; }
 #build button.grp small { font-size: 9px; }
 #build button.grp.on { background: #5a4226; border-color: var(--accent); }
+#people .jrow { display: flex; align-items: center; gap: 6px; min-height: 40px; border-top: 1px solid var(--line); }
+#people .jrow .jn { width: 20px; color: var(--dim); font-size: 11px; }
+#people .jrow .jl { flex: 1; }
+#people .jrow button { min-width: 36px; min-height: 34px; padding: 0; }
+#people .low { color: var(--bad); }

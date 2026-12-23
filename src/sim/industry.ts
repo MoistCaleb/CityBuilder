@@ -40,6 +40,15 @@ const CHAIN = new Set(['diggings', 'charcoal', 'bloomery', 'smithy']);
 const workers = (sim: Sim) => sim.present().filter((v) => v.age >= LIFE.adult);
 /** How many spare tools the smiths aim to keep in store. */
 export function spareTarget(sim: Sim) { return Math.max(MIN_SPARE, Math.ceil(workers(sim).length / 3)); }
+/** A chain building with nothing to do (enough of its good in store): it lets its workers go. */
+export function industryIdle(sim: Sim, b: Building): string | null {
+  const st = sim.s.stock;
+  if (b.kind === 'diggings' && st.ore >= ENOUGH.ore) return 'Enough ore in store';
+  if (b.kind === 'charcoal' && st.charcoal >= ENOUGH.charcoal && !b.inp.wood) return 'Enough charcoal in store';
+  if (b.kind === 'bloomery' && st.iron >= ENOUGH.iron && !((b.inp.ore ?? 0) >= SMELT.ore && (b.inp.charcoal ?? 0) >= SMELT.charcoal)) return 'Enough iron in store';
+  if (b.kind === 'smithy' && sum(st.tools) >= spareTarget(sim) && !((b.inp.iron ?? 0) >= FORGE.iron)) return 'Enough tools in store';
+  return null;
+}
 const goods = (b: Building) => (b.out.goods ??= {});
 const outN = (b: Building, g: Good) => b.out.goods?.[g] ?? 0;
 
@@ -169,7 +178,7 @@ function equipBest(sim: Sim, v: Villager) {
 }
 
 /** Someone who already knows smithing (Godric) is wanted at the smithy if nobody has taken them yet. */
-function bestSmith(sim: Sim): Villager[] {
+export function bestSmith(sim: Sim): Villager[] {
   const best = workers(sim).filter((v) => v.skills.smithing >= 20 && v.masterId == null).sort((a, c) => c.skills.smithing - a.skills.smithing)[0];
   return best ? [best] : [];
 }
