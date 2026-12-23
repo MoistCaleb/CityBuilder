@@ -26,7 +26,7 @@ const QUALITY = ['crude', 'fine', 'masterwork'];
 const qName = (skill: number) => QUALITY[skill >= 75 ? 2 : skill >= 40 ? 1 : 0];
 const MAX_BUILDERS = 3;
 /** Mills and woodcutters stop (their workers move down the Work list) with this much in store. */
-const FLOUR_ENOUGH = 150, WOOD_ENOUGH = 150;
+const FLOUR_ENOUGH = 150, WOOD_ENOUGH = 150, WHEAT_ENOUGH = 300;
 const emptyStats = (): SeasonStats => ({ baked: [0, 0, 0], flour: 0, wheat: 0, wood: 0, eaten: { bread: 0, veg: 0 }, hungry: 0, notes: [] });
 const breadSum = (b: BreadQ) => b[0] + b[1] + b[2];
 /** A short stop inside a building (storehouse, workshop): the villager disappears through the door. */
@@ -626,7 +626,7 @@ export class Sim {
     }
     if (season === 2) {
       for (const b of s.buildings) {
-        if (b.field && b.field.remaining > 5) {
+        if (b.field && b.field.remaining > 5 && !this.idleReason(b)) {
           st.alert = true;
           st.notes.push(`${b.field.remaining} wheat was never harvested from the ${b.name.toLowerCase()} and rotted.`);
           this.log(`${b.field.remaining} wheat rotted in the ${b.name.toLowerCase()}.`);
@@ -1165,6 +1165,7 @@ export class Sim {
   /** Why a workplace needs nobody right now, or null. */
   idleReason(b: Building): string | null {
     const st = this.s.stock;
+    if (b.kind === 'field' && st.wheat >= Math.max(WHEAT_ENOUGH, this.present().length * 20)) return 'Lying fallow: plenty of wheat in store';
     if (b.kind === 'mill' && st.flour >= FLOUR_ENOUGH) return 'Enough flour in store';
     if (b.kind === 'mill' && st.wheat < MILL.in && b.inp.wheat < MILL.in) return 'Waiting for wheat';
     if (b.kind === 'bakehouse' && st.flour < BAKE.flour && b.inp.flour < BAKE.flour) return 'Waiting for flour';

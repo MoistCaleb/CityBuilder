@@ -57,9 +57,9 @@ export interface Grave {
 /** Laws the player sets (6: policies run the masses). */
 /** Jobs the player can rank (everyone else gardens, plays or follows a master). */
 export type WorkJob = 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger';
-// Finished goods first, raw materials last: every job above farmers stands idle when it has nothing to do,
-// so its workers drop down the list; farmers take whoever is left.
-export const DEFAULT_JOB_ORDER: WorkJob[] = ['healer', 'gravedigger', 'builder', 'baker', 'miller', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'farmer'];
+// Every workplace stands idle when it has nothing to do (enough in store, or nothing to work with),
+// so its workers drop down the list; whoever is left tends their gardens.
+export const DEFAULT_JOB_ORDER: WorkJob[] = ['healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'woodcutter', 'smith', 'smelter', 'burner', 'digger'];
 /** One row of the Work list: workers now and places that want workers. */
 export interface WorkRow { job: WorkJob; workers: number; places: number }
 

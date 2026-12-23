@@ -10,6 +10,11 @@ const JOB_LABEL: Record<WorkJob, string> = {
   healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
   gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers',
 };
+/** Work list categories, matching the build bar's groups. */
+const JOB_CAT: Record<WorkJob, 'food' | 'wood' | 'serv' | 'build'> = {
+  farmer: 'food', miller: 'food', baker: 'food', woodcutter: 'wood', smith: 'wood', smelter: 'wood', burner: 'wood', digger: 'wood',
+  healer: 'serv', gravedigger: 'serv', builder: 'build',
+};
 /** Short build-bar labels so a group fits in one row on the phone. */
 const SHORT: Partial<Record<Kind, string>> = { field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer' };
 const $ = (id: string) => document.getElementById(id)!;
@@ -298,7 +303,7 @@ export class UI {
     el.hidden = false;
     const tab = (id: 'key' | 'fam' | 'work' | 'laws', label: string) => `<button data-act="ptab" data-v="${id}" class="${this.peopleTab === id ? 'on' : ''}">${label}</button>`;
     const body = this.peopleTab === 'key' ? this.keyHtml(s) : this.peopleTab === 'fam' ? this.familiesHtml(s) : this.peopleTab === 'work' ? this.workHtml(s) : this.lawsHtml(s);
-    this.set('people', `<div class="phead"><h3>People</h3><div class="tabs">${tab('key', 'Key')}${tab('fam', 'Families')}${tab('work', 'Work')}${tab('laws', 'Laws')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
+    this.set('people', `<div class="phead"><div class="tabs">${tab('key', 'Key')}${tab('fam', 'Families')}${tab('work', 'Work')}${tab('laws', 'Laws')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
   }
 
   private workHtml(s: UIState) {
@@ -306,11 +311,12 @@ export class UI {
     const rows = s.work.map((r, i) => {
       const short = r.workers < r.places;
       const count = r.places || r.workers ? `<span class="${short ? 'low' : 'dim'}">${r.workers} / ${r.places}</span>` : '<span class="dim">—</span>';
-      return `<div class="jrow"><span class="jn">${i + 1}.</span><span class="jl">${JOB_LABEL[r.job]}</span>${count}
+      return `<div class="jrow cat-${JOB_CAT[r.job]}"><span class="jn">${i + 1}.</span><span class="jl">${JOB_LABEL[r.job]}</span>${count}
         <button data-act="jobup" data-v="${r.job}" ${i === 0 ? 'disabled' : ''} title="Higher">▲</button><button data-act="jobdown" data-v="${r.job}" ${i === n - 1 ? 'disabled' : ''} title="Lower">▼</button></div>`;
     }).join('');
     const idle = s.villagers.filter((v) => v.job === 'gardener').length;
-    return `${rows}<div class="note">Jobs at the top are filled first; a job takes all the workers it wants before the next gets any. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}.</div>`;
+    const legend = `<div class="jlegend"><span class="cat-food">Food</span><span class="cat-wood">Wood &amp; iron</span><span class="cat-serv">Services</span><span class="cat-build">Building</span></div>`;
+    return `${legend}${rows}<div class="note">Jobs at the top are filled first; a job takes all the workers it wants before the next gets any. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}.</div>`;
   }
 
   private lawsHtml(s: UIState) {
