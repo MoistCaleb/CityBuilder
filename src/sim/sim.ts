@@ -15,6 +15,7 @@ import type {
 import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp, type WorkRow } from './types';
 import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, striking, wagesDue } from './economy';
 import { commonsStriking, decideUnrest, unrestMood, unrestNewGame, unrestSeason, commons } from './unrest';
+import { allies, feuds } from './kinship';
 import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
 import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
@@ -1266,6 +1267,7 @@ export class Sim {
         houses: s.buildings.filter((b) => b.kind === 'house' && b.familyId === f.id).map((b) => b.id), bestSkill: best,
         purse: Math.floor(f.purse), tier: familyTier(this, f), net: Math.round(f.earned - f.spent),
         standing: standing(this, f), favor: Math.round(f.favor ?? 0), seat: seats.get(f.id) ?? null,
+        allies: allies(this, f).map((o) => o.id), feuds: feuds(this, f).map((o) => o.id),
       });
     }
     return out.sort((a, b) => b.members.length - a.members.length);

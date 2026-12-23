@@ -4,6 +4,7 @@ import type { Family, Job, Villager } from './types';
 import { BOY_NAMES, EAST_EDGE, GIRL_NAMES, JOB_TRADE, TRAITS } from './data';
 import { heirOf, occupants } from './people';
 import { TRADES } from './types';
+import { BRANCH_TIE } from './kinship';
 
 /** Above this many living families, no branches split off and nobody new settles. */
 const MAX_FAMILIES = 9;
@@ -62,6 +63,7 @@ export function branchFamilies(sim: Sim) {
     const nf = newFamily(sim, trade, share, fam.id);
     fam.purse = r1(fam.purse - share);
     nf.favor = fam.favor ?? 0;
+    (s.ties ??= {})[`${fam.id}-${nf.id}`] = BRANCH_TIE; // kin stand together (new id is always the larger)
     for (const v of movers) v.familyId = nf.id;
     nf.headId = founder.id;
     house.familyId = nf.id;

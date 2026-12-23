@@ -3,6 +3,7 @@ import type { Sim } from './sim';
 import type { Family, PolicyKey, Villager } from './types';
 import { familyTier, giveToTreasury } from './economy';
 import { CRAFTS, LAWS } from './people';
+import { ALLY, addTie, allies, fadeTies, tie } from './kinship';
 
 /** Seats on the council: the ruling family plus the next ones by standing. */
 export const COUNCIL_SEATS = 3;
@@ -29,6 +30,11 @@ export function standing(sim: Sim, f: Family): number {
     skill += best >= 75 ? 6 : best >= 40 ? 2 : 0;
   }
   return Math.round(Math.max(0, f.purse) * 0.25 + skill + vs.length * 1.5 + (f.renown ?? 0));
+}
+
+/** Influence: a family's standing plus a quarter of its allies' standing. Decides the ruling seat. */
+export function influence(sim: Sim, f: Family): number {
+  return Math.round(standing(sim, f) + allies(sim, f).reduce((a, o) => a + standing(sim, o) * 0.25, 0));
 }
 
 /** Families that can hold a seat: living members and an adult head. */
@@ -102,7 +108,10 @@ export function onLawChange(sim: Sim, key: PolicyKey, value: string) {
 /** Mood from how the family feels about the town's leadership: ±10 at most. */
 export function powerMood(sim: Sim, v: Villager): number {
   const f = sim.s.families.find((x) => x.id === v.familyId);
-  return f ? (f.favor ?? 0) * 0.2 + (sim.s.flags.feastSeason === sim.s.season ? 4 : 0) : 0;
+  if (!f) return 0;
+  const ruler = sim.s.power?.rulerId;
+  const feud = ruler != null && ruler !== f.id && tie(sim, f.id, ruler) <= -ALLY ? -4 : 0; // ruled by their enemies
+  return (f.favor ?? 0) * 0.2 + (sim.s.flags.feastSeason === sim.s.season ? 4 : 0) + feud;
 }
 
 /** End of each season: favor fades, renown fades slowly, rich families spend for standing, the seat can change hands. */
@@ -116,7 +125,8 @@ export function powerSeason(sim: Sim) {
   }
   if (season === 2) spendForStanding(sim);
 
-  const ranked = eligible(sim).sort((a, b) => standing(sim, b) - standing(sim, a));
+  if (season === 3) fadeTies(sim);
+  const ranked = eligible(sim).sort((a, b) => influence(sim, b) - influence(sim, a));
   const top = ranked[0];
   const ruler = s.families.find((f) => f.id === s.power!.rulerId);
   const rulerOk = ruler && ranked.includes(ruler);
@@ -127,9 +137,10 @@ export function powerSeason(sim: Sim) {
     else if (s.season > 0) sim.log(`The ${plural(top.name)} are the leading family of the town.`, true);
     return;
   }
-  if (season === 3 && top !== ruler && standing(sim, top) > standing(sim, ruler!) * OVERTAKE) {
+  if (season === 3 && top !== ruler && influence(sim, top) > influence(sim, ruler!) * OVERTAKE) {
     s.power.rulerId = top.id; s.power.since = sim.year + 1;
     ruler!.favor = Math.max(-50, (ruler!.favor ?? 0) - 15);
+    if (tie(sim, top.id, ruler!.id) < ALLY) addTie(sim, top.id, ruler!.id, -20); // allies hand over in peace
     sim.log(`The ${plural(top.name)} overtake the ${plural(ruler!.name)} and now lead the town.`, true);
     s.stats.notes.push(`The ${plural(top.name)} now lead the town.`);
   }

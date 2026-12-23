@@ -4,6 +4,7 @@ import type { Family, PolicyKey, Villager } from './types';
 import { familyTier } from './economy';
 import { council, onLawChange, stance } from './power';
 import { LAWS } from './people';
+import { addTie } from './kinship';
 
 /** Unrest thresholds (0–100). */
 export const STAGE = { grumble: 25, petition: 45, strike: 65, rise: 85 };
@@ -207,12 +208,13 @@ export function decideUnrest(sim: Sim, id: string, option: string): boolean {
       s.power = { rulerId: lead.id, since: sim.year };
       lead.renown = r1((lead.renown ?? 0) + 25); // the seat holds while the rising's glow lasts
       favor(ruler, -40);
+      addTie(sim, ruler.id, lead.id, -60);
       for (const f of fams) favor(f, 25);
       u.level = 20;
       sim.log(`The commons overthrow the ${plural(ruler.name)}. ${seized} ◎ of their silver is shared out, and the ${plural(lead.name)} now lead the town.`, true);
       s.stats.notes.push(`The ${plural(lead.name)} lead the town after the rising.`);
     } else if (option === 'ruler') {
-      for (const f of fams) favor(f, -30);
+      for (const f of fams) { favor(f, -30); addTie(sim, ruler.id, f.id, -25); }
       favor(ruler, 20);
       u.level = 45;
       const hurt = fams.flatMap((f) => members(sim, f)).filter((v) => v.age >= 16 && !v.sick);

@@ -5,6 +5,7 @@ import type { Sim } from './sim';
 import { familyTier } from './economy';
 import { onLawChange } from './power';
 import { branchFamilies, newcomers } from './lineage';
+import { ALLY, classGap, dowryFor, marriageTies, tie } from './kinship';
 import type { Building, Card, Family, PolicyKey, Trade, Villager } from './types';
 import { TRADES } from './types';
 
@@ -336,10 +337,13 @@ function eligible(sim: Sim, v: Villager) {
 
 export function matchesFor(sim: Sim, v: Villager, taken = new Set<number>()) {
   return sim.present()
-    .filter((o) => o.male !== v.male && !taken.has(o.id) && eligible(sim, o) && Math.abs(o.age - v.age) <= 12 && !kin(sim, o, v))
+    .filter((o) => o.male !== v.male && !taken.has(o.id) && eligible(sim, o) && Math.abs(o.age - v.age) <= 12 && !kin(sim, o, v)
+      && tie(sim, o.familyId, v.familyId) > -ALLY) // feuding families don't marry
     .sort((a, b) => score(a) - score(b));
   function score(o: Villager) {
-    return Math.abs(o.age - v.age) + (o.familyId === v.familyId ? 20 : 0) - (o.traits.includes('Charming') ? 3 : 0);
+    // Like marries like: families prefer a match of their own class (a love match across classes still happens).
+    return Math.abs(o.age - v.age) + (o.familyId === v.familyId ? 20 : 0) - (o.traits.includes('Charming') ? 3 : 0)
+      + classGap(sim, o.familyId, v.familyId) * 7 - (tie(sim, o.familyId, v.familyId) >= ALLY ? 2 : 0);
   }
 }
 
@@ -374,7 +378,9 @@ function marriageCard(sim: Sim, v: Villager, matches: Villager[]): Card {
   const roles = rolesOf(sim, v);
   const home = (m: Villager) => {
     const [stays, joins] = joiner(sim, v.male ? v : m, v.male ? m : v);
-    return `${joins.name} would join the ${plural(famName(sim, stays.familyId))}.`;
+    const d = dowryFor(sim, joins.familyId, stays.familyId);
+    const gap = classGap(sim, v.familyId, m.familyId);
+    return `${joins.name} would join the ${plural(famName(sim, stays.familyId))}${d ? `, with a dowry of ${d} ◎` : ''}.${v.familyId !== m.familyId ? ` The families would grow closer${gap ? ` (a match ${gap === 2 ? 'far ' : ''}across classes)` : ''}.` : ''}`;
   };
   const law = sim.s.policies.residence;
   const comesIn = law === 'larger' || (law === 'husband') === v.male;
@@ -433,11 +439,14 @@ export function wed(sim: Sim, a: Villager, b: Villager) {
   const groom = a.male ? a : b, bride = a.male ? b : a;
   const brideName = sim.fullName(bride), groomName = sim.fullName(groom);
   const [stays, joins] = joiner(sim, groom, bride);
+  const fromFam = joins.familyId;
   joins.familyId = stays.familyId;
+  const dowry = marriageTies(sim, fromFam, stays.familyId);
   groom.spouseId = bride.id; bride.spouseId = groom.id;
   groom.mood = Math.min(100, groom.mood + 10); bride.mood = Math.min(100, bride.mood + 10);
   moveTo(sim, [joins], sim.bById(stays.homeId)!);
-  const text = joins === bride ? `${groomName} marries ${brideName}.` : `${groomName} marries ${brideName} and joins the ${plural(famName(sim, stays.familyId))}.`;
+  const text = (joins === bride ? `${groomName} marries ${brideName}.` : `${groomName} marries ${brideName} and joins the ${plural(famName(sim, stays.familyId))}.`)
+    + (dowry > 0 ? ` The ${plural(famName(sim, fromFam))} send a dowry of ${dowry} ◎.` : '');
   sim.log(text, rolesOf(sim, groom).length > 0 || rolesOf(sim, bride).length > 0);
   sim.s.stats.notes.push(text);
   sim.assignJobs();
