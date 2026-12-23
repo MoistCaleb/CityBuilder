@@ -34,6 +34,8 @@ const JOB_PLURAL: Partial<Record<Job, string>> = {
 };
 /** Poor relief: silver alms per member of a poor family, each season (the law's real cost). */
 const ALMS_PER_HEAD = 1.5;
+/** Pay rise: when the treasury holds more than this many seasons of wages, a share of the excess is paid out as higher wages. */
+const SURPLUS_SEASONS = 3, SURPLUS_SHARE = 0.3, RISE_MAX = 0.6;
 /** Without relief, a family may owe the store this much per member before it goes hungry. */
 const DEBT_PER_HEAD = 6;
 /** Hearth tax per household, once a year (end of spring). */
@@ -250,7 +252,15 @@ export function economySeason(sim: Sim, winterWood: number) {
     due.push({ v, w: fullWage(sim, v) * Math.min(1, v.workT / FULL_WORK_SECS) });
   }
   const bill = due.reduce((a, d) => a + d.w, 0);
-  const share = bill > 0 ? Math.min(1, s.treasury / bill) : 1;
+  let share = bill > 0 ? Math.min(1, s.treasury / bill) : 1;
+  // Pay rise: silver the treasury doesn't need (beyond a few seasons of wages) goes back to the workers.
+  const surplus = s.treasury - SURPLUS_SEASONS * bill;
+  let rise = 0;
+  if (bill > 1 && surplus > 0) {
+    rise = Math.min(surplus * SURPLUS_SHARE, bill * RISE_MAX);
+    share = 1 + rise / bill;
+    notes.push(`The treasury is full: wages were raised ${Math.round((share - 1) * 100)}% this season.`);
+  }
   const unpaidIds = new Set<number>();
   for (const { v, w } of due) {
     const f = fam(v);
