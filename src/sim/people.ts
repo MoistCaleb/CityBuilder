@@ -5,6 +5,7 @@ import type { Sim } from './sim';
 import { familyTier } from './economy';
 import { onLawChange } from './power';
 import { branchFamilies, newcomers } from './lineage';
+import { gatherHouseholds } from './care';
 import { ALLY, classGap, dowryFor, marriageTies, tie } from './kinship';
 import type { Building, Card, Family, PolicyKey, Trade, Villager } from './types';
 import { TRADES } from './types';
@@ -60,7 +61,7 @@ function emptyHouse(sim: Sim) {
 }
 
 /** Moves people to another house. Anyone indoors steps out first so they walk over. */
-function moveTo(sim: Sim, people: Villager[], house: Building) {
+export function moveTo(sim: Sim, people: Villager[], house: Building) {
   for (const v of people) {
     if (v.inside) {
       const old = sim.bById(v.homeId);
@@ -267,6 +268,7 @@ export function spring(sim: Sim) {
   settleCouples(sim);
   branchFamilies(sim);
   newcomers(sim);
+  gatherHouseholds(sim);
 }
 
 /** Children of 12 start learning the family trade from a parent or relative who knows it. */

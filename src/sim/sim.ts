@@ -19,6 +19,7 @@ import { allies, feuds } from './kinship';
 import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from './ambitions';
 import { propertyNewGame } from './property';
 import { debtsOf } from './finance';
+import { retired } from './care';
 import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
 import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
@@ -554,6 +555,7 @@ export class Sim {
       if (v.job === 'envoy' || v.job === 'trader') continue;
       if (v.masterId != null && this.vById(v.masterId)?.alive) { apprentices.push(v); continue; }
       if (v.age < LIFE.adult) { this.setJob(v, 'child', v.homeId); continue; }
+      if (retired(this, v)) { this.setJob(v, 'gardener', v.homeId); continue; } // the old tend the garden; the family keeps them
       pool.push(v);
     }
     const taken = new Set<number>();
@@ -1289,7 +1291,7 @@ export class Sim {
     const job = v.masterId != null && master ? `Apprentice ${v.job === 'child' || v.job === 'gardener' ? '' : ''}to ${master.name}`.replace('  ', ' ')
       : v.job === 'baker' ? (v.name === 'Bren' && v.familyId === 1 ? 'Master baker' : 'Baker')
         : v.job === 'miller' ? (this.bById(v.jobB)?.kind === 'house' ? 'Miller (hand quern)' : 'Miller')
-          : v.job === 'child' ? 'Child' : v.job === 'envoy' ? 'Traveling' : v.job === 'trader' ? 'Trading in Eastmere' : v.job ? v.job[0].toUpperCase() + v.job.slice(1) : 'Idle';
+          : v.job === 'child' ? 'Child' : v.job === 'gardener' && retired(this, v) ? 'Retired (tends the garden)' : v.job === 'envoy' ? 'Traveling' : v.job === 'trader' ? 'Trading in Eastmere' : v.job ? v.job[0].toUpperCase() + v.job.slice(1) : 'Idle';
     const skills = Object.fromEntries(TRADES.map((t) => [t, Math.round(v.skills[t])])) as VillagerView['skills'];
     const roles = info.roles.get(v.id) ?? [];
     return {

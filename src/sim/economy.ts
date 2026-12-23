@@ -6,6 +6,7 @@
 // so the ledger always adds up to the change in the treasury.
 import { propertySeason } from './property';
 import { financeSeason } from './finance';
+import { careSeason } from './care';
 import type { Sim } from './sim';
 import type { Family, Job, Ledger, PriceGood, Trade, Villager } from './types';
 import { EAT, JOB_TRADE, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
@@ -376,6 +377,7 @@ export function economySeason(sim: Sim, winterWood: number) {
   }
 
   propertySeason(sim, notes); // rent; in autumn, house sales
+  careSeason(sim, notes); // kin help families with no earner (before anyone borrows)
   financeSeason(sim, notes); // apprentice fees, loans
 
   // Close the books: the summary line, and where trade/tools stand so next season starts from zero.

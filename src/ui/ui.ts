@@ -319,7 +319,7 @@ export class UI {
       return `<div class="jrow cat-${JOB_CAT[r.job]}"><span class="jn">${i + 1}.</span><span class="jl">${JOB_LABEL[r.job]}</span>${count}
         <button data-act="jobup" data-v="${r.job}" ${i === 0 ? 'disabled' : ''} title="Higher">▲</button><button data-act="jobdown" data-v="${r.job}" ${i === n - 1 ? 'disabled' : ''} title="Lower">▼</button></div>`;
     }).join('');
-    const idle = s.villagers.filter((v) => v.job === 'gardener').length;
+    const idle = s.villagers.filter((v) => v.job === 'gardener' && v.age < 64).length;
     return `${rows}<div class="note">Jobs at the top are filled first; a job takes all the workers it wants before the next gets any. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}.</div>`;
   }
 
