@@ -483,7 +483,13 @@ Goal: make family wealth real with the smallest change to how the town already w
   - **Council:** the ruling family plus the next two by standing. Laws tab shows each seat's ▲/▼ reaction to every option (by tier: the rich like low tax and no relief, the poor want relief and fair wages; a law change moves council favor ±20, the ruler's ×1.5). Favor (−50..50, fades 20%/season) adds ±10 mood to the family.
   - **Feasts and gifts:** in autumn a family with silver to spare (> 20 + 6 a head) may hold a harvest feast (town mood +4) or give silver to the treasury; both earn renown (fades 3%/season). The silver goes to the treasury, so the money supply is kept.
   - **Ruling family:** the top family by standing; a rival must stand 15% higher at year's end to take over (chronicle). 30-year bot runs: leadership changes 1–3 times.
-  - Next: the commons (families off the council) with an unrest meter, petitions, strikes and uprisings (section 9).
+- **Wages rebalanced [DECIDED, 2026-12-23]:** take-home for a skilled worker ≈ low 11 (one adult), fair 16 (an adult and a child), generous 21 (an adult and two children). Pay by skill: novice 80%, skilled ~100%, master ~135%. Poverty comes from big families, unskilled workers, lost breadwinners and dear bread.
+- **Shortage staffing:** when bread or firewood runs low, each working bakehouse (and mill, if flour is short) and woodcutter gets one worker before the Work list, so fields can't take everyone while the town starves.
+- **The commons and unrest [DECIDED, built 2026-12-23]** (src/sim/unrest.ts), first slice of section 9:
+  - **The commons** = families with no council seat. The Laws tab shows their reaction (✊ Commons ▲▼) and an unrest bar; ✊ in the top bar when they grumble.
+  - **Unrest (0–100)** rises from hunger, poverty, laws they resent, unpaid wages, the richest far above the rest, and low spirits; it falls 5 a season (more with poor relief or a feast).
+  - **Escalation:** 25 grumbling (chronicle) → 45 petition card (grant their law or alms, or refuse) → 65 strike (commons workers down tools for a season) → 85 uprising card: back the commons (the rulers fall, half their silver is shared out, the commons' leading family takes the seat), back the rulers (put down, someone hurt, lasting hatred) or broker a deal (treasury pays). At most one rising every two years; a petition and a strike at most once a year each.
+  - Bot runs: well-run towns stay calm; a town with no relief that refuses every petition sees strikes and 2–4 risings in 30 years.
 - **Pay rise [DECIDED, 2026-12-23]:** when the treasury holds more than 3 seasons of wages, 30% of the excess is paid out as higher wages that season (at most +60%), with a summary line. Silver the town doesn't need goes back to working families. Bot runs (25 years): relief off 19–22 people, relief on 26–31.
 
 ### 11.11 Service buildings [DECIDED]
