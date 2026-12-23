@@ -505,7 +505,13 @@ Goal: make family wealth real with the smallest change to how the town already w
   - In autumn a family with silver to spare (45 ◎ plus 15 + 5 a head left over) may buy its own house from the town, or, owning its home, buy another town house to let and become a landlord. One sale a year.
   - Each house owned adds 5 standing. Commons families paying rent to council families feeds unrest ("rent to the rich").
   - House card shows owner and rent; Families tab shows houses owned and let.
-  - Still to come (agreed, in order): apprentice fees and loans, heads' ambitions and requests, care for widows, orphans and elders inside the family.
+- **Ambitions and requests [DECIDED, built 2026-12-23]** (src/sim/ambitions.ts):
+  - Each family cares for **silver, a say in the town, its craft or its kin**, from its head's traits (Shrewd/Hardworking → silver; Stubborn/Charming → power; Clever/Steady/Strong/Gruff → craft; Kind/Cheerful/Devout/Frail → kin), else from its wealth. Silver-minded families save (no feasts) and buy houses more readily; power-minded ones feast more; kin-minded ones prefer feasts to gifts.
+  - Each spring (60%) one family may bring a **request card**: a healer's hut (someone sick), a well near their house, a new house (crowded), another building for their trade (craft), a lower tax or fair wages (silver/power), poor relief (kin). Promise or refuse: a kept promise (within 2 years) +20 favor and some renown; a refusal −10; a broken promise −25 and a chronicle line. Families tab shows ambition and open promises.
+- **Apprentice fees and loans [DECIDED, built 2026-12-23]** (src/sim/finance.ts):
+  - A family whose child learns from another family's master pays that family 2 ◎ a season.
+  - A family with under 2 ◎ a head may borrow (up to 30 ◎, 6 a head) from the family best able to lend; 5% interest a season; repaid from half of what it can spare. Six seasons unpaid: the lender takes a house the debtor owns, or writes it off, and the families feud (−45). Debts die with either line. Lending adds standing (15% of what is owed); commons owing council families feeds unrest ("debts to the rich").
+- Still to come: care inside the family (widows, orphans, elders fed by working kin first).
 - **Pay rise [DECIDED, 2026-12-23]:** when the treasury holds more than 3 seasons of wages, 30% of the excess is paid out as higher wages that season (at most +60%), with a summary line. Silver the town doesn't need goes back to working families. Bot runs (25 years): relief off 19–22 people, relief on 26–31.
 
 ### 11.11 Service buildings [DECIDED]
