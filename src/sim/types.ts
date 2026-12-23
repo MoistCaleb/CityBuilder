@@ -187,6 +187,7 @@ export interface Family {
   garden: number; // vegetables the family grew this season (sold on market day)
   earned: number; spent: number; // last season, for the Families tab
   renown?: number; // standing earned by feasts and gifts; fades slowly (power.ts)
+  branchOf?: number; // the family this one split from (lineage.ts)
   favor?: number; // −50..50: how the family feels about the town's leadership and laws (power.ts)
 }
 

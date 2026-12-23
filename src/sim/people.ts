@@ -4,6 +4,7 @@ import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS,
 import type { Sim } from './sim';
 import { familyTier } from './economy';
 import { onLawChange } from './power';
+import { branchFamilies, newcomers } from './lineage';
 import type { Building, Card, Family, PolicyKey, Trade, Villager } from './types';
 import { TRADES } from './types';
 
@@ -263,6 +264,8 @@ export function spring(sim: Sim) {
   masterCard(sim);
   marriages(sim);
   settleCouples(sim);
+  branchFamilies(sim);
+  newcomers(sim);
 }
 
 /** Children of 12 start learning the family trade from a parent or relative who knows it. */
