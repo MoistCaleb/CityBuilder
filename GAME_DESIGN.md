@@ -490,6 +490,11 @@ Goal: make family wealth real with the smallest change to how the town already w
   - **Unrest (0–100)** rises from hunger, poverty, laws they resent, unpaid wages, the richest far above the rest, and low spirits; it falls 5 a season (more with poor relief or a feast).
   - **Escalation:** 25 grumbling (chronicle) → 45 petition card (grant their law or alms, or refuse) → 65 strike (commons workers down tools for a season) → 85 uprising card: back the commons (the rulers fall, half their silver is shared out, the commons' leading family takes the seat), back the rulers (put down, someone hurt, lasting hatred) or broker a deal (treasury pays). At most one rising every two years; a petition and a strike at most once a year each.
   - Bot runs: well-run towns stay calm; a town with no relief that refuses every petition sees strikes and 2–4 risings in 30 years.
+- **New families [DECIDED, built 2026-12-23]** (src/sim/lineage.ts):
+  - **Branches:** each spring a family of 8+ living members may put out a branch: a married couple (not the head or heir) already in a house of their own takes a new surname and ~60% of their share of the family silver, and remembers its parent family (`branchOf`, for alliances later). One a year.
+  - **Newcomers:** each spring, if a house stands empty and the town is content (mood ≥ 50, nobody hungry, the commons not petitioning), a family from the road may settle (40%): a couple with a trade and some skill, up to two children, 10–35 ◎.
+  - At most 9 living families. Bot runs (30 years): 8–9 families and 28–53 people, where before towns shrank to 3–5 families.
+  - Still to come (agreed, in order): marriage (dowries, matches within a class, alliances and feuds), houses and rent, apprentice fees and loans, heads' ambitions and requests, care for widows, orphans and elders inside the family.
 - **Pay rise [DECIDED, 2026-12-23]:** when the treasury holds more than 3 seasons of wages, 30% of the excess is paid out as higher wages that season (at most +60%), with a summary line. Silver the town doesn't need goes back to working families. Bot runs (25 years): relief off 19–22 people, relief on 26–31.
 
 ### 11.11 Service buildings [DECIDED]
