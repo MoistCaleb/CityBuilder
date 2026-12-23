@@ -42,6 +42,7 @@ export const DEFS: Record<Kind, Def> = {
   // Tools chain (src/sim/industry.ts) — numbers are starting values for that work to tune
   diggings: { label: 'Bog iron diggings', w: 5, d: 5, cost: 5, work: 15, slots: 2, quota: 1, desc: 'Digs iron ore out of the wet ground. Slow, muddy work.' },
   charcoal: { label: 'Charcoal pile', w: 4, d: 4, cost: 5, work: 10, slots: 1, desc: 'Burns wood slowly into charcoal for smelting and smithing.' },
+  silvermine: { label: 'Silver mine', w: 5, d: 5, cost: 25, work: 40, slots: 2, quota: 2, desc: 'Miners dig silver ore and refine it with charcoal at the mine. The silver goes to the treasury. Every vein runs out in the end.' },
   bloomery: { label: 'Bloomery', w: 4, d: 4, cost: 15, work: 30, slots: 2, quota: 1, desc: 'Smelts ore with charcoal into iron.' },
   smithy: { label: 'Smithy', w: 5, d: 4, cost: 20, work: 30, slots: 2, quota: 1, desc: 'Forges iron and wood into tools. A good smith makes tools that last.' },
   // Services (src/sim/services.ts)
@@ -50,11 +51,11 @@ export const DEFS: Record<Kind, Def> = {
   healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'A healer cares for the sick and helps at births for houses within 40 m. A skilled healer saves more lives.' },
 };
 
-export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'well', 'cemetery', 'healer'];
+export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer'];
 /** Build menu groups. */
 export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
   { label: 'Homes & food', kinds: ['house', 'field', 'mill', 'bakehouse', 'storehouse'] },
-  { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy'] },
+  { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
   { label: 'Services', kinds: ['well', 'cemetery', 'healer'] },
 ];
 

@@ -27,11 +27,13 @@ export const APPRENTICE_SHARE = 1 / 3;
 /** Skill used for jobs without a trade (diggers, burners, gravediggers). */
 const PLAIN_SKILL = 40;
 /** Jobs the treasury pays for (gardeners, children, envoys and traders earn nothing here). */
-const PAID_JOBS: Job[] = ['baker', 'miller', 'farmer', 'woodcutter', 'builder', 'digger', 'burner', 'smelter', 'smith', 'gravedigger', 'healer'];
+const PAID_JOBS: Job[] = ['baker', 'miller', 'farmer', 'woodcutter', 'builder', 'digger', 'burner', 'smelter', 'smith', 'gravedigger', 'healer', 'miner'];
 const JOB_PLURAL: Partial<Record<Job, string>> = {
   baker: 'bakers', miller: 'millers', farmer: 'farmers', woodcutter: 'woodcutters', builder: 'builders', digger: 'ore diggers',
-  burner: 'charcoal burners', smelter: 'smelters', smith: 'smiths', gravedigger: 'gravediggers', healer: 'healers',
+  burner: 'charcoal burners', smelter: 'smelters', smith: 'smiths', gravedigger: 'gravediggers', healer: 'healers', miner: 'silver miners',
 };
+/** Poor relief: silver alms per member of a poor family, each season (the law's real cost). */
+const ALMS_PER_HEAD = 1.5;
 /** Hearth tax per household, once a year (end of spring). */
 export const TAX: Record<'none' | 'low' | 'high', number> = { none: 0, low: 5, high: 12 };
 /** Prices: how many seasons of eating the town wants in store; price = base × clamp(need ÷ stock, ½, 3), smoothed. */
@@ -56,7 +58,7 @@ const MARKET_RESERVE = 1;
 
 // ------------------------------------------------------------------ helpers
 const r1 = (x: number) => Math.round(x * 10) / 10;
-const emptyLedger = (): Ledger => ({ wages: 0, food: 0, firewood: 0, tools: 0, tax: 0, relief: 0, market: 0, trade: 0 });
+const emptyLedger = (): Ledger => ({ wages: 0, food: 0, firewood: 0, tools: 0, tax: 0, relief: 0, market: 0, trade: 0, mined: 0 });
 const plural = (name: string) => (/(s|sh|ch|x)$/.test(name) ? name + 'es' : name + 's');
 const num = (s: Sim['s'], k: string) => (typeof s.flags[k] === 'number' ? (s.flags[k] as number) : 0);
 const ids = (s: Sim['s'], k: string) => new Set(String(s.flags[k] ?? '').split(',').filter(Boolean).map(Number));
@@ -142,7 +144,8 @@ function openBooks(sim: Sim) {
   // Trade and tools are booked during the season; keep what came in since the last close.
   const trade = r1(s.ledger.trade - num(s, 'ledgerTrade0'));
   const tools = r1(s.ledger.tools - num(s, 'ledgerTools0'));
-  s.ledger = { ...emptyLedger(), trade, tools };
+  const mined = r1((s.ledger.mined ?? 0) - num(s, 'ledgerMined0'));
+  s.ledger = { ...emptyLedger(), trade, tools, mined };
   for (const f of s.families) {
     f.earned = 0;
     f.spent = num(s, `toolSpent${f.id}`);
@@ -325,22 +328,38 @@ export function economySeason(sim: Sim, winterWood: number) {
     maybeLeave(sim);
   }
 
+  // Poor relief costs silver: alms to every poor family, on top of the food it was given.
+  if (s.policies.relief === 'yes') {
+    const given: string[] = [];
+    let total = 0;
+    for (const f of s.families) {
+      const n = members(sim, f).length;
+      if (!n || familyTier(sim, f) !== 'poor') continue;
+      const a = -pay(sim, f, -ALMS_PER_HEAD * n, 'relief');
+      if (a > 0) { total += a; given.push(plural(f.name)); }
+    }
+    if (total >= 0.5) notes.push(`Poor relief: ${Math.round(total)} ◎ in alms to the ${given.slice(0, 2).join(' and the ')}${given.length > 2 ? ` and ${given.length - 2} more` : ''}.`);
+  }
+
   // Close the books: the summary line, and where trade/tools stand so next season starts from zero.
   const L = s.ledger;
   const delta = r1(s.treasury - num(s, 'treasury0'));
   const parts: string[] = [];
   const add = (label: string, x: number) => { if (Math.abs(x) >= 0.5) parts.push(`${label} ${x > 0 ? '+' : '−'}${Math.round(Math.abs(x))}`); };
   add('wages', L.wages);
-  add('food & firewood', L.food + L.firewood + L.relief);
+  add('food & firewood', L.food + L.firewood);
+  add('poor relief', L.relief);
   add('market day', L.market);
   add('taxes', L.tax);
   add('tools', L.tools);
   add('trade', L.trade);
+  add('silver mined', L.mined);
   const change = Math.round(delta) === 0 ? 'unchanged' : `${delta > 0 ? '+' : '−'}${Math.round(Math.abs(delta))}`;
   s.stats.notes.push(`Treasury ${change}${parts.length ? ` (${parts.join(', ')})` : ''}.`);
   s.stats.notes.push(...notes.slice(0, 2));
   s.flags.ledgerTrade0 = L.trade;
   s.flags.ledgerTools0 = L.tools;
+  s.flags.ledgerMined0 = L.mined;
   if ((globalThis as { DEBUG_ECON?: boolean }).DEBUG_ECON) debugWork(sim, due);
 }
 

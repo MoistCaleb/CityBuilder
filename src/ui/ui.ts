@@ -10,15 +10,15 @@ import { tradeHtml } from './tradeUi';
 
 const JOB_LABEL: Record<WorkJob, string> = {
   healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
-  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers',
+  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers', miner: 'Silver miners',
 };
 /** Work list categories, matching the build bar's groups. */
 const JOB_CAT: Record<WorkJob, 'food' | 'wood' | 'serv' | 'build'> = {
-  farmer: 'food', miller: 'food', baker: 'food', woodcutter: 'wood', smith: 'wood', smelter: 'wood', burner: 'wood', digger: 'wood',
+  farmer: 'food', miller: 'food', baker: 'food', woodcutter: 'wood', smith: 'wood', smelter: 'wood', burner: 'wood', digger: 'wood', miner: 'wood',
   healer: 'serv', gravedigger: 'serv', builder: 'build',
 };
 /** Short build-bar labels so a group fits in one row on the phone. */
-const SHORT: Partial<Record<Kind, string>> = { field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer' };
+const SHORT: Partial<Record<Kind, string>> = { silvermine: 'Silver mine', field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer' };
 const $ = (id: string) => document.getElementById(id)!;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Quality word for a skill level: bread quality for baking, a rank for other trades. */

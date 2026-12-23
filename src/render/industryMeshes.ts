@@ -13,7 +13,10 @@ const ironMat = new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.5
 const glowBase = new THREE.MeshStandardMaterial({ color: 0x3a1a0a, emissive: 0xff7a20, emissiveIntensity: 0 });
 
 interface Extra { smoke: THREE.Mesh[]; smokeY: number; glow?: THREE.MeshStandardMaterial }
-const KINDS = new Set(['diggings', 'charcoal', 'bloomery', 'smithy']);
+const KINDS = new Set(['diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine']);
+const rockMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x6f6a64, roughness: 1, flatShading: true }));
+const silverOreMat = withSnow(new THREE.MeshStandardMaterial({ color: 0xa9adb2, roughness: 0.6, metalness: 0.3, flatShading: true }));
+const darkMat = new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 1 });
 
 function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, ctx: MeshCtx, x: number, y: number, z: number) {
   const m = new THREE.Mesh(geo, mat);
@@ -62,6 +65,20 @@ export function makeIndustryMesh(b: Building, ctx: MeshCtx): boolean {
         log.castShadow = true; ctx.body.add(log);
       }
       extra = addSmoke(ctx, 0, 1.2, -0.2);
+      break;
+    }
+    case 'silvermine': {
+      // A rocky mound with a timbered adit, a pale ore heap and a small refining hearth.
+      const mound = mesh(new THREE.SphereGeometry(2.3, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), rockMat, ctx, 0, 0, -0.7);
+      mound.scale.set(1, 0.85, 0.8);
+      box(1.1, 1.3, 0.2, darkMat, 0, 0.65, 1.0); // the adit's dark mouth
+      box(0.18, 1.6, 0.18, mats.wood, -0.7, 0.8, 1.1); box(0.18, 1.6, 0.18, mats.wood, 0.7, 0.8, 1.1);
+      box(1.7, 0.2, 0.25, mats.wood, 0, 1.65, 1.1); // lintel
+      mesh(new THREE.ConeGeometry(0.75, 0.7, 6), silverOreMat, ctx, 1.5, 0.35, 1.3); // ore heap
+      mesh(new THREE.CylinderGeometry(0.45, 0.6, 0.8, 7), clayMat, ctx, -1.6, 0.4, 1.3); // refining hearth
+      const glow = glowBase.clone();
+      box(0.35, 0.3, 0.1, glow, -1.6, 0.35, 1.88);
+      extra = { ...addSmoke(ctx, -1.6, 1.1, 1.3, 2), glow };
       break;
     }
     case 'bloomery': {

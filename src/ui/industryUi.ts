@@ -15,6 +15,13 @@ export function industryBuildingLines(b: Building, s: UIState): string[] {
       return [`Digs ore → store <span class="dim">(store: ${n(st.ore)} ore)</span>`];
     case 'charcoal':
       return [`Wood ${n(b.inp.wood)} → Charcoal ${n(g.charcoal)} <span class="dim">(store: ${n(st.charcoal)})</span>`];
+    case 'silvermine': {
+      const left = Math.max(0, 600 - b.made);
+      return [
+        `Ore ${n(b.inp.ore)} · Charcoal ${n(b.inp.charcoal)} → silver for the treasury`,
+        `Vein: <b>${Math.round((left / 600) * 100)}%</b> left${left < 150 ? ' <span class="low">(running out)</span>' : ''} · ${n(b.made)} ore dug`,
+      ];
+    }
     case 'bloomery':
       return [`Ore ${n(b.inp.ore)} · Charcoal ${n(b.inp.charcoal)} → Iron ${n(g.iron)} <span class="dim">(store: ${n(st.iron)})</span>`];
     case 'smithy': {

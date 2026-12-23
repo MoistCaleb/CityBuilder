@@ -118,8 +118,8 @@ export const LAWS = {
     high: { label: 'High hearth tax', desc: 'Fills the treasury; poor families feel it first.' },
   },
   relief: {
-    yes: { label: 'Poor relief', desc: 'Families who cannot pay still get fed from the town store.' },
-    no: { label: 'No poor relief', desc: 'Families who cannot pay go hungry. Cheaper, harsher.' },
+    yes: { label: 'Poor relief', desc: 'Poor families are fed and get alms: 1.5 ◎ a head each season from the treasury.' },
+    no: { label: 'No poor relief', desc: 'Saves the silver. Families who cannot pay go hungry.' },
   },
 } as const;
 

@@ -7,12 +7,13 @@ export const GOODS: Good[] = ['wheat', 'flour', 'wood', 'veg', 'ore', 'charcoal'
 /** Bread is tracked by quality: [crude, fine, masterwork]. */
 export type BreadQ = [number, number, number];
 export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'woodcutter'
-  | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' // tools chain (src/sim/industry.ts)
+  | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' | 'silvermine' // tools chain and silver (src/sim/industry.ts)
   | 'well' | 'cemetery' | 'healer'; // services (src/sim/services.ts)
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
   | 'digger' | 'burner' | 'smelter' | 'smith' // tools chain
   | 'gravedigger' | 'healer' // services
-  | 'trader'; // carries goods to and from Eastmere (trade.ts)
+  | 'trader' // carries goods to and from Eastmere (trade.ts)
+  | 'miner'; // silver mine
 /** Skills grow with work and are taught master → apprentice. */
 export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building' | 'smithing' | 'healing';
 export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building', 'smithing', 'healing'];
@@ -57,10 +58,10 @@ export interface Grave {
 
 /** Laws the player sets (6: policies run the masses). */
 /** Jobs the player can rank (everyone else gardens, plays or follows a master). */
-export type WorkJob = 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger';
+export type WorkJob = 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner';
 // Every workplace stands idle when it has nothing to do (enough in store, or nothing to work with),
 // so its workers drop down the list; whoever is left tends their gardens.
-export const DEFAULT_JOB_ORDER: WorkJob[] = ['healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'woodcutter', 'smith', 'smelter', 'burner', 'digger'];
+export const DEFAULT_JOB_ORDER: WorkJob[] = ['healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
 /** One row of the Work list: workers now and places that want workers. */
 export interface WorkRow { job: WorkJob; workers: number; places: number }
 
@@ -78,7 +79,7 @@ export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'tax' | 'relief'
 /** Goods with a market price, in silver (◎) per unit. bread0..2 = crude/fine/masterwork; tool0..2 likewise. */
 export type PriceGood = 'wheat' | 'flour' | 'veg' | 'wood' | 'ore' | 'charcoal' | 'iron' | 'bread0' | 'bread1' | 'bread2' | 'tool0' | 'tool1' | 'tool2';
 /** Treasury money flows last season, signed from the treasury's side (+ in, − out). */
-export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number }
+export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number }
 /** Goods that can be traded with Eastmere. */
 export type TradeGood = 'wheat' | 'flour' | 'bread' | 'veg' | 'wood' | 'ore' | 'iron' | 'tools';
 /** A standing order: qty > 0 buy from Eastmere, < 0 sell to Eastmere. A trader carries it on the next trip. */
@@ -133,9 +134,10 @@ export type Step =
 
 export type WorkOp = 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' | 'garden'
   | 'dig' | 'burn' | 'smelt' | 'forge' // tools chain
+  | 'mine' | 'refine' // silver
   | 'bury' | 'heal' | 'tend-graves'; // services
 /** Work done indoors: the worker is hidden while doing it. */
-export const INDOOR_OPS: WorkOp[] = ['batch', 'smelt', 'forge', 'heal'];
+export const INDOOR_OPS: WorkOp[] = ['batch', 'smelt', 'forge', 'heal', 'refine'];
 
 export interface Villager {
   id: number;

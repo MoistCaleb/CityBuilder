@@ -36,7 +36,10 @@ const WOOD_KEEP = 15;
 const INSIDE: Step = { t: 'wait', secs: 1.5, hide: true };
 const QN = ['crude', 'fine', 'masterwork'] as const;
 const sum = (q: BreadQ | undefined) => (q ? q[0] + q[1] + q[2] : 0);
-const CHAIN = new Set(['diggings', 'charcoal', 'bloomery', 'smithy']);
+const CHAIN = new Set(['diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine']);
+/** Silver: a dig brings up ore (less as the vein runs out); ore + charcoal refined at the mine give silver for the treasury. */
+export const MINE = { secs: 12, ore: 3, vein: 600, pile: 30 };
+export const REFINE = { ore: 6, charcoal: 2, silver: 2, secs: 16 };
 
 const workers = (sim: Sim) => sim.present().filter((v) => v.age >= LIFE.adult);
 /** How many spare tools the smiths aim to keep in store. */
@@ -48,6 +51,7 @@ export function industryIdle(sim: Sim, b: Building): string | null {
   if (b.kind === 'charcoal' && st.charcoal >= ENOUGH.charcoal && !b.inp.wood) return 'Enough charcoal in store';
   if (b.kind === 'bloomery' && st.iron >= ENOUGH.iron && !((b.inp.ore ?? 0) >= SMELT.ore && (b.inp.charcoal ?? 0) >= SMELT.charcoal)) return 'Enough iron in store';
   if (b.kind === 'smithy' && sum(st.tools) >= spareTarget(sim) && !((b.inp.iron ?? 0) >= FORGE.iron)) return 'Enough tools in store';
+  if (b.kind === 'silvermine' && veinLeft(b) <= 0 && (b.inp.ore ?? 0) < REFINE.ore) return 'The vein is worked out';
   return null;
 }
 const goods = (b: Building) => (b.out.goods ??= {});
@@ -90,6 +94,7 @@ export function planIndustry(sim: Sim, v: Villager, b: Building | undefined): bo
     case 'burner': return planBurn(sim, v, b);
     case 'smelter': return planSmelt(sim, v, b);
     case 'smith': return planForge(sim, v, b);
+    case 'miner': return planMine(sim, v, b);
   }
   return false;
 }
@@ -118,6 +123,22 @@ export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | un
       b.made += SMELT.out;
       return true;
     }
+    case 'mine': {
+      const n = Math.min(Math.max(1, Math.round(MINE.ore * Math.min(1, veinLeft(b) / (MINE.vein * 0.3)))), veinLeft(b));
+      b.inp.ore = (b.inp.ore ?? 0) + n;
+      b.made += n;
+      if (veinLeft(b) <= 0) sim.log(`The ${b.name.toLowerCase()} is worked out: the vein is gone.`, true);
+      return true;
+    }
+    case 'refine': {
+      if ((b.inp.ore ?? 0) < REFINE.ore || (b.inp.charcoal ?? 0) < REFINE.charcoal) return true;
+      b.inp.ore! -= REFINE.ore; b.inp.charcoal! -= REFINE.charcoal;
+      s.treasury = Math.round((s.treasury + REFINE.silver) * 10) / 10;
+      s.ledger.mined = Math.round(((s.ledger.mined ?? 0) + REFINE.silver) * 10) / 10;
+      s.flags[`silverWon${b.id}`] = ((s.flags[`silverWon${b.id}`] as number) ?? 0) + REFINE.silver; // for the card
+      if (!s.flags.firstSilver) { s.flags.firstSilver = true; sim.log(`${sim.fullName(v)} refines the town's first silver. The treasury grows.`, true); }
+      return true;
+    }
     case 'forge': {
       if (b.kind === 'storehouse') { equipBest(sim, v); return true; }
       if ((b.inp.iron ?? 0) < FORGE.iron || b.inp.wood < FORGE.wood) return true;
@@ -141,6 +162,7 @@ export function assignIndustry(sim: Sim, fill: Fill) {
   // Upstream last: a smith is the most valuable, so the smithy is staffed first.
   for (const b of built('smithy')) fill(b, 'smith', b.quota, bestSmith(sim));
   for (const b of built('bloomery')) fill(b, 'smelter', b.quota);
+  for (const b of built('silvermine')) fill(b, 'miner', b.quota);
   for (const b of built('charcoal')) fill(b, 'burner', b.quota);
   for (const b of built('diggings')) fill(b, 'digger', b.quota);
 }
@@ -276,6 +298,34 @@ function planSmelt(sim: Sim, v: Villager, b: Building): boolean {
     return true;
   }
   b.status = s.stock.ore < needOre ? 'Waiting for ore' : 'Waiting for charcoal';
+  return false;
+}
+
+/** Ore still in the ground at a silver mine. */
+export function veinLeft(b: Building) { return Math.max(0, MINE.vein - b.made); }
+
+function planMine(sim: Sim, v: Villager, b: Building): boolean {
+  const s = sim.s;
+  const ore = b.inp.ore ?? 0, char = b.inp.charcoal ?? 0;
+  if (ore >= REFINE.ore && char >= REFINE.charcoal) {
+    v.plan = [sim.walkB(b), { t: 'work', b: b.id, secs: REFINE.secs / sim.speedFactor(v), op: 'refine' }];
+    b.status = 'Refining silver';
+    return true;
+  }
+  if (ore >= REFINE.ore && s.stock.charcoal >= REFINE.charcoal) {
+    const store = sim.nearestStore(b.x, b.z);
+    const want = Math.min(s.stock.charcoal, REFINE.charcoal * 3);
+    v.plan = [sim.walkB(store), INSIDE, { t: 'take', from: 'stock', want: { charcoal: want } }, sim.walkB(b), INSIDE, { t: 'put', to: b.id }];
+    b.status = 'Fetching charcoal';
+    return true;
+  }
+  if (veinLeft(b) > 0 && ore < MINE.pile) {
+    const [x, z] = besideB(sim, b);
+    v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: MINE.secs / sim.speedFactor(v), op: 'mine' }];
+    b.status = ore >= REFINE.ore ? 'Digging ore (waiting for charcoal to refine)' : 'Digging silver ore';
+    return true;
+  }
+  b.status = veinLeft(b) <= 0 ? 'The vein is worked out' : 'Waiting for charcoal';
   return false;
 }
 

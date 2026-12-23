@@ -56,7 +56,7 @@ export class Sim {
       flags: { gardenWork: 0 }, bonus: { tools: false, seed: false }, stats: emptyStats(),
       totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0, pins: [],
       policies: { residence: 'husband', inheritance: 'seniority', wages: 'fair', tax: 'low', relief: 'yes', changedYear: 0 }, burials: [], jobOrder: [...DEFAULT_JOB_ORDER],
-      treasury: 0, prices: {} as SimState['prices'], ledger: { wages: 0, food: 0, firewood: 0, tools: 0, tax: 0, relief: 0, market: 0, trade: 0 }, unpaid: 0,
+      treasury: 0, prices: {} as SimState['prices'], ledger: { wages: 0, food: 0, firewood: 0, tools: 0, tax: 0, relief: 0, market: 0, trade: 0, mined: 0 }, unpaid: 0,
       trade: { orders: [], traderId: null, nextTrip: 0, log: [] },
     };
     this.s = s;
@@ -595,6 +595,7 @@ export class Sim {
       smelter: () => { for (const b of built('bloomery')) fill(b, 'smelter', b.quota); },
       burner: () => { for (const b of built('charcoal')) fill(b, 'burner', b.quota); },
       digger: () => { for (const b of built('diggings')) fill(b, 'digger', b.quota); },
+      miner: () => { for (const b of built('silvermine')) fill(b, 'miner', b.quota); },
     };
     for (const job of s.jobOrder) for (round = 1; round <= 2; round++) staff[job]();
     for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
@@ -1193,7 +1194,7 @@ export class Sim {
       farmer: s.season % 4 === 3 ? 0 : quota('field'), woodcutter: quota('woodcutter'),
       builder: Math.min(MAX_BUILDERS, s.buildings.filter((b) => b.built < 1).length * 2),
       gravedigger: built('cemetery').length && s.burials.length ? 1 : 0,
-      smith: quota('smithy'), smelter: quota('bloomery'), burner: quota('charcoal'), digger: quota('diggings'),
+      smith: quota('smithy'), smelter: quota('bloomery'), burner: quota('charcoal'), digger: quota('diggings'), miner: quota('silvermine'),
     };
     const count: Record<string, number> = {};
     for (const v of this.present()) if (v.job && v.masterId == null) count[v.job] = (count[v.job] ?? 0) + 1;
