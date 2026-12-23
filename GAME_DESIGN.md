@@ -511,7 +511,11 @@ Goal: make family wealth real with the smallest change to how the town already w
 - **Apprentice fees and loans [DECIDED, built 2026-12-23]** (src/sim/finance.ts):
   - A family whose child learns from another family's master pays that family 2 ◎ a season.
   - A family with under 2 ◎ a head may borrow (up to 30 ◎, 6 a head) from the family best able to lend; 5% interest a season; repaid from half of what it can spare. Six seasons unpaid: the lender takes a house the debtor owns, or writes it off, and the families feud (−45). Debts die with either line. Lending adds standing (15% of what is owed); commons owing council families feeds unrest ("debts to the rich").
-- Still to come: care inside the family (widows, orphans, elders fed by working kin first).
+- **Care inside the family [DECIDED, built 2026-12-23]** (src/sim/care.ts):
+  - Elders **retire at 64** (unless still teaching an apprentice) and tend the family garden; the family purse feeds them. Card: "Retired (tends the garden)".
+  - Each spring, a household with **nobody of working age** (widow with young children, old people alone) moves in with relatives who have room and an earner: the family's other houses first, then kin families. Orphans already go to relatives (tidyHouseholds).
+  - **Kin care:** a family with no earner and under 4 ◎ a head is helped by its kin families (allies, parent/branch families, families its members were born or married into) before it borrows or needs relief.
+  - With this the family list from 2026-12-23 is done: new families, marriage ties, houses and rent, ambitions and requests, apprentice fees and loans, family care.
 - **Pay rise [DECIDED, 2026-12-23]:** when the treasury holds more than 3 seasons of wages, 30% of the excess is paid out as higher wages that season (at most +60%), with a summary line. Silver the town doesn't need goes back to working families. Bot runs (25 years): relief off 19–22 people, relief on 26–31.
 
 ### 11.11 Service buildings [DECIDED]
