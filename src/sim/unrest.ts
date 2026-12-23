@@ -62,22 +62,23 @@ export function unrestSeason(sim: Sim) {
   u.why = g.sort((a, b) => b[0] - a[0]).filter(([n]) => n >= 2).map(([, w]) => w).slice(0, 3);
   const why = u.why.length ? ` (${u.why.join(', ')})` : '';
 
+  // Each season the angriest action that is due happens: a rising (at most every two years), a strike or a petition (once a year each).
+  if ((u.nextRise ?? 0) > s.season) u.level = Math.min(u.level, STAGE.rise - 1);
   const prev = u.stage;
-  const stage = u.level >= STAGE.rise ? 4 : u.level >= STAGE.strike ? 3 : u.level >= STAGE.petition ? 2 : u.level >= STAGE.grumble ? 1 : 0;
-  u.stage = stage;
-  if (stage <= prev) {
-    if (stage === 0 && prev > 0) sim.log('The commons have settled down.');
-    return;
-  }
-  if (s.cards.some((c) => c.id.startsWith('unrest-'))) return;
-  if (stage === 1) sim.log(`The commons are grumbling${why}.`);
-  if (stage === 2) petitionCard(sim);
-  if (stage === 3) {
+  u.stage = u.level >= STAGE.rise ? 4 : u.level >= STAGE.strike ? 3 : u.level >= STAGE.petition ? 2 : u.level >= STAGE.grumble ? 1 : 0;
+  if (u.stage === 0 && prev > 0) sim.log('The commons have settled down.');
+  if (u.stage === 1 && prev === 0) sim.log(`The commons are grumbling${why}.`);
+  if (u.stage < 2 || s.cards.some((c) => c.id.startsWith('unrest-'))) return;
+  const due = (n?: number) => (n ?? 0) <= s.season;
+  if (u.stage === 4) { u.nextRise = s.season + 8; uprisingCard(sim); return; }
+  if (u.stage === 3 && due(u.nextStrike)) {
+    u.nextStrike = s.season + 4;
     u.strike = s.season + 1;
     sim.log(`The commons down tools for a season${why}.`, true);
     s.stats.notes.push('The commons are on strike next season.');
+    return;
   }
-  if (stage === 4) uprisingCard(sim);
+  if (due(u.nextPetition)) { u.nextPetition = s.season + 4; petitionCard(sim); }
 }
 
 /** Commons workers refuse to work during a strike season. */

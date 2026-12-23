@@ -250,7 +250,7 @@ export interface SimState {
   east: { opinion: number; request: Request | null; married: string | null };
   flags: Record<string, number | boolean | string>;
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
-  unrest?: { level: number; stage: number; why: string[]; strike?: number }; // the commons (unrest.ts)
+  unrest?: { level: number; stage: number; why: string[]; strike?: number; nextRise?: number; nextPetition?: number; nextStrike?: number }; // the commons (unrest.ts)
   bonus: { tools: boolean; seed: boolean };
   stats: SeasonStats;
   totals: { baked: BreadQ; births: number; deaths: number };
