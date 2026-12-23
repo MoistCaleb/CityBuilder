@@ -219,6 +219,16 @@ export interface Card {
   people?: number[]; // villagers this decision is about (they count as key people while it is open)
 }
 
+/** A request a family made of the town and the town promised (ambitions.ts). */
+export interface FamilyAsk {
+  id: number; familyId: number;
+  kind: 'well' | 'house' | 'build' | 'law';
+  target: string; // house id (well), building kind (build), 'key:value' (law)
+  count: number; // what there was when asked (houses of the family, buildings of the kind)
+  label: string;
+  until: number; // season index by which it must be done
+}
+
 export interface Request {
   need: number;
   reward: 'tools' | 'seed' | 'family';
@@ -252,6 +262,7 @@ export interface SimState {
   east: { opinion: number; request: Request | null; married: string | null };
   flags: Record<string, number | boolean | string>;
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
+  asks?: FamilyAsk[]; // promises the town made to families (ambitions.ts)
   ties?: Record<string, number>; // 'a-b' (a < b) → −100..100: alliance ≥ 40, feud ≤ −40 (kinship.ts)
   unrest?: { level: number; stage: number; why: string[]; strike?: number; nextRise?: number; nextPetition?: number; nextStrike?: number }; // the commons (unrest.ts)
   bonus: { tools: boolean; seed: boolean };
@@ -335,6 +346,7 @@ export interface FamilyView {
   bestSkill: { trade: Trade; skill: number; id: number } | null;
   purse: number; tier: 'poor' | 'comfortable' | 'rich'; net: number; // net = earned − spent last season
   standing: number; favor: number; seat: 'ruler' | 'council' | null; allies: number[]; feuds: number[]; owns: number; rents: number; // houses owned; houses let to others
+  ambition: string; promises: [string, number][]; // what the family cares for; open promises [label, seasons left]
 }
 
 export interface UIState {

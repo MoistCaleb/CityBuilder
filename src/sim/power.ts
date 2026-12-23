@@ -4,6 +4,7 @@ import type { Family, PolicyKey, Villager } from './types';
 import { familyTier, giveToTreasury } from './economy';
 import { CRAFTS, LAWS } from './people';
 import { ALLY, addTie, allies, fadeTies, tie } from './kinship';
+import { ambitionOf } from './ambitions';
 
 /** Seats on the council: the ruling family plus the next ones by standing. */
 export const COUNCIL_SEATS = 3;
@@ -153,8 +154,9 @@ function spendForStanding(sim: Sim) {
   const pop = sim.present().length;
   for (const f of eligible(sim)) {
     const n = members(sim, f).length;
-    if (f.purse < SPARE_BASE + SPARE_PER_HEAD * n || sim.rand() > 0.5) continue;
-    if (sim.rand() < 0.5 && s.flags.feastSeason !== s.season) {
+    const amb = ambitionOf(sim, f);
+    if (amb === 'wealth' || f.purse < SPARE_BASE + SPARE_PER_HEAD * n || sim.rand() > (amb === 'power' ? 0.8 : 0.5)) continue; // the thrifty save
+    if (sim.rand() < (amb === 'kin' ? 0.8 : 0.5) && s.flags.feastSeason !== s.season) {
       const cost = Math.min(Math.round(f.purse * 0.35), 10 + 2 * pop);
       giveToTreasury(sim, f, cost); // the food and ale come from the town store
       f.renown = r1((f.renown ?? 0) + cost * 0.4);

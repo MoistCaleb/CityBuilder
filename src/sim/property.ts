@@ -2,6 +2,7 @@
 import type { Sim } from './sim';
 import type { Building, Family } from './types';
 import { giveToTreasury } from './economy';
+import { ambitionOf } from './ambitions';
 
 /** Rent a tenant family pays its landlord (a family or the town) each season, per house. */
 export const RENT = 2;
@@ -69,7 +70,7 @@ function buyHouses(sim: Sim) {
     .sort((a, b) => b.purse / members(sim, b).length - a.purse / members(sim, a).length);
   for (const f of fams) {
     const n = members(sim, f).length;
-    if (f.purse - HOUSE_PRICE < KEEP_BASE + KEEP_PER_HEAD * n || sim.rand() > 0.5) continue;
+    if (f.purse - HOUSE_PRICE < KEEP_BASE + KEEP_PER_HEAD * n || sim.rand() > (ambitionOf(sim, f) === 'wealth' ? 0.85 : 0.45)) continue;
     const home = houses(sim).find((b) => b.familyId === f.id && b.ownerId == null);
     const target = home ?? houses(sim).find((b) => b.ownerId == null && b.familyId !== f.id);
     if (!target) continue;

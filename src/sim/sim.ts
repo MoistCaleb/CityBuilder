@@ -16,6 +16,7 @@ import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp
 import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, striking, wagesDue } from './economy';
 import { commonsStriking, decideUnrest, unrestMood, unrestNewGame, unrestSeason, commons } from './unrest';
 import { allies, feuds } from './kinship';
+import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from './ambitions';
 import { propertyNewGame } from './property';
 import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
@@ -685,6 +686,7 @@ export class Sim {
     economySeason(this, winterWood); // wages, firewood, taxes, market day, prices
     powerSeason(this); // standing, feasts and gifts, the ruling family
     unrestSeason(this); // the commons: grumbling, petitions, strikes, uprisings
+    asksSeason(this); // promises kept or broken; families' requests
 
     const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
@@ -1088,7 +1090,7 @@ export class Sim {
         s.flags.endless = true;
         break;
       default:
-        if (!decideUnrest(this, cardId, option)) decidePeople(this, cardId, option);
+        if (!decideUnrest(this, cardId, option) && !decideAsk(this, cardId, option)) decidePeople(this, cardId, option);
     }
   }
 
@@ -1270,6 +1272,7 @@ export class Sim {
         purse: Math.floor(f.purse), tier: familyTier(this, f), net: Math.round(f.earned - f.spent),
         standing: standing(this, f), favor: Math.round(f.favor ?? 0), seat: seats.get(f.id) ?? null,
         allies: allies(this, f).map((o) => o.id), feuds: feuds(this, f).map((o) => o.id),
+        ambition: AMBITION_LABEL[ambitionOf(this, f)], promises: promisesFor(this, f.id),
         owns: s.buildings.filter((b) => b.kind === 'house' && b.ownerId === f.id).length,
         rents: s.buildings.filter((b) => b.kind === 'house' && b.ownerId === f.id && b.familyId != null && b.familyId !== f.id).length,
       });
