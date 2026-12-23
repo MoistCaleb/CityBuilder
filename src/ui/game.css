@@ -145,5 +145,3 @@ button:disabled { opacity: 0.4; }
 #people .cat-wood { --cat: #a0785a; }
 #people .cat-serv { --cat: #6fae8c; }
 #people .cat-build { --cat: #7f9ccf; }
-#people .jlegend { display: flex; gap: 10px; flex-wrap: wrap; margin: 2px 0 6px; font-size: 11px; color: var(--dim); }
-#people .jlegend span::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--cat); margin-right: 4px; vertical-align: -1px; }

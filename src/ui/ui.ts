@@ -315,8 +315,7 @@ export class UI {
         <button data-act="jobup" data-v="${r.job}" ${i === 0 ? 'disabled' : ''} title="Higher">▲</button><button data-act="jobdown" data-v="${r.job}" ${i === n - 1 ? 'disabled' : ''} title="Lower">▼</button></div>`;
     }).join('');
     const idle = s.villagers.filter((v) => v.job === 'gardener').length;
-    const legend = `<div class="jlegend"><span class="cat-food">Food</span><span class="cat-wood">Wood &amp; iron</span><span class="cat-serv">Services</span><span class="cat-build">Building</span></div>`;
-    return `${legend}${rows}<div class="note">Jobs at the top are filled first; a job takes all the workers it wants before the next gets any. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}.</div>`;
+    return `${rows}<div class="note">Jobs at the top are filled first; a job takes all the workers it wants before the next gets any. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}.</div>`;
   }
 
   private lawsHtml(s: UIState) {
