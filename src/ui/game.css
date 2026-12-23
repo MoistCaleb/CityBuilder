@@ -174,3 +174,4 @@ button:disabled { opacity: 0.4; }
 .react.pro { color: var(--good, #7fc37f); }
 .react.con { color: var(--bad); }
 #info .good, #people .good { color: var(--good, #7fc37f); }
+.skill.unrest i { background: var(--bad); }

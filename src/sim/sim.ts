@@ -14,7 +14,8 @@ import type {
 } from './types';
 import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp, type WorkRow } from './types';
 import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, striking, wagesDue } from './economy';
-import { council, powerMood, powerNewGame, powerSeason, reaction, standing } from './power';
+import { commonsStriking, decideUnrest, unrestMood, unrestNewGame, unrestSeason, commons } from './unrest';
+import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
 import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
 import {
@@ -98,6 +99,7 @@ export class Sim {
     economyNewGame(this);
     tradeNewGame(this);
     powerNewGame(this);
+    unrestNewGame(this);
     servicesNewGame(this);
     this.queueApprentice();
     this.assignJobs();
@@ -309,7 +311,7 @@ export class Sim {
   private plan(v: Villager) {
     const home = this.bById(v.homeId);
     if (v.job === 'envoy') { v.job = null; this.assignJobs(); return; }
-    if (v.sick > 0 || !this.isWorkHours() || striking(this, v)) {
+    if (v.sick > 0 || !this.isWorkHours() || striking(this, v) || commonsStriking(this, v)) {
       if (!v.inside && home) v.plan = [this.walkB(home), { t: 'enter' }];
       else v.plan = [{ t: 'wait', secs: 3 }];
       return;
@@ -672,12 +674,13 @@ export class Sim {
     if (hungry.size) this.log(`${hungry.size} went hungry this ${SEASONS[season].toLowerCase()}.`);
     economySeason(this, winterWood); // wages, firewood, taxes, market day, prices
     powerSeason(this); // standing, feasts and gifts, the ruling family
+    unrestSeason(this); // the commons: grumbling, petitions, strikes, uprisings
 
     const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
@@ -1075,7 +1078,7 @@ export class Sim {
         s.flags.endless = true;
         break;
       default:
-        decidePeople(this, cardId, option);
+        if (!decideUnrest(this, cardId, option)) decidePeople(this, cardId, option);
     }
   }
 
@@ -1224,6 +1227,7 @@ export class Sim {
       treasury: s.treasury, prices: s.prices, ledger: s.ledger, trade: tradeView(this), wagesDue: wagesDue(this),
       council: council(this).map((f) => ({ id: f.id, seat: f.id === s.power?.rulerId ? 'ruler' as const : 'council' as const, standing: standing(this, f) })),
       rulerSince: s.power?.since ?? 0, lawReactions: this.lawReactions(),
+      unrest: { level: Math.round(s.unrest?.level ?? 0), stage: s.unrest?.stage ?? 0, why: s.unrest?.why ?? [], strike: s.unrest?.strike === s.season },
     };
   }
 
@@ -1231,7 +1235,12 @@ export class Sim {
     const out: Record<string, Record<string, [number, number][]>> = {};
     for (const key of Object.keys(LAWS) as (keyof typeof LAWS)[]) {
       out[key] = {};
-      for (const v of Object.keys(LAWS[key])) out[key][v] = reaction(this, key, v);
+      const cur = this.s.policies[key] as string;
+      const com = commons(this);
+      for (const v of Object.keys(LAWS[key])) {
+        const sum = com.reduce((a, f) => a + stance(this, f, key, v) - stance(this, f, key, cur), 0);
+        out[key][v] = [...reaction(this, key, v), [-1, Math.sign(sum)]]; // -1 = the commons as a whole
+      }
     }
     return out;
   }

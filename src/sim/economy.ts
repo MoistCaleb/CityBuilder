@@ -19,7 +19,8 @@ export const START_TREASURY = 200;
 const START_PURSE: Record<number, number> = { 1: 64, 2: 30, 3: 35, 4: 30, 5: 22 };
 const START_PURSE_DEFAULT = 25;
 /** Wage for a full season's work at skill 40 (a master at 80+ earns ~1.5×, a novice ~0.6×). */
-export const WAGE: Record<'low' | 'fair' | 'generous', number> = { low: 9, fair: 13, generous: 18 };
+/** Base wage a season, before skill and time worked. A skilled worker (skill 40) working a usual season takes home about 85% of this: low ≈ 11 (one adult), fair ≈ 16 (an adult and a child), generous ≈ 21 (an adult and two children). */
+export const WAGE: Record<'low' | 'fair' | 'generous', number> = { low: 13, fair: 19, generous: 25 };
 /** Seconds of work steps (v.workT) that count as a full season's work (a busy worker logs ~this much). */
 export const FULL_WORK_SECS = 100;
 /** Wage share of a full worker for an apprentice. */
@@ -107,7 +108,7 @@ const isPaid = (v: Villager) => !!v.job && PAID_JOBS.includes(v.job);
 const apprentice = (sim: Sim, v: Villager) => v.masterId != null && !!sim.vById(v.masterId)?.alive;
 /** Full-season wage for this worker at today's law. */
 function fullWage(sim: Sim, v: Villager) {
-  return WAGE[sim.s.policies.wages] * (0.6 + skillFor(v, v.job!) / 100) * (apprentice(sim, v) ? APPRENTICE_SHARE : 1);
+  return WAGE[sim.s.policies.wages] * (0.8 + skillFor(v, v.job!) / 180) * (apprentice(sim, v) ? APPRENTICE_SHARE : 1); // novice 80%, skilled ~100%, master ~135%
 }
 
 // ------------------------------------------------------------------ new game

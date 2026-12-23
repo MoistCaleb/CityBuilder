@@ -215,6 +215,7 @@ export class UI {
         <span>🥕 ${Math.floor(st.veg)}</span>
         <span${low(st.wood, 10)}>🪵 ${Math.floor(st.wood)}</span>${industryTopItem(s)}${economyTopItem(s)}
         <button data-act="people" class="pop${this.peopleOpen ? ' on' : ''}" title="People and families">👥 ${s.pop}</button>
+        ${s.unrest.stage >= 1 ? `<span title="The commons: ${s.unrest.strike ? 'on strike' : ['', 'grumbling', 'petitioning', 'close to striking', 'ready to rise'][s.unrest.stage]}">✊</span>` : ''}
         <span title="The town is ${moodLabel(s.mood)}">${s.mood >= 55 ? '🙂' : s.mood >= 40 ? '😐' : '☹️'}</span>
       </span>`);
   }
@@ -330,6 +331,7 @@ export class UI {
       const opts = Object.entries(LAWS[key]).map(([id, o]) => {
         const on = p[key] === id;
         const react = on ? '' : (s.lawReactions[key]?.[id] ?? []).filter(([, d]) => d).map(([fid, d]) => {
+          if (fid === -1) return `<span class="react ${d > 0 ? 'pro' : 'con'}">✊ Commons ${d > 0 ? '▲' : '▼'}</span>`;
           const f = s.families.find((x) => x.id === fid);
           return f ? `<span class="react ${d > 0 ? 'pro' : 'con'}"><span class="dot" style="background:${f.color}"></span>${f.name}s ${d > 0 ? '▲' : '▼'}</span>` : '';
         }).join('');
@@ -341,7 +343,12 @@ export class UI {
       const f = s.families.find((x) => x.id === c.id);
       return f ? `<span class="seat${c.seat === 'ruler' ? ' ruler' : ''}"><span class="dot" style="background:${f.color}"></span>${c.seat === 'ruler' ? '👑 ' : ''}${f.name}s <span class="dim">${c.standing}</span></span>` : '';
     }).join('');
-    const councilHtml = seats ? `<div class="lawgroup"><div class="row"><b>The council</b></div><div class="seats">${seats}</div><div class="note">The leading families by standing. ▲▼ on a law: who would welcome or resent the change. Resentful families work and live less happily.</div></div>` : '';
+    const u = s.unrest;
+    const stageName = ['Calm', 'Grumbling', 'Petitioning', 'On the edge of a strike', 'Ready to rise'][u.stage] ?? 'Calm';
+    const unrestHtml = `<div class="row"><b>✊ The commons</b> <span class="dim">families off the council</span></div>
+      <div>Unrest: <b class="${u.stage >= 2 ? 'low' : ''}">${u.strike ? 'On strike' : stageName}</b>${u.why.length ? ` <span class="dim">(${u.why.join(', ')})</span>` : ''}</div>
+      <div class="skill unrest"><i style="width:${u.level}%"></i></div>`;
+    const councilHtml = `<div class="lawgroup">${seats ? `<div class="row"><b>The council</b></div><div class="seats">${seats}</div>` : ''}${unrestHtml}<div class="note">▲▼ on a law: who would welcome or resent the change. Resentful families are less happy; angry commons petition, strike, and in the end rise up.</div></div>`;
     return `${councilHtml}${group('wages', 'Wages')}${group('tax', 'Hearth tax')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
       <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year.'}</div>`;
   }

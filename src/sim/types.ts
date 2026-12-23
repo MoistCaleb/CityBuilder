@@ -250,6 +250,7 @@ export interface SimState {
   east: { opinion: number; request: Request | null; married: string | null };
   flags: Record<string, number | boolean | string>;
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
+  unrest?: { level: number; stage: number; why: string[]; strike?: number }; // the commons (unrest.ts)
   bonus: { tools: boolean; seed: boolean };
   stats: SeasonStats;
   totals: { baked: BreadQ; births: number; deaths: number };
@@ -348,6 +349,7 @@ export interface UIState {
   work: WorkRow[]; // in priority order
   treasury: number; prices: Record<PriceGood, number>; ledger: Ledger; trade: TradeView; wagesDue: number; // next season's wage bill
   council: { id: number; seat: 'ruler' | 'council'; standing: number }[]; rulerSince: number;
+  unrest: { level: number; stage: number; why: string[]; strike: boolean };
   lawReactions: Record<string, Record<string, [number, number][]>>; // law key → option → [family id, −1|0|1] per council seat
   familyViews: FamilyView[]; // only families with living members, largest first
   key: number[]; // key people (ids), most important first: at most 10 plus pins

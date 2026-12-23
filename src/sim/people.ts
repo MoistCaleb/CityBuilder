@@ -109,9 +109,9 @@ export const LAWS = {
     eldestSon: { label: "Head's eldest son", desc: 'Passes to the eldest son, else the eldest man of the family.' },
   },
   wages: {
-    low: { label: 'Low wages', desc: 'The treasury saves silver; families struggle and grumble.' },
-    fair: { label: 'Fair wages', desc: 'A working adult can feed about one and a half people.' },
-    generous: { label: 'Generous wages', desc: 'Families prosper; the treasury needs trade or taxes to keep up.' },
+    low: { label: 'Low wages', desc: 'About 11 ◎ a season: one adult gets by. Families struggle and grumble.' },
+    fair: { label: 'Fair wages', desc: 'About 16 ◎ a season: a worker can feed themselves and a child. Masters earn more.' },
+    generous: { label: 'Generous wages', desc: 'About 21 ◎ a season: families prosper. The treasury needs silver, trade or taxes to keep up.' },
   },
   tax: {
     none: { label: 'No hearth tax', desc: 'Households keep their silver.' },
