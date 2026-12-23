@@ -145,3 +145,22 @@ button:disabled { opacity: 0.4; }
 #people .cat-wood { --cat: #a0785a; }
 #people .cat-serv { --cat: #6fae8c; }
 #people .cat-build { --cat: #7f9ccf; }
+
+/* trade */
+#east details.trade { margin-top: 6px; border-top: 1px solid var(--line); }
+#east details.trade summary { min-height: 32px; display: flex; align-items: center; font-weight: 600; cursor: pointer; list-style: none; }
+#east details.trade summary::-webkit-details-marker { display: none; }
+#east details.trade summary::before { content: '▸'; margin-right: 6px; color: var(--dim); }
+#east details.trade[open] summary::before { content: '▾'; }
+#east .trows { max-height: min(42vh, 280px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#east .tr { padding: 3px 0; border-bottom: 1px solid var(--line); }
+#east .tr .tl { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: 12px; white-space: nowrap; }
+#east .tr .tl small { font-size: 11px; }
+#east .tr .pr { font-size: 11px; color: var(--dim); }
+#east .tr .tb { display: flex; gap: 4px; align-items: center; margin-top: 2px; }
+#east .tr .tb button { width: auto; margin: 0; min-height: 32px; min-width: 44px; padding: 0 4px; font-size: 12px; }
+#east .tr .tb .ord { flex: 1; text-align: center; font-size: 12px; }
+#east .tr .tb button.ord.b { border-color: var(--good); }
+#east .tr .tb button.ord.s { border-color: var(--accent); }
+#east .tr .tb .ord.none { color: var(--dim); }
+#east .tnote { font-size: 11px; margin-top: 4px; }
