@@ -6,6 +6,7 @@ import { CRAFTS, LAWS } from './people';
 import { ALLY, addTie, allies, fadeTies, tie } from './kinship';
 import { ambitionOf } from './ambitions';
 import { HELD, OPEN, changeGov, masterFamilies, voters } from './gov';
+import { theocracyRuler } from './faith';
 
 /** Seats on the council: the ruling family plus the next ones by standing. */
 export const COUNCIL_SEATS = 3;
@@ -147,6 +148,7 @@ export function powerSeason(sim: Sim) {
     return;
   }
   if (gt === 'elected') return; // the council elects (gov.ts)
+  if (gt === 'theocracy') { theocracyRuler(sim); return; } // the priest's family leads
   const ranked = eligible(sim).sort((a, b) => influence(sim, b) - influence(sim, a));
   const top = ranked[0];
   const ruler = s.families.find((f) => f.id === s.power!.rulerId);

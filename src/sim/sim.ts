@@ -20,6 +20,7 @@ import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from '
 import { propertyNewGame } from './property';
 import { debtsOf } from './finance';
 import { retired } from './care';
+import { decideFaith, devout, faithMood, faithNewGame, faithSeason, planPriest, priestOf } from './faith';
 import { GOV, ASSEMBLY_COST, CALM_COST, REFORM_COST, callAssembly, calmCommons, callCouncil, decideGov, govMood, govNewGame, govSeason, lawCost } from './gov';
 import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
@@ -108,6 +109,7 @@ export class Sim {
     unrestNewGame(this);
     propertyNewGame(this);
     govNewGame(this);
+    faithNewGame(this);
     servicesNewGame(this);
     this.queueApprentice();
     this.assignJobs();
@@ -116,7 +118,8 @@ export class Sim {
   load(json: string) {
     const s = JSON.parse(json) as SimState;
     if (s.version !== 5) throw new Error('old save');
-    if (!Array.isArray(s.jobOrder) || s.jobOrder.length !== DEFAULT_JOB_ORDER.length) s.jobOrder = [...DEFAULT_JOB_ORDER];
+    if (!Array.isArray(s.jobOrder)) s.jobOrder = [...DEFAULT_JOB_ORDER];
+    s.jobOrder = [...DEFAULT_JOB_ORDER.filter((j) => !s.jobOrder.includes(j)), ...s.jobOrder.filter((j) => DEFAULT_JOB_ORDER.includes(j))]; // new jobs go on top
     this.s = s;
     this.index = new Map(s.villagers.map((v) => [v.id, v]));
     this.rebuildGrid();
@@ -358,7 +361,7 @@ export class Sim {
         }
         break;
       default:
-        if (planIndustry(this, v, b) || planService(this, v, b)) return;
+        if (planIndustry(this, v, b) || planService(this, v, b) || planPriest(this, v, b)) return;
     }
     this.planGarden(v);
   }
@@ -534,6 +537,7 @@ export class Sim {
 
   private completeBuilding(b: Building) {
     b.built = 1;
+    b.status = ''; // no more 'Waiting for builders' (buildings with no workers never overwrite it)
     const sameKind = this.s.buildings.filter((o) => o.kind === b.kind && o.built >= 1).length;
     b.name = sameKind > 1 ? `${DEFS[b.kind].label} ${sameKind}` : `The new ${DEFS[b.kind].label.toLowerCase()}`;
     b.history = `Built in ${this.dateLabel()}.`;
@@ -563,7 +567,7 @@ export class Sim {
     const taken = new Set<number>();
     const famTrade = (v: Villager) => s.families.find((f) => f.id === v.familyId)?.trade;
     /** Lower is better: skill in the trade, the family's trade, and not too old for hard work. */
-    const pref = (job: Job) => (v: Villager) => -(v.skills[JOB_TRADE[job]!] ?? 0) + (famTrade(v) === job ? -25 : 0) + (v.age > 55 ? 20 : 0)
+    const pref = (job: Job) => (v: Villager) => (job === 'priest' ? (v.traits.includes('Devout') ? -20 : 0) + Math.max(...CRAFTS.map((t) => v.skills[t])) * 1.5 : 0) // a priest is someone the crafts can spare - (v.skills[JOB_TRADE[job]!] ?? 0) + (famTrade(v) === job ? -25 : 0) + (v.age > 55 ? 20 : 0)
       // Builders are anyone: keep skilled craftspeople at their trade.
       + (job === 'builder' ? Math.max(...CRAFTS.map((t) => v.skills[t])) * 0.6 : 0);
     // Two rounds: every workplace gets one worker first, then the rest of their places are filled.
@@ -591,6 +595,7 @@ export class Sim {
     const bren = this.bren();
     const staff: Record<WorkJob, () => void> = {
       healer: () => { for (const b of built('healer')) fill(b, 'healer', b.quota); },
+      priest: () => { for (const b of built('chapel')) fill(b, 'priest', 1); },
       baker: () => { for (const b of built('bakehouse')) fill(b, 'baker', b.quota, b === ash && bren?.alive && !bren.gone ? [bren] : []); },
       miller: () => {
         const mills = built('mill');
@@ -693,12 +698,13 @@ export class Sim {
     unrestSeason(this); // the commons: grumbling, petitions, strikes, uprisings
     asksSeason(this); // promises kept or broken; families' requests
     govSeason(this); // influence, the lord's share, proposals, changes of government
+    faithSeason(this); // the festival's glow; the chapel's pride; the harvest festival card
 
     const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v) + govMood(this, v.familyId);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v) + govMood(this, v.familyId) + faithMood(this, v);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
@@ -1097,7 +1103,7 @@ export class Sim {
         s.flags.endless = true;
         break;
       default:
-        if (!decideUnrest(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option)) decidePeople(this, cardId, option);
+        if (!decideUnrest(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option)) decidePeople(this, cardId, option);
     }
   }
 
@@ -1215,7 +1221,7 @@ export class Sim {
     const built = (k: Kind) => s.buildings.filter((b) => b.kind === k && b.built >= 1);
     const quota = (k: Kind) => built(k).reduce((n, b) => n + (this.idleReason(b) ? 0 : b.quota), 0);
     const places: Record<WorkJob, number> = {
-      healer: quota('healer'), baker: quota('bakehouse'), miller: built('mill').length ? quota('mill') : 1,
+      priest: built('chapel').length ? 1 : 0, healer: quota('healer'), baker: quota('bakehouse'), miller: built('mill').length ? quota('mill') : 1,
       farmer: s.season % 4 === 3 ? 0 : quota('field'), woodcutter: quota('woodcutter'),
       builder: Math.min(MAX_BUILDERS, s.buildings.filter((b) => b.built < 1).length * 2),
       gravedigger: built('cemetery').length && s.burials.length ? 1 : 0,
@@ -1240,6 +1246,7 @@ export class Sim {
     }
     return {
       t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0,
+      faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,
       roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies, work: this.workRows(),

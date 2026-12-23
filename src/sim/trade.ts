@@ -162,7 +162,7 @@ function pickTrader(sim: Sim): Villager | undefined {
   const teachers = new Set(sim.present().map((v) => v.masterId).filter((id) => id != null));
   const cands = sim.present().filter((v) => v.age >= LIFE.adult + 2 && v.age < LIFE.oldAge && v.sick <= 0 && !v.away && !v.carry
     && v.masterId == null && !teachers.has(v.id)
-    && !['baker', 'healer', 'envoy', 'trader', 'child'].includes(v.job ?? ''));
+    && !['baker', 'healer', 'priest', 'envoy', 'trader', 'child'].includes(v.job ?? ''));
   const score = (v: Villager) => (key.has(v.id) ? 4 : 0) + (v.job === 'gardener' ? 0 : 2)
     - (v.id === t.lastTraderId ? 1 : 0) + Math.abs(v.age - 28) / 100;
   return cands.sort((a, b) => score(a) - score(b))[0];

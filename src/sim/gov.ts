@@ -3,6 +3,7 @@ import type { Sim } from './sim';
 import type { Family, GovType, PolicyKey } from './types';
 import { council, influence as familyInfluence, onLawChange, stance } from './power';
 import { LAWS } from './people';
+import { theocracyOffer, theocracyRuler } from './faith';
 
 export const GOV: Record<GovType, { label: string; desc: string; earn: number; lawCost: number; veto: number; propose: number }> = {
   chieftain: { label: 'Chieftain', desc: 'The strongest family leads. It proposes laws now and then; a stronger rival can take the seat.', earn: 1, lawCost: 10, veto: 10, propose: 0.3 },
@@ -13,10 +14,11 @@ export const GOV: Record<GovType, { label: string; desc: string; earn: number; l
   guild: { label: 'Guild council', desc: 'Seats go to the families of the best masters of each trade. The council votes on laws; power follows skill.', earn: 1, lawCost: 15, veto: 0, propose: 0 },
   oligarchy: { label: 'Merchant oligarchy', desc: 'The richest families rule together. Eastmere trades on better terms, but the council takes its cut of the treasury.', earn: 0.8, lawCost: 20, veto: 15, propose: 0.4 },
   assembly: { label: 'Town assembly', desc: 'Every household votes. Your voice is cheap here, but every law is debated for a season before it passes.', earn: 1.5, lawCost: 5, veto: 0, propose: 0 },
+  theocracy: { label: 'Theocracy', desc: 'The priest\'s family leads, and faith sets the tone. The devout are glad; families with no devout adult are looked at sideways. Festivals mean more. When the priest goes, the next priest\'s family leads.', earn: 0.8, lawCost: 30, veto: 20, propose: 0.6 },
   elected: { label: 'Elected lord', desc: 'The council chooses a lord for life from its families. A lord\'s steadiness, with council politics when the lord dies.', earn: 0.8, lawCost: 18, veto: 18, propose: 0.5 },
 };
 /** Governments where the seat is held, not won by standing: no overtaking. */
-export const HELD: GovType[] = ['lord', 'tyrant', 'elected'];
+export const HELD: GovType[] = ['lord', 'tyrant', 'elected', 'theocracy'];
 /** Governments where every family votes and nobody rules. */
 export const OPEN: GovType[] = ['commune', 'assembly'];
 /** Governments where laws pass by vote (free if most voters favor them). */
@@ -127,6 +129,7 @@ export function changeGov(sim: Sim, to: GovType, why: string) {
   s.gov = { type: to, since: sim.year };
   if (OPEN.includes(to)) s.power = { rulerId: null, since: sim.year };
   if (to === 'elected') electLord(sim);
+  if (to === 'theocracy') theocracyRuler(sim);
   sim.log(`${why} The town is now governed as a ${GOV[to].label.toLowerCase()}.`, true);
   s.stats.notes.push(`New government: ${GOV[to].label}.`);
 }
@@ -300,12 +303,14 @@ const SHIFT_WHY: Partial<Record<GovType, string>> = {
   guild: 'The masters of the trades take their seats.',
   oligarchy: 'The richest families agree to rule together.',
   elected: 'The council chooses a lord for life.',
+  theocracy: 'The town puts itself in the hands of its priest.',
 };
 
 /** Families that push for a change of government (they gain or lose favor with the outcome). */
 function shiftBackers(sim: Sim, to: GovType): Family[] {
   if (to === 'guild') return masterFamilies(sim);
   if (to === 'oligarchy') return richest(sim);
+  if (to === 'theocracy') { const o = theocracyOffer(sim); const f = o && sim.s.families.find((x) => x.id === o.familyId); return f ? [f] : []; }
   return council(sim);
 }
 
@@ -365,6 +370,15 @@ function transitionCard(sim: Sim): boolean {
       `<p>${top.map((f) => `The ${plural(f.name)}`).join(', ')} hold most of the town's silver. They offer to govern together as <b>a merchant oligarchy</b>: better trade with Eastmere, and a cut of the treasury for their trouble.</p>`,
       [{ id: 'allow', label: 'Let the rich rule', hint: 'Better terms with Eastmere; the council takes 3% of the treasury each season.' },
        { id: 'oppose', label: 'Refuse (20 ✦)', hint: 'The rich families resent it.' }]);
+  }
+  // A troubled town turns to its priest.
+  const offer = theocracyOffer(sim);
+  if (offer && sim.rand() < 0.3) {
+    const f = s.families.find((x) => x.id === offer.familyId);
+    return card('theocracy', 'The priest would lead',
+      `<p>In hard times the town has leaned on its chapel. Many now say ${sim.fullName(offer.priest)}${f ? `, and the ${plural(f.name)} with them,` : ''} should lead it: <b>a theocracy</b>.</p><p>The devout would be glad and festivals would mean more; families with no devout adult would be looked at sideways. Laws cost more to change.</p>`,
+      [{ id: 'allow', label: 'Let the priest lead', hint: 'The priest\'s family rules while a priest of theirs serves.' },
+       { id: 'oppose', label: 'Refuse (20 ✦)', hint: 'The faithful are disappointed.' }]);
   }
   // A long-sitting council chooses a lord for life.
   if ((t === 'council' || t === 'guild' || t === 'oligarchy') && sim.year - (s.gov?.since ?? 0) >= 6 && sim.rand() < 0.25) return card('elected', 'The council would choose a lord',

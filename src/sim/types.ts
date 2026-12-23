@@ -8,12 +8,14 @@ export const GOODS: Good[] = ['wheat', 'flour', 'wood', 'veg', 'ore', 'charcoal'
 export type BreadQ = [number, number, number];
 export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'woodcutter'
   | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' | 'silvermine' // tools chain and silver (src/sim/industry.ts)
-  | 'well' | 'cemetery' | 'healer'; // services (src/sim/services.ts)
+  | 'well' | 'cemetery' | 'healer' // services (src/sim/services.ts)
+  | 'shrine' | 'chapel' | 'green'; // faith and festivals (src/sim/faith.ts)
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
   | 'digger' | 'burner' | 'smelter' | 'smith' // tools chain
   | 'gravedigger' | 'healer' // services
   | 'trader' // carries goods to and from Eastmere (trade.ts)
-  | 'miner'; // silver mine
+  | 'miner' // silver mine
+  | 'priest'; // chapel (faith.ts)
 /** Skills grow with work and are taught master → apprentice. */
 export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building' | 'smithing' | 'healing';
 export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building', 'smithing', 'healing'];
@@ -58,10 +60,10 @@ export interface Grave {
 
 /** Laws the player sets (6: policies run the masses). */
 /** Jobs the player can rank (everyone else gardens, plays or follows a master). */
-export type WorkJob = 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner';
+export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner';
 // Every workplace stands idle when it has nothing to do (enough in store, or nothing to work with),
 // so its workers drop down the list; whoever is left tends their gardens.
-export const DEFAULT_JOB_ORDER: WorkJob[] = ['healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
+export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
 /** One row of the Work list: workers now and places that want workers. */
 export interface WorkRow { job: WorkJob; workers: number; places: number }
 
@@ -79,7 +81,7 @@ export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'tax' | 'relief'
 /** Goods with a market price, in silver (◎) per unit. bread0..2 = crude/fine/masterwork; tool0..2 likewise. */
 export type PriceGood = 'wheat' | 'flour' | 'veg' | 'wood' | 'ore' | 'charcoal' | 'iron' | 'bread0' | 'bread1' | 'bread2' | 'tool0' | 'tool1' | 'tool2';
 /** Treasury money flows last season, signed from the treasury's side (+ in, − out). */
-export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number; gifts?: number; rent?: number; houses?: number }
+export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number; gifts?: number; rent?: number; houses?: number; festival?: number }
 /** Goods that can be traded with Eastmere. */
 export type TradeGood = 'wheat' | 'flour' | 'bread' | 'veg' | 'wood' | 'ore' | 'iron' | 'tools';
 /** A standing order: qty > 0 buy from Eastmere, < 0 sell to Eastmere. A trader carries it on the next trip. */
@@ -136,9 +138,10 @@ export type Step =
 export type WorkOp = 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' | 'garden'
   | 'dig' | 'burn' | 'smelt' | 'forge' // tools chain
   | 'mine' | 'refine' // silver
-  | 'bury' | 'heal' | 'tend-graves'; // services
+  | 'bury' | 'heal' | 'tend-graves' // services
+  | 'pray'; // faith
 /** Work done indoors: the worker is hidden while doing it. */
-export const INDOOR_OPS: WorkOp[] = ['batch', 'smelt', 'forge', 'heal', 'refine'];
+export const INDOOR_OPS: WorkOp[] = ['batch', 'smelt', 'forge', 'heal', 'refine', 'pray'];
 
 export interface Villager {
   id: number;
@@ -232,7 +235,7 @@ export interface FamilyAsk {
 /** A loan between families (finance.ts). */
 export interface Loan { lender: number; borrower: number; owed: number; late: number; since: number }
 
-export type GovType = 'chieftain' | 'lord' | 'council' | 'commune' | 'tyrant' | 'guild' | 'oligarchy' | 'assembly' | 'elected';
+export type GovType = 'chieftain' | 'lord' | 'council' | 'commune' | 'tyrant' | 'guild' | 'oligarchy' | 'assembly' | 'elected' | 'theocracy';
 
 export interface Request {
   need: number;
@@ -269,6 +272,7 @@ export interface SimState {
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
   gov?: { type: GovType; since: number; pending?: { key: PolicyKey; value: string; season: number }; lordHead?: number }; // government (gov.ts)
   influence?: number; // the player's political voice, ✦ (gov.ts)
+  festival?: { tradition: number; mood: number; kept: number }; // harvest festival: years kept running, mood glow (faith.ts)
   loans?: Loan[]; // debts between families (finance.ts)
   asks?: FamilyAsk[]; // promises the town made to families (ambitions.ts)
   ties?: Record<string, number>; // 'a-b' (a < b) → −100..100: alliance ≥ 40, feud ≤ −40 (kinship.ts)
@@ -367,6 +371,7 @@ export interface UIState {
   paused: boolean;
   stock: Stock;
   pop: number;
+  faith: { priest: string | null; festivalYears: number; festivalMood: number; devout: number };
   mood: number;
   villagers: VillagerView[];
   buildings: Building[];

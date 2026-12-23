@@ -30,6 +30,24 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
       if (graves.length > SHOW_GRAVES) lines.push(`<span class="dim">…and ${graves.length - SHOW_GRAVES} older graves</span>`);
       break;
     }
+    case 'shrine': {
+      if (b.built < 1) break;
+      const houses = s.buildings.filter((h) => h.kind === 'house' && dist(h, b) <= 24);
+      lines.push(`Blesses ${houses.length} house${houses.length === 1 ? '' : 's'} <span class="dim">(within 24 m)</span>`);
+      break;
+    }
+    case 'chapel': {
+      if (b.built < 1) break;
+      lines.push(s.faith.priest ? `Priest: ${s.faith.priest}` : '<span style="color:var(--bad)">No priest</span> <span class="dim">— put Priest higher in the Work list</span>');
+      lines.push(`<span class="dim">${s.faith.devout} devout ${s.faith.devout === 1 ? 'soul' : 'souls'} in town; the whole town is comforted while a priest serves</span>`);
+      break;
+    }
+    case 'green': {
+      if (b.built < 1) break;
+      lines.push(s.faith.festivalYears ? `Harvest festival kept <b>${s.faith.festivalYears}</b> year${s.faith.festivalYears > 1 ? 's' : ''} running` : 'No harvest festival kept yet <span class="dim">— asked when the harvest is in</span>');
+      if (s.faith.festivalMood > 0) lines.push(`Festival spirits: <b>+${s.faith.festivalMood}</b> mood, fading`);
+      break;
+    }
     case 'healer': {
       if (b.built < 1) break;
       const byId = new Map(s.buildings.map((h) => [h.id, h]));

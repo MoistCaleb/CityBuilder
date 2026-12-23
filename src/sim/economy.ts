@@ -31,7 +31,7 @@ export const APPRENTICE_SHARE = 1 / 3;
 /** Skill used for jobs without a trade (diggers, burners, gravediggers). */
 const PLAIN_SKILL = 40;
 /** Jobs the treasury pays for (gardeners, children, envoys and traders earn nothing here). */
-const PAID_JOBS: Job[] = ['baker', 'miller', 'farmer', 'woodcutter', 'builder', 'digger', 'burner', 'smelter', 'smith', 'gravedigger', 'healer', 'miner'];
+const PAID_JOBS: Job[] = ['baker', 'miller', 'farmer', 'woodcutter', 'builder', 'digger', 'burner', 'smelter', 'smith', 'gravedigger', 'healer', 'miner']; // the priest lives on offerings (faith.ts)
 const JOB_PLURAL: Partial<Record<Job, string>> = {
   baker: 'bakers', miller: 'millers', farmer: 'farmers', woodcutter: 'woodcutters', builder: 'builders', digger: 'ore diggers',
   burner: 'charcoal burners', smelter: 'smelters', smith: 'smiths', gravedigger: 'gravediggers', healer: 'healers', miner: 'silver miners',
@@ -161,13 +161,14 @@ function openBooks(sim: Sim) {
   const trade = r1(s.ledger.trade - num(s, 'ledgerTrade0'));
   const tools = r1(s.ledger.tools - num(s, 'ledgerTools0'));
   const mined = r1((s.ledger.mined ?? 0) - num(s, 'ledgerMined0'));
-  s.ledger = { ...emptyLedger(), trade, tools, mined };
+  const festival = r1((s.ledger.festival ?? 0) - num(s, 'ledgerFestival0'));
+  s.ledger = { ...emptyLedger(), trade, tools, mined, festival };
   for (const f of s.families) {
     f.earned = 0;
     f.spent = num(s, `toolSpent${f.id}`);
     delete s.flags[`toolSpent${f.id}`];
   }
-  s.flags.treasury0 = r1(s.treasury - trade - tools); // treasury at the last close
+  s.flags.treasury0 = r1(s.treasury - trade - tools - festival); // treasury at the last close
 }
 
 /**
@@ -396,12 +397,14 @@ export function economySeason(sim: Sim, winterWood: number) {
   add('gifts', L.gifts ?? 0);
   add('rent', L.rent ?? 0);
   add('houses sold', L.houses ?? 0);
+  add('festival', L.festival ?? 0);
   const change = Math.round(delta) === 0 ? 'unchanged' : `${delta > 0 ? '+' : '−'}${Math.round(Math.abs(delta))}`;
   s.stats.notes.push(`Treasury ${change}${parts.length ? ` (${parts.join(', ')})` : ''}.`);
   s.stats.notes.push(...notes.slice(0, 2));
   s.flags.ledgerTrade0 = L.trade;
   s.flags.ledgerTools0 = L.tools;
   s.flags.ledgerMined0 = L.mined;
+  s.flags.ledgerFestival0 = L.festival ?? 0;
   if ((globalThis as { DEBUG_ECON?: boolean }).DEBUG_ECON) debugWork(sim, due);
 }
 

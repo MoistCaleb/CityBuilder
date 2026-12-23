@@ -48,15 +48,18 @@ export const DEFS: Record<Kind, Def> = {
   // Services (src/sim/services.ts)
   well: { label: 'Well', w: 2, d: 2, cost: 5, work: 10, slots: 0, desc: 'Clean water for the houses within 24 m. Houses without it drink from the stream: unhappy, and sometimes sick.' },
   cemetery: { label: 'Cemetery', w: 10, d: 8, cost: 5, work: 10, slots: 1, desc: 'Where the town buries its dead; room for 28 graves. A gravedigger works only when someone needs burying.' },
+  shrine: { label: 'Shrine', w: 2, d: 2, cost: 5, work: 8, slots: 0, desc: 'A wayside shrine: houses within 24 m have somewhere to pray. The devout are unhappy without one.' },
+  chapel: { label: 'Chapel', w: 6, d: 8, cost: 40, work: 60, slots: 1, desc: 'A priest holds services and visits the faithful: the whole town is comforted, the devout most of all. The town takes pride in it (✦), and the priest blesses festivals.' },
+  green: { label: 'Festival green', w: 8, d: 8, cost: 8, work: 10, slots: 0, desc: 'Where the town holds its harvest festival each autumn. Each year it is kept, the tradition means more.' },
   healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'A healer cares for the sick and helps at births for houses within 40 m. A skilled healer saves more lives.' },
 };
 
-export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer'];
+export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green'];
 /** Build menu groups. */
 export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
   { label: 'Homes & food', kinds: ['house', 'field', 'mill', 'bakehouse', 'storehouse'] },
   { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
-  { label: 'Services', kinds: ['well', 'cemetery', 'healer'] },
+  { label: 'Services', kinds: ['well', 'cemetery', 'healer', 'shrine', 'chapel', 'green'] },
 ];
 
 // People and generations

@@ -9,16 +9,16 @@ import { economyBuildingLines, economyTopItem, familyWealthHtml, wageLine } from
 import { tradeHtml } from './tradeUi';
 
 const JOB_LABEL: Record<WorkJob, string> = {
-  healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
+  priest: 'Priest', healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
   gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers', miner: 'Silver miners',
 };
 /** Work list categories, matching the build bar's groups. */
 const JOB_CAT: Record<WorkJob, 'food' | 'wood' | 'serv' | 'build'> = {
   farmer: 'food', miller: 'food', baker: 'food', woodcutter: 'wood', smith: 'wood', smelter: 'wood', burner: 'wood', digger: 'wood', miner: 'wood',
-  healer: 'serv', gravedigger: 'serv', builder: 'build',
+  priest: 'serv', healer: 'serv', gravedigger: 'serv', builder: 'build',
 };
 /** Short build-bar labels so a group fits in one row on the phone. */
-const SHORT: Partial<Record<Kind, string>> = { silvermine: 'Silver mine', field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer' };
+const SHORT: Partial<Record<Kind, string>> = { silvermine: 'Silver mine', field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer', green: 'Green' };
 const $ = (id: string) => document.getElementById(id)!;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Quality word for a skill level: bread quality for baking, a rank for other trades. */
@@ -355,7 +355,7 @@ export class UI {
     const govHtml = `<div class="lawgroup"><div class="row"><b>Government: ${g.label}</b> <span class="dim">since Year ${g.since || 1}</span></div>
       <div class="dim">${g.desc}</div>
       <div>The town's voice: <b>✦ ${g.influence}</b> <span class="dim">influence, earned by a content, fed town and kept promises</span></div>
-      <div class="govacts">${s.unrest.level > 0 ? `<button data-act="gov" data-v="calm" ${g.influence < g.calmCost ? 'disabled' : ''}>Calm the commons (${g.calmCost} ✦)</button>` : ''}${['chieftain', 'lord', 'tyrant', 'oligarchy', 'elected'].includes(g.type) ? `<button data-act="gov" data-v="council" ${g.influence < g.reformCost ? 'disabled' : ''}>Call a council of elders (${g.reformCost} ✦)</button>` : ''}${g.type !== 'assembly' && g.type !== 'tyrant' ? `<button data-act="gov" data-v="assembly" ${g.influence < g.assemblyCost ? 'disabled' : ''}>Call a town assembly (${g.assemblyCost} ✦)</button>` : ''}</div>
+      <div class="govacts">${s.unrest.level > 0 ? `<button data-act="gov" data-v="calm" ${g.influence < g.calmCost ? 'disabled' : ''}>Calm the commons (${g.calmCost} ✦)</button>` : ''}${['chieftain', 'lord', 'tyrant', 'oligarchy', 'elected', 'theocracy'].includes(g.type) ? `<button data-act="gov" data-v="council" ${g.influence < g.reformCost ? 'disabled' : ''}>Call a council of elders (${g.reformCost} ✦)</button>` : ''}${g.type !== 'assembly' && g.type !== 'tyrant' ? `<button data-act="gov" data-v="assembly" ${g.influence < g.assemblyCost ? 'disabled' : ''}>Call a town assembly (${g.assemblyCost} ✦)</button>` : ''}</div>
       ${g.pending ? `<div class="note">The assembly is debating <b>${g.pending}</b>; it passes at the end of the season.</div>` : ''}</div>`;
     return `${govHtml}${councilHtml}${group('wages', 'Wages')}${group('tax', 'Hearth tax')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
       <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year.'}</div>`;

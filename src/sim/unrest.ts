@@ -94,7 +94,7 @@ export function unrestSeason(sim: Sim) {
 /** Commons workers refuse to work during a strike season. */
 export function commonsStriking(sim: Sim, v: Villager): boolean {
   const u = sim.s.unrest;
-  if (u?.strike !== sim.s.season || !v.job || v.job === 'child' || v.job === 'healer') return false;
+  if (u?.strike !== sim.s.season || !v.job || v.job === 'child' || v.job === 'healer' || v.job === 'priest') return false;
   return commons(sim).some((f) => f.id === v.familyId);
 }
 

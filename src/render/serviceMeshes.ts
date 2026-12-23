@@ -28,6 +28,9 @@ export function makeServiceMesh(b: Building, ctx: MeshCtx): boolean {
     case 'well': return makeWell(ctx), true;
     case 'cemetery': return makeCemetery(b, ctx), true;
     case 'healer': return makeHealer(ctx), true;
+    case 'shrine': return makeShrine(ctx), true;
+    case 'chapel': return makeChapel(ctx), true;
+    case 'green': return makeGreen(ctx), true;
   }
   return false;
 }
@@ -128,6 +131,59 @@ function makeHealer(ctx: MeshCtx) {
   box(0.08, 1.4, 0.08, mats.wood, 1.7, 0.7, 0.2);
   box(0.06, 0.06, 1.7, mats.wood, 1.7, 1.38, -0.6);
   for (let k = 0; k < 4; k++) box(0.14, 0.4, 0.14, bundleMat, 1.7, 1.12, -1.2 + k * 0.4);
+}
+
+const candleMat = new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb040, emissiveIntensity: 0.8 });
+const ribbonMats = [0xb03a2e, 0x2e6fb0, 0xd8b030, 0x3a8a40].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, side: THREE.DoubleSide }));
+const lawnMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x6e9a44, roughness: 1 }));
+
+function makeShrine(ctx: MeshCtx) {
+  const { box, mats } = ctx;
+  box(0.9, 0.3, 0.9, stoneMat, 0, 0.15, 0);
+  box(0.6, 1.1, 0.5, stoneMat, 0, 0.85, 0);
+  // little roof over a niche with a candle
+  const r1 = box(0.6, 0.06, 0.8, mats.wood, -0.24, 1.55, 0); r1.rotation.z = 0.6;
+  const r2 = box(0.6, 0.06, 0.8, mats.wood, 0.24, 1.55, 0); r2.rotation.z = -0.6;
+  box(0.36, 0.4, 0.06, darkStoneMat, 0, 0.95, 0.26);
+  box(0.07, 0.14, 0.07, candleMat, 0, 0.82, 0.3);
+  box(0.06, 0.42, 0.06, mats.wood, 0, 1.95, 0);
+  box(0.26, 0.06, 0.06, mats.wood, 0, 2.05, 0);
+}
+
+function makeChapel(ctx: MeshCtx) {
+  const { box, roof, mats, doorAt } = ctx;
+  // stone nave with a steep roof, a bell tower at the front
+  box(3.6, 2.8, 6.0, stoneMat, 0, 1.4, -0.6);
+  roof(4.2, 6.4, 2.2, 2.8, mats.thatch).position.z = -0.6;
+  box(1.6, 4.6, 1.6, darkStoneMat, 0, 2.3, 2.6);
+  roof(1.9, 1.9, 1.4, 4.6, mats.wood).position.z = 2.6;
+  box(0.1, 0.9, 0.1, mats.wood, 0, 6.4, 2.6);
+  box(0.5, 0.1, 0.1, mats.wood, 0, 6.6, 2.6);
+  box(0.5, 0.5, 0.06, darkStoneMat, 0, 3.8, 3.42); // bell opening
+  const door = doorAt(1.6); door.position.z = 3.43; // in the tower's front
+  // narrow windows down the sides, lit
+  for (const z of [-2.6, -1.0, 0.6]) for (const sx of [-1.81, 1.81]) box(0.04, 0.8, 0.3, candleMat, sx, 1.7, z);
+}
+
+function makeGreen(ctx: MeshCtx) {
+  const { box, mats, w } = ctx;
+  box(w - 0.4, 0.05, w - 0.4, lawnMat, 0, 0.025, 0);
+  // maypole with ribbons
+  const pole = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 5, 6), mats.wood));
+  pole.position.y = 2.5;
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const rib = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 4.6), ribbonMats[k % 4]);
+    rib.position.set(Math.cos(a) * 1.0, 2.6, Math.sin(a) * 1.0);
+    rib.lookAt(0, 2.6, 0); rib.rotateX(-0.23);
+    ctx.body.add(rib);
+  }
+  box(0.3, 0.3, 0.3, mats.wood, 0, 5.05, 0);
+  // benches and a trestle table
+  box(2.4, 0.08, 0.7, mats.wood, -2.2, 0.75, 2.2);
+  for (const x of [-3.2, -1.2]) box(0.1, 0.75, 0.6, mats.wood, x, 0.37, 2.2);
+  box(2.4, 0.08, 0.3, mats.wood, -2.2, 0.45, 2.85);
+  box(2.4, 0.08, 0.3, mats.wood, 2.2, 0.45, -2.6);
 }
 
 /** Per-frame updates (e.g. add a gravestone when b.graves grows; keep state in view.extra). */

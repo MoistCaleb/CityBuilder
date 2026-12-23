@@ -39,6 +39,7 @@ function wantOf(sim: Sim, f: Family): Omit<FamilyAsk, 'id' | 'familyId' | 'until
   const sick = members(sim, f).some((v) => v.sick > 0);
   const opts: Omit<FamilyAsk, 'id' | 'familyId' | 'until'>[] = [];
   if (sick && !builtCount(sim, 'healer')) opts.push({ kind: 'build', target: 'healer', count: 0, label: "a healer's hut" });
+  if (!builtCount(sim, 'chapel') && members(sim, f).some((v) => v.traits.includes('Devout'))) opts.push({ kind: 'build', target: 'chapel', count: 0, label: 'a chapel' });
   const dry = homes.find((b) => b.water === false);
   if (dry) opts.push({ kind: 'well', target: String(dry.id), count: 0, label: `a well near the ${dry.name}` });
   if (homes.some((b) => crowded(sim, b.id))) opts.push({ kind: 'house', target: '', count: homes.length, label: 'a new house: theirs is crowded' });
