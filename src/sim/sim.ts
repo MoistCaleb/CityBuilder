@@ -601,6 +601,13 @@ export class Sim {
       digger: () => { for (const b of built('diggings')) fill(b, 'digger', b.quota); },
       miner: () => { for (const b of built('silvermine')) fill(b, 'miner', b.quota); },
     };
+    // Shortages first: when bread or firewood runs low, each working bakehouse (and mill) and woodcutter gets one worker
+    // before the list, so a town can't starve with flour in store because the fields took everyone.
+    const st = s.stock, mouths = this.present().length;
+    const homes = s.buildings.filter((b) => b.kind === 'house' && b.familyId != null).length;
+    round = 1;
+    if (st.bread[0] + st.bread[1] + st.bread[2] < mouths * 6) { staff.baker(); if (st.flour < 20) staff.miller(); }
+    if (st.wood < Math.max(40, homes * WINTER_WOOD_PER_HOUSE)) staff.woodcutter();
     for (const job of s.jobOrder) for (round = 1; round <= 2; round++) staff[job]();
     for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
     // Apprentices work at their master's side (or play/garden while the master has no trade work).
