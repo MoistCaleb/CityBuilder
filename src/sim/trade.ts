@@ -75,7 +75,24 @@ export function tradeNewGame(sim: Sim) {
 }
 
 // ------------------------------------------------------------------ prices
-const price = (sim: Sim, k: PriceGood) => sim.s.prices?.[k] ?? BASE_PRICE[k];
+/**
+ * Eastmere has its own market: its prices are the base price × a factor per good that drifts each season
+ * (a bad harvest there, a glut of iron), not the town's own prices. Selling a surplus is worth what Eastmere pays.
+ */
+const MKT_MIN = 0.6, MKT_MAX = 1.6, MKT_SWING = 0.3, MKT_PULL = 0.25;
+function mkt(sim: Sim): Record<TradeGood, number> {
+  const t = st(sim) as TS & { mkt?: Record<TradeGood, number>; mktSeason?: number };
+  if (!t.mkt) t.mkt = Object.fromEntries(TRADE_GOODS.map((g) => [g, 1])) as Record<TradeGood, number>;
+  if (t.mktSeason !== sim.s.season) {
+    t.mktSeason = sim.s.season;
+    for (const g of TRADE_GOODS) {
+      const f = t.mkt[g] + (1 - t.mkt[g]) * MKT_PULL + (sim.rand() - 0.5) * MKT_SWING;
+      t.mkt[g] = Math.round(Math.max(MKT_MIN, Math.min(MKT_MAX, f)) * 100) / 100;
+    }
+  }
+  return t.mkt;
+}
+const price = (sim: Sim, k: PriceGood, g: TradeGood) => BASE_PRICE[k] * mkt(sim)[g];
 const lerp = (a: number, b: number, f: number) => a + (b - a) * Math.max(0, Math.min(1, f));
 
 /** [what we pay, what they pay us] as multipliers of the market price, by opinion. */
@@ -107,14 +124,14 @@ function priceKey(good: TradeGood, q: 0 | 1 | 2): PriceGood {
 export function buyPrice(sim: Sim, good: TradeGood) {
   const m = MARKET[good];
   if (!m.sells) return 0;
-  return price(sim, m.sells) * m.plenty * spread(sim.s.east.opinion + (sim.s.gov?.type === 'oligarchy' ? 25 : 0))[0];
+  return price(sim, m.sells, good) * m.plenty * spread(sim.s.east.opinion + (sim.s.gov?.type === 'oligarchy' ? 25 : 0))[0];
 }
 
 /** Price per unit Eastmere pays us for quality q, or 0 if they don't want it. */
 export function sellPrice(sim: Sim, good: TradeGood, q: 0 | 1 | 2 = 0) {
   const m = MARKET[good];
   if (!m.wants) return 0;
-  return price(sim, priceKey(good, q)) * m.wants * spread(sim.s.east.opinion + (sim.s.gov?.type === 'oligarchy' ? 25 : 0))[1];
+  return price(sim, priceKey(good, q), good) * m.wants * spread(sim.s.east.opinion + (sim.s.gov?.type === 'oligarchy' ? 25 : 0))[1];
 }
 
 /** How much of a good the store holds that could be sold. */
@@ -346,6 +363,7 @@ export function tradeView(sim: Sim): TradeView {
       good, label: MARKET[good].label,
       buy: round2(buyPrice(sim, good)), sell: round2(sellPrice(sim, good, sellQ)),
       have: have(sim, good), order: t.orders.find((o) => o.good === good)?.qty ?? 0,
+      mkt: mkt(sim)[good] >= 1.25 ? 'high' : mkt(sim)[good] <= 0.8 ? 'low' : null,
     };
   });
   const v = sim.vById(t.traderId);

@@ -60,7 +60,7 @@ export class UI {
   following: number | null = null;
   /** People panel (shares the info card's spot; only one of them shows at a time). */
   peopleOpen = false;
-  peopleTab: 'key' | 'fam' | 'work' | 'laws' = 'key';
+  peopleTab: 'key' | 'fam' | 'work' | 'laws' | 'money' = 'key';
   private buildGroup = 0;
   /** Villager card was opened from the People panel: show a back button. */
   fromPeople = false;
@@ -93,7 +93,7 @@ export class UI {
         case 'ppick': this.pickVillager(Number(v), true); break;
         case 'people': this.togglePeople(); break;
         case 'pback': this.openPeople(); break;
-        case 'ptab': this.peopleTab = (['fam', 'work', 'laws'] as const).find((t) => t === v) ?? 'key'; this.render(); break;
+        case 'ptab': this.peopleTab = (['fam', 'work', 'laws', 'money'] as const).find((t) => t === v) ?? 'key'; this.render(); break;
         case 'jobup': case 'jobdown': {
           const order = this.state?.work.map((r) => r.job);
           const i = order?.indexOf(v as WorkJob) ?? -1, j = a === 'jobup' ? i - 1 : i + 1;
@@ -306,9 +306,9 @@ export class UI {
     const el = $('people');
     if (!this.peopleOpen) { el.hidden = true; return; }
     el.hidden = false;
-    const tab = (id: 'key' | 'fam' | 'work' | 'laws', label: string) => `<button data-act="ptab" data-v="${id}" class="${this.peopleTab === id ? 'on' : ''}">${label}</button>`;
-    const body = this.peopleTab === 'key' ? this.keyHtml(s) : this.peopleTab === 'fam' ? this.familiesHtml(s) : this.peopleTab === 'work' ? this.workHtml(s) : this.lawsHtml(s);
-    this.set('people', `<div class="phead"><div class="tabs">${tab('key', 'Key')}${tab('fam', 'Families')}${tab('work', 'Work')}${tab('laws', 'Laws')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
+    const tab = (id: 'key' | 'fam' | 'work' | 'laws' | 'money', label: string) => `<button data-act="ptab" data-v="${id}" class="${this.peopleTab === id ? 'on' : ''}">${label}</button>`;
+    const body = this.peopleTab === 'key' ? this.keyHtml(s) : this.peopleTab === 'fam' ? this.familiesHtml(s) : this.peopleTab === 'work' ? this.workHtml(s) : this.peopleTab === 'money' ? this.moneyHtml(s) : this.lawsHtml(s);
+    this.set('people', `<div class="phead"><div class="tabs">${tab('key', 'Key')}${tab('fam', 'Families')}${tab('work', 'Work')}${tab('laws', 'Laws')}${tab('money', '◎')}</div><button data-act="people" class="x" title="Close">✕</button></div>${body}`);
   }
 
   private workHtml(s: UIState) {
@@ -321,6 +321,45 @@ export class UI {
     }).join('');
     const idle = s.villagers.filter((v) => v.job === 'gardener' && v.age < 64).length;
     return `${rows}<div class="note">Jobs at the top are filled first; a job takes all the workers it wants before the next gets any. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}.</div>`;
+  }
+
+  private moneyHtml(s: UIState) {
+    const m = s.money;
+    const sign = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.round(Math.abs(x))}`;
+    const trend = m.delta > 0.5 ? `<span class="good">${sign(m.delta)} last season</span>`
+      : m.delta < -0.5 ? `<span class="bad">${sign(m.delta)} last season</span>` : '<span class="dim">unchanged last season</span>';
+    const lasts = m.lasts != null ? `<div class="${m.lasts <= 4 ? 'bad' : 'dim'}">At this rate the treasury lasts about <b>${m.lasts}</b> season${m.lasts === 1 ? '' : 's'}.</div>` : '';
+    const L = m.last;
+    const lines: [string, number | undefined, string][] = [
+      ['Wages', L.wages, 'what you pay (Wages law)'],
+      ['Food and firewood sold', (L.food ?? 0) + (L.firewood ?? 0), 'what you charge (Prices law)'],
+      ['Tools sold', L.tools, ''],
+      ['Market day', L.market, 'garden veg bought, stall takings'],
+      ['Taxes', L.tax, 'Taxes law'],
+      ['Poor relief', L.relief, 'alms (Relief law)'],
+      ['Trade with Eastmere', L.trade, 'sell your surplus'],
+      ['Silver mined', L.mined, ''],
+      ['Gifts and feasts', L.gifts, ''],
+      ['Rent', L.rent, ''], ['Houses sold', L.houses, ''], ['Harvest festival', L.festival, ''],
+    ];
+    const rows = lines.filter(([, x]) => Math.abs(x ?? 0) >= 0.5)
+      .map(([label, x, hint]) => `<div class="mrow"><span>${label}${hint ? ` <small class="dim">${hint}</small>` : ''}</span><b class="${(x ?? 0) > 0 ? 'good' : 'bad'}">${sign(x ?? 0)}</b></div>`).join('');
+    const h = m.held;
+    const famTotal = h.poor[1] + h.comfortable[1] + h.rich[1];
+    const all = Math.max(1, famTotal + Math.max(0, s.treasury));
+    const pct = (x: number) => `${Math.round((x / all) * 100)}%`;
+    const bar = `<div class="mbar"><span style="width:${pct(Math.max(0, s.treasury))};background:var(--accent)"></span><span style="width:${pct(h.rich[1])};background:#c9a227"></span><span style="width:${pct(h.comfortable[1])};background:#7fa36a"></span><span style="width:${pct(h.poor[1])};background:#a35a4a"></span></div>`;
+    return `<div class="lawgroup"><div class="row"><b>Treasury ◎ ${Math.floor(s.treasury)}</b> ${trend}</div>
+      <div class="dim">Next season's wages ≈ ${Math.round(s.wagesDue)} ◎</div>${lasts}</div>
+      <div class="lawgroup"><b>Last season</b>${rows || '<div class="dim">Nothing yet: the books close at the end of the season.</div>'}</div>
+      <div class="lawgroup"><b>Where the town's silver is</b>${bar}
+        <div class="mrow"><span>Treasury</span><span>${Math.floor(s.treasury)}</span></div>
+        <div class="mrow"><span>Rich families (${h.rich[0]})</span><span>${Math.round(h.rich[1])}</span></div>
+        <div class="mrow"><span>Comfortable (${h.comfortable[0]})</span><span>${Math.round(h.comfortable[1])}</span></div>
+        <div class="mrow"><span>Poor (${h.poor[0]})</span><span>${Math.round(h.poor[1])}</span></div>
+        ${m.imports >= 0.5 ? `<div class="dim">Families spent ${Math.round(m.imports)} ◎ on goods from away last season: that silver has left town.</div>` : ''}
+      </div>
+      <div class="note">Silver goes round: you pay wages, families buy food and firewood from the town store. It leaks out on goods from away and with families who leave; only <b>trade with Eastmere</b> and the <b>silver mine</b> bring new silver in. Taxes, prices and wages decide who holds it, and each has someone who resents it.</div>`;
   }
 
   private lawsHtml(s: UIState) {
@@ -357,7 +396,7 @@ export class UI {
       <div>The town's voice: <b>✦ ${g.influence}</b> <span class="dim">influence, earned by a content, fed town and kept promises</span></div>
       <div class="govacts">${s.unrest.level > 0 ? `<button data-act="gov" data-v="calm" ${g.influence < g.calmCost ? 'disabled' : ''}>Calm the commons (${g.calmCost} ✦)</button>` : ''}${['chieftain', 'lord', 'tyrant', 'oligarchy', 'elected', 'theocracy'].includes(g.type) ? `<button data-act="gov" data-v="council" ${g.influence < g.reformCost ? 'disabled' : ''}>Call a council of elders (${g.reformCost} ✦)</button>` : ''}${g.type !== 'assembly' && g.type !== 'tyrant' ? `<button data-act="gov" data-v="assembly" ${g.influence < g.assemblyCost ? 'disabled' : ''}>Call a town assembly (${g.assemblyCost} ✦)</button>` : ''}</div>
       ${g.pending ? `<div class="note">The assembly is debating <b>${g.pending}</b>; it passes at the end of the season.</div>` : ''}</div>`;
-    return `${govHtml}${councilHtml}${group('wages', 'Wages')}${group('tax', 'Hearth tax')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
+    return `${govHtml}${councilHtml}${group('wages', 'Wages')}${group('prices', 'Prices at the town store')}${group('tax', 'Taxes')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
       <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year.'}</div>`;
   }
 

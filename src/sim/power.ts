@@ -77,6 +77,11 @@ export function stance(sim: Sim, f: Family, key: PolicyKey, value: string): numb
     case 'tax':
       if (value === 'none') return tier === 'poor' ? 0 : 1;
       if (value === 'high') return -1;
+      if (value === 'wealth') return tier === 'rich' ? -1 : tier === 'poor' ? 1 : 0;
+      return 0;
+    case 'prices':
+      if (value === 'cheap') return tier === 'rich' ? 0 : 1;
+      if (value === 'dear') return tier === 'rich' ? 0 : -1;
       return 0;
     case 'relief':
       if (value === 'yes') return tier === 'poor' ? 1 : tier === 'rich' ? -1 : 0;

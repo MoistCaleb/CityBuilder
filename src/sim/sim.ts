@@ -13,7 +13,7 @@ import type {
   BreadQ, Building, Card, Carry, FamilyView, FromSim, Job, Kind, PersonRef, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
 } from './types';
 import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp, type WorkRow } from './types';
-import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, striking, wagesDue } from './economy';
+import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, moneyView, striking, wagePace, wagesDue } from './economy';
 import { commonsStriking, decideUnrest, unrestMood, unrestNewGame, unrestSeason, commons } from './unrest';
 import { allies, feuds } from './kinship';
 import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from './ambitions';
@@ -64,7 +64,7 @@ export class Sim {
       chronicle: [], east: { opinion: 40, request: null, married: null },
       flags: { gardenWork: 0 }, bonus: { tools: false, seed: false }, stats: emptyStats(),
       totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0, pins: [],
-      policies: { residence: 'husband', inheritance: 'seniority', wages: 'fair', tax: 'low', relief: 'yes', changedYear: 0 }, burials: [], jobOrder: [...DEFAULT_JOB_ORDER],
+      policies: { residence: 'husband', inheritance: 'seniority', wages: 'fair', prices: 'fair', tax: 'low', relief: 'yes', changedYear: 0 }, burials: [], jobOrder: [...DEFAULT_JOB_ORDER],
       treasury: 0, prices: {} as SimState['prices'], ledger: { wages: 0, food: 0, firewood: 0, tools: 0, tax: 0, relief: 0, market: 0, trade: 0, mined: 0 }, unpaid: 0,
       trade: { orders: [], traderId: null, nextTrip: 0, log: [] },
     };
@@ -119,6 +119,7 @@ export class Sim {
     const s = JSON.parse(json) as SimState;
     if (s.version !== 5) throw new Error('old save');
     if (!Array.isArray(s.jobOrder)) s.jobOrder = [...DEFAULT_JOB_ORDER];
+    s.policies.prices ??= 'fair';
     s.jobOrder = [...DEFAULT_JOB_ORDER.filter((j) => !s.jobOrder.includes(j)), ...s.jobOrder.filter((j) => DEFAULT_JOB_ORDER.includes(j))]; // new jobs go on top
     this.s = s;
     this.index = new Map(s.villagers.map((v) => [v.id, v]));
@@ -209,6 +210,7 @@ export class Sim {
     if (t) f *= 0.85 + 0.4 * (v.skills[t] / 100); // skill: up to 25% faster
     for (const t of v.traits) f *= TRAITS[t]?.speed ?? 1;
     f *= toolFactor(this, v);
+    f *= wagePace(this, v); // underpaid workers go slow
     if (v.name === 'Bren' && v.familyId === 1 && this.s.flags.brenFrail) f *= 0.7;
     return f;
   }
@@ -1246,6 +1248,7 @@ export class Sim {
     }
     return {
       t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0,
+      money: moneyView(this),
       faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,

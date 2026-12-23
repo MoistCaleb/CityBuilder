@@ -5,6 +5,8 @@ import { BOY_NAMES, EAST_EDGE, GIRL_NAMES, JOB_TRADE, TRAITS } from './data';
 import { heirOf, occupants } from './people';
 import { TRADES } from './types';
 import { BRANCH_TIE } from './kinship';
+/** Chance a year that a family comes along the road to an empty house, by the wage law: good pay draws people. */
+const NEWCOMERS = { low: 0.15, fair: 0.4, generous: 0.7 };
 
 /** Above this many living families, no branches split off and nobody new settles. */
 const MAX_FAMILIES = 9;
@@ -83,7 +85,7 @@ export function newcomers(sim: Sim) {
   if (!house) return;
   const people = sim.present();
   const mood = people.length ? people.reduce((a, v) => a + v.mood, 0) / people.length : 0;
-  if (mood < 50 || people.some((v) => v.hungry > 0) || (s.unrest?.stage ?? 0) >= 2 || sim.rand() > 0.4) return;
+  if (mood < 50 || people.some((v) => v.hungry > 0) || (s.unrest?.stage ?? 0) >= 2 || sim.rand() > NEWCOMERS[s.policies.wages]) return;
   const trade = NEWCOMER_TRADES[Math.floor(sim.rand() * NEWCOMER_TRADES.length)];
   const f = newFamily(sim, trade, 10 + Math.floor(sim.rand() * 25));
   house.familyId = f.id;

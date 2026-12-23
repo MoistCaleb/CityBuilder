@@ -1,7 +1,7 @@
 // The commons and unrest: families outside the council grow restless; grumbling → petition → strike → uprising.
 import type { Sim } from './sim';
 import type { Family, PolicyKey, Villager } from './types';
-import { familyTier } from './economy';
+import { familyTier, wagesDue } from './economy';
 import { council, onLawChange, stance } from './power';
 import { LAWS } from './people';
 import { addTie } from './kinship';
@@ -44,6 +44,8 @@ function grievances(sim: Sim): [number, string][] {
   const favor = fams.reduce((a, f) => a + (f.favor ?? 0), 0) / fams.length;
   if (favor < -3) out.push([-favor * 0.4, 'unpopular laws']);
   if (s.unpaid > 0) out.push([10, 'unpaid wages']);
+  if (s.policies.prices === 'dear') out.push([6, 'dear bread']);
+  if (s.policies.wages !== 'generous' && s.treasury > 4 * wagesDue(sim) && wagesDue(sim) > 5) out.push([6, 'a fat treasury and thin wages']);
   if (s.gov?.type === 'tyrant') out.push([5, 'tyranny']); // rule by fear: it only builds
   const perHead = (f: Family) => Math.max(0, f.purse) / Math.max(1, members(sim, f).length);
   const all = s.families.filter((f) => members(sim, f).length > 0).map(perHead).sort((a, b) => a - b);

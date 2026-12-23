@@ -1,4 +1,5 @@
 // UI lines for the tools chain. (Owned by the tools-chain work.)
+import { MINE } from '../sim/industry';
 import type { Building, Tool, UIState } from '../sim/types';
 
 const QN = ['crude', 'fine', 'masterwork'];
@@ -16,10 +17,10 @@ export function industryBuildingLines(b: Building, s: UIState): string[] {
     case 'charcoal':
       return [`Wood ${n(b.inp.wood)} → Charcoal ${n(g.charcoal)} <span class="dim">(store: ${n(st.charcoal)})</span>`];
     case 'silvermine': {
-      const left = Math.max(0, 600 - b.made);
+      const left = Math.max(0, MINE.vein - b.made);
       return [
         `Ore ${n(b.inp.ore)} · Charcoal ${n(b.inp.charcoal)} → silver for the treasury`,
-        `Vein: <b>${Math.round((left / 600) * 100)}%</b> left${left < 150 ? ' <span class="low">(running out)</span>' : ''} · ${n(b.made)} ore dug`,
+        `Vein: <b>${Math.round((left / MINE.vein) * 100)}%</b> left${left < MINE.vein / 4 ? ' <span class="low">(running out)</span>' : ''} · ${n(b.made)} ore dug`,
       ];
     }
     case 'bloomery':

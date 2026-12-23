@@ -9,7 +9,7 @@ import { financeSeason } from './finance';
 import { careSeason } from './care';
 import type { Sim } from './sim';
 import type { Family, Job, Ledger, PriceGood, Trade, Villager } from './types';
-import { EAT, JOB_TRADE, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
+import { EAT, JOB_TRADE, LIFE, TRADE_NOUN, WINTER_WOOD_PER_HOUSE } from './data';
 
 // ------------------------------------------------------------------ tuning (starting values; see GAME_DESIGN 11.10.3)
 /** Base prices in silver. */
@@ -38,12 +38,18 @@ const JOB_PLURAL: Partial<Record<Job, string>> = {
 };
 /** Poor relief: silver alms per member of a poor family, each season (the law's real cost). */
 const ALMS_PER_HEAD = 1.5;
-/** Pay rise: when the treasury holds more than this many seasons of wages, a share of the excess is paid out as higher wages. */
-const SURPLUS_SEASONS = 3, SURPLUS_SHARE = 0.3, RISE_MAX = 0.6;
+/** How hard paid workers work, by the wage law: underpaid workers go slow, well-paid ones work with a will. */
+export const WAGE_PACE: Record<'low' | 'fair' | 'generous', number> = { low: 0.85, fair: 1, generous: 1.1 };
+/** What the town store charges families, × the going price, by the prices law. */
+export const PRICE_LAW: Record<'cheap' | 'fair' | 'dear', number> = { cheap: 0.75, fair: 1, dear: 1.35 };
+/** Tithe on wealth: share of a family's silver above WEALTH_FREE a head, paid once a year. */
+const WEALTH_SHARE = 0.1, WEALTH_FREE = 20;
+/** Low wages: chance a year that a skilled worker (best trade 50+) leaves for Eastmere, where they'd be paid properly. */
+const SKILLED_LEAVE = 0.15, SKILLED_AT = 50;
 /** Without relief, a family may owe the store this much per member before it goes hungry. */
 const DEBT_PER_HEAD = 6;
 /** Hearth tax per household, once a year (end of spring). */
-export const TAX: Record<'none' | 'low' | 'high', number> = { none: 0, low: 5, high: 12 };
+export const TAX: Record<'none' | 'low' | 'high' | 'wealth', number> = { none: 0, low: 5, high: 12, wealth: 0 };
 /** Prices: how many seasons of eating the town wants in store; price = base × clamp(need ÷ stock, ½, 3), smoothed. */
 const FOOD_NEED_SEASONS = 2, VEG_NEED_SEASONS = 1; // vegetables come in every season but spoil
 const PRICE_MIN = 0.5, PRICE_MAX = 3, PRICE_SMOOTH = 0.5; // share of last season's price kept
@@ -61,6 +67,8 @@ const UNPAID_STRIKE = 2;
 const STRIKE_SHARE = 0.5;
 /** Wages paid at less than this share count as an unpaid season. */
 const UNPAID_BELOW = 0.9;
+/** Share of families' comfort spending that buys goods from away (the silver leaves town). */
+const IMPORT_SHARE = 0.5;
 /** Market day keeps this share of next season's wage bill in the treasury. */
 const MARKET_RESERVE = 1;
 
@@ -182,7 +190,9 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
   openBooks(sim);
   updatePrices(sim);
   const relief = s.policies.relief === 'yes';
-  const price = [s.prices.bread0, s.prices.bread1, s.prices.bread2];
+  const mul = storePrice(sim);
+  const price = [s.prices.bread0 * mul, s.prices.bread1 * mul, s.prices.bread2 * mul];
+  const vegPrice = s.prices.veg * mul;
   let qualityPts = 0, breadEaten = 0, vegEaten = 0;
   const hungry = new Set<number>();
   const noFood = new Set<number>(), helped = new Map<number, number>(), credit = new Set<number>();
@@ -219,7 +229,7 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
     for (const v of [...vs].sort((a, b) => a.age - b.age)) {
       let need = v.age < LIFE.adult ? EAT.child : EAT.adult;
       // Vegetables for variety, then bread (finest the family can afford while keeping a reserve), then more vegetables.
-      const vg = buy(Math.min(need * EAT.vegShare, st.veg), s.prices.veg);
+      const vg = buy(Math.min(need * EAT.vegShare, st.veg), vegPrice);
       st.veg -= vg; need -= vg; vegEaten += vg;
       const order: number[] = [];
       for (let q = 2; q >= 0; q--) if (f && st.bread[q] >= 1 && f.purse - need * price[q] >= BREAD_RESERVE[q] * n) order.push(q);
@@ -231,7 +241,7 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
         st.bread[q] -= got; need -= got; breadEaten += got; qualityPts += got * [0, 8, 15][q];
         if (got < want - 0.01) break; // out of silver
       }
-      if (need > 0.01) { const got = buy(Math.min(need, st.veg), s.prices.veg); st.veg -= got; need -= got; vegEaten += got; }
+      if (need > 0.01) { const got = buy(Math.min(need, st.veg), vegPrice); st.veg -= got; need -= got; vegEaten += got; }
       if (need > 0.01) hungry.add(v.id);
     }
   }
@@ -265,15 +275,7 @@ export function economySeason(sim: Sim, winterWood: number) {
     due.push({ v, w: fullWage(sim, v) * Math.min(1, v.workT / FULL_WORK_SECS) });
   }
   const bill = due.reduce((a, d) => a + d.w, 0);
-  let share = bill > 0 ? Math.min(1, s.treasury / bill) : 1;
-  // Pay rise: silver the treasury doesn't need (beyond a few seasons of wages) goes back to the workers.
-  const surplus = s.treasury - SURPLUS_SEASONS * bill;
-  let rise = 0;
-  if (bill > 1 && surplus > 0) {
-    rise = Math.min(surplus * SURPLUS_SHARE, bill * RISE_MAX);
-    share = 1 + rise / bill;
-    notes.push(`The treasury is full: wages were raised ${Math.round((share - 1) * 100)}% this season.`);
-  }
+  const share = bill > 0 ? Math.min(1, s.treasury / bill) : 1;
   const unpaidIds = new Set<number>();
   for (const { v, w } of due) {
     const f = fam(v);
@@ -296,13 +298,26 @@ export function economySeason(sim: Sim, winterWood: number) {
   if (season === 3 && winterWood > 0) {
     const houses = new Map<number, Family>();
     for (const v of people) { const f = fam(v); if (f && !houses.has(v.homeId)) houses.set(v.homeId, f); }
-    const each = (winterWood / Math.max(1, houses.size)) * s.prices.wood;
+    const each = (winterWood / Math.max(1, houses.size)) * s.prices.wood * storePrice(sim);
     for (const f of houses.values()) {
       const paid = pay(sim, f, each, 'firewood');
       if (paid < each - 0.05 && s.policies.relief === 'yes') relieve(sim, each - paid, 'firewood');
     }
   }
   // Hearth tax, once a year at the end of spring (when the treasury starts paying farmers again): each household pays what it can.
+  // Tithe on wealth instead: a tenth of what each family holds above the free amount.
+  if (season === 0 && s.policies.tax === 'wealth') {
+    const paidBy: string[] = [];
+    let total = 0;
+    for (const f of s.families) {
+      const n = members(sim, f).length;
+      const due = r1((f.purse - WEALTH_FREE * n) * WEALTH_SHARE);
+      if (!n || due < 0.5) continue;
+      total += pay(sim, f, due, 'tax');
+      paidBy.push(plural(f.name));
+    }
+    if (total >= 0.5) notes.push(`The tithe on wealth brought in ${Math.round(total)} ◎ from the ${paidBy.slice(0, 2).join(' and the ')}${paidBy.length > 2 ? ` and ${paidBy.length - 2} more` : ''}.`);
+  }
   const tax = TAX[s.policies.tax];
   if (season === 0 && tax > 0) {
     const short = new Set<string>();
@@ -325,11 +340,17 @@ export function economySeason(sim: Sim, winterWood: number) {
     f.garden = 0;
   }
   // ...and families with silver to spare buy comforts at the stalls (ale, cloth, candles, a new pot): a share of what
-  // they hold above COMFORT_ABOVE per member goes back to the treasury. This keeps silver moving instead of piling up.
+  // they hold above COMFORT_ABOVE per member. The town's own stalls take part of it (to the treasury); the rest buys
+  // goods brought in from away (salt, cloth, spice), and that silver leaves town. Only trade and the mine bring it back.
   for (const f of s.families) {
     const n = members(sim, f).length;
     const spare = f.purse - COMFORT_ABOVE * n;
-    if (n && spare > 1) pay(sim, f, spare * COMFORT_SHARE, 'market');
+    if (!n || spare <= 1) continue;
+    const spend = spare * COMFORT_SHARE;
+    pay(sim, f, spend * (1 - IMPORT_SHARE), 'market');
+    const away = r1(spend * IMPORT_SHARE);
+    f.purse = r1(f.purse - away); f.spent = r1(f.spent + away);
+    s.flags.importsSeason = r1(num(s, 'importsSeason') + away);
   }
   if (part < 0.95 && offered > 5) notes.push(part < 0.05 ? 'The treasury had no silver to spare on market day.' : `The treasury could buy only ${Math.round(part * 100)}% of the garden vegetables on market day.`);
 
@@ -343,6 +364,9 @@ export function economySeason(sim: Sim, winterWood: number) {
     s.ledger.tax = r1(s.ledger.tax + a);
     sim.log(`The last of the ${plural(f.name)} is gone. Their ${Math.round(a)} ◎ pass to the town.`);
   }
+
+  // Low wages: once a year a skilled worker may leave for Eastmere, where their trade is paid properly.
+  if (season === 2 && s.policies.wages === 'low') skilledLeave(sim, notes);
 
   // Two seasons unpaid: one trade downs tools, and maybe a poor family leaves with its silver.
   if (s.unpaid >= UNPAID_STRIKE) {
@@ -384,6 +408,10 @@ export function economySeason(sim: Sim, winterWood: number) {
   // Close the books: the summary line, and where trade/tools stand so next season starts from zero.
   const L = s.ledger;
   const delta = r1(s.treasury - num(s, 'treasury0'));
+  s.flags.lastDelta = delta;
+  s.flags.lastLedger = JSON.stringify(L);
+  s.flags.lastImports = num(s, 'importsSeason');
+  s.flags.importsSeason = 0;
   const parts: string[] = [];
   const add = (label: string, x: number) => { if (Math.abs(x) >= 0.5) parts.push(`${label} ${x > 0 ? '+' : '−'}${Math.round(Math.abs(x))}`); };
   add('wages', L.wages);
@@ -408,6 +436,33 @@ export function economySeason(sim: Sim, winterWood: number) {
   if ((globalThis as { DEBUG_ECON?: boolean }).DEBUG_ECON) debugWork(sim, due);
 }
 
+/** Multiplier on what the town store charges families (prices law). */
+export function storePrice(sim: Sim) { return PRICE_LAW[sim.s.policies.prices ?? 'fair']; }
+
+/** How hard a worker works for their pay (wage law); only paid jobs. */
+export function wagePace(sim: Sim, v: Villager) { return isPaid(v) ? WAGE_PACE[sim.s.policies.wages] : 1; }
+
+/** Under low wages, at most one skilled worker a year leaves for Eastmere (with their spouse and young children). */
+function skilledLeave(sim: Sim, notes: string[]) {
+  const s = sim.s;
+  const bren = sim.bren(), app = sim.apprentice();
+  const inCard = new Set(s.cards.flatMap((c) => c.people ?? []));
+  const best = (v: Villager) => Math.max(...(Object.keys(v.skills) as Trade[]).map((t) => v.skills[t]));
+  const cands = sim.present().filter((v) => v.age >= 18 && v.age <= 50 && best(v) >= SKILLED_AT && v !== bren && v !== app && !inCard.has(v.id)
+    && v.job !== 'envoy' && v.job !== 'trader' && v.familyId !== s.power?.rulerId && v.familyId !== 1 && (!bren || v.masterId !== bren.id));
+  if (!cands.length || sim.rand() > SKILLED_LEAVE * Math.min(3, cands.length)) return;
+  const v = cands[Math.floor(sim.rand() * cands.length)];
+  const t = (Object.keys(v.skills) as Trade[]).sort((a, b) => v.skills[b] - v.skills[a])[0];
+  const spouse = sim.vById(v.spouseId ?? null);
+  const going = [v, ...(spouse && !spouse.gone && spouse.alive ? [spouse] : []),
+    ...sim.present().filter((c) => c.age < 16 && c.parents?.includes(v.id))];
+  for (const a of sim.present()) if (going.some((g) => a.masterId === g.id)) a.masterId = null;
+  for (const g of going) sim.sendAway(g);
+  const text = `${sim.fullName(v)} leaves for Eastmere, where a ${TRADE_NOUN[t]} is paid properly${going.length > 1 ? `, taking ${going.length - 1} of the family along` : ''}.`;
+  sim.log(text, true); notes.push(text);
+  sim.assignJobs();
+}
+
 /** At most one poor family a year leaves town with its silver after wages go unpaid. Never anyone Bren's story needs. */
 function maybeLeave(sim: Sim) {
   const s = sim.s;
@@ -426,6 +481,7 @@ function maybeLeave(sim: Sim) {
   for (const v of vs) sim.sendAway(v);
   sim.log(`Tired of unpaid wages, the ${plural(f.name)} pack up and leave town, taking their ${Math.round(f.purse)} ◎ with them.`, true);
   s.stats.notes.push(`The ${plural(f.name)} left town.`);
+  s.flags.leftSilver = r1(num(s, 'leftSilver') + f.purse);
   f.purse = 0; // the silver leaves with them
 }
 
@@ -475,7 +531,7 @@ export function onToolTaken(sim: Sim, v: Villager, q: 0 | 1 | 2) {
   const s = sim.s;
   const f = s.families.find((x) => x.id === v.familyId);
   if (!f) return;
-  const price = s.prices[(['tool0', 'tool1', 'tool2'] as const)[q]];
+  const price = s.prices[(['tool0', 'tool1', 'tool2'] as const)[q]] * storePrice(sim);
   const before = f.spent;
   const paid = pay(sim, f, price, 'tools');
   // f.spent is reset when the season's books open; carry this season's tool spending over to then.
@@ -488,6 +544,24 @@ export function onToolTaken(sim: Sim, v: Villager, q: 0 | 1 | 2) {
 }
 
 /** Next season's wage bill at today's staffing and wage law (top bar turns red when the treasury can't cover it). */
+/** The Money tab: the treasury's last season, where the town's silver is, and what left town. */
+export function moneyView(sim: Sim) {
+  const s = sim.s;
+  const held = { poor: [0, 0], comfortable: [0, 0], rich: [0, 0] } as Record<'poor' | 'comfortable' | 'rich', [number, number]>;
+  for (const f of s.families) {
+    if (!members(sim, f).length) continue;
+    const t = familyTier(sim, f);
+    held[t][0]++; held[t][1] = r1(held[t][1] + Math.max(0, f.purse));
+  }
+  let last: Partial<Ledger> = {};
+  try { last = JSON.parse(String(s.flags.lastLedger ?? '{}')); } catch { /* none yet */ }
+  const delta = num(s, 'lastDelta');
+  return {
+    delta, lasts: delta < -0.5 ? Math.floor(s.treasury / -delta) : null, last,
+    held, imports: num(s, 'lastImports'), leftSilver: num(s, 'leftSilver'),
+  };
+}
+
 export function wagesDue(sim: Sim): number {
   let n = 0;
   for (const v of sim.present()) if (isPaid(v)) n += fullWage(sim, v);

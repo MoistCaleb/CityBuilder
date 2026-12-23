@@ -113,14 +113,20 @@ export const LAWS = {
     eldestSon: { label: "Head's eldest son", desc: 'Passes to the eldest son, else the eldest man of the family.' },
   },
   wages: {
-    low: { label: 'Low wages', desc: 'About 11 ◎ a season: one adult gets by. Families struggle and grumble.' },
+    low: { label: 'Low wages', desc: 'About 11 ◎ a season: one adult gets by. Workers go slow, skilled people drift off to Eastmere, and few newcomers come.' },
     fair: { label: 'Fair wages', desc: 'About 16 ◎ a season: a worker can feed themselves and a child. Masters earn more.' },
-    generous: { label: 'Generous wages', desc: 'About 21 ◎ a season: families prosper. The treasury needs silver, trade or taxes to keep up.' },
+    generous: { label: 'Generous wages', desc: 'About 21 ◎ a season: families prosper, people work hard and newcomers are drawn to town. The treasury needs silver, trade or taxes to keep up.' },
+  },
+  prices: {
+    cheap: { label: 'Cheap bread', desc: 'The town store sells food, firewood and tools at three-quarters of the going price. Families save; the treasury earns less back.' },
+    fair: { label: 'Fair prices', desc: 'The store charges the going price, which rises when food is scarce.' },
+    dear: { label: 'Dear prices', desc: 'A third over the going price: silver flows back to the treasury, but families feel it and the commons grumble.' },
   },
   tax: {
     none: { label: 'No hearth tax', desc: 'Households keep their silver.' },
     low: { label: 'Low hearth tax', desc: 'Each household pays a little every year.' },
     high: { label: 'High hearth tax', desc: 'Fills the treasury; poor families feel it first.' },
+    wealth: { label: 'Tithe on wealth', desc: 'Once a year each family gives a tenth of its silver above 20 ◎ a head. The rich pay and resent it; the poor pay nothing.' },
   },
   relief: {
     yes: { label: 'Poor relief', desc: 'Poor families are fed and get alms: 1.5 ◎ a head each season from the treasury.' },

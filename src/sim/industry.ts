@@ -38,8 +38,8 @@ const QN = ['crude', 'fine', 'masterwork'] as const;
 const sum = (q: BreadQ | undefined) => (q ? q[0] + q[1] + q[2] : 0);
 const CHAIN = new Set(['diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine']);
 /** Silver: a dig brings up ore (less as the vein runs out); ore + charcoal refined at the mine give silver for the treasury. */
-export const MINE = { secs: 12, ore: 3, vein: 600, pile: 30 };
-export const REFINE = { ore: 6, charcoal: 2, silver: 2, secs: 16 };
+export const MINE = { secs: 12, ore: 3, vein: 1200, pile: 30 };
+export const REFINE = { ore: 6, charcoal: 2, silver: 6, secs: 16 };
 
 const workers = (sim: Sim) => sim.present().filter((v) => v.age >= LIFE.adult);
 /** How many spare tools the smiths aim to keep in store. */

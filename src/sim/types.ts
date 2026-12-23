@@ -71,11 +71,12 @@ export interface Policies {
   residence: 'husband' | 'wife' | 'larger'; // whose family a married couple joins
   inheritance: 'seniority' | 'eldestChild' | 'eldestSon'; // who becomes head of a family (and keeps the family house)
   wages: 'low' | 'fair' | 'generous'; // what the treasury pays workers each season (economy.ts)
-  tax: 'none' | 'low' | 'high'; // hearth tax per household per year
+  prices: 'cheap' | 'fair' | 'dear'; // what the town's store charges families for food, firewood and tools (economy.ts)
+  tax: 'none' | 'low' | 'high' | 'wealth'; // hearth tax per household per year, or a tithe on wealth
   relief: 'yes' | 'no'; // the treasury buys food for families who can't pay
   changedYear: number; // laws can change once a year
 }
-export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'tax' | 'relief';
+export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'prices' | 'tax' | 'relief';
 
 // ------------------------------------------------------------------ money (GAME_DESIGN 11.10.3)
 /** Goods with a market price, in silver (◎) per unit. bread0..2 = crude/fine/masterwork; tool0..2 likewise. */
@@ -92,7 +93,7 @@ export interface TradeState {
   nextTrip: number; // sim time of the next possible trip
   log: string[]; // last few trips, newest last, for the panel
 }
-export interface TradeRow { good: TradeGood; label: string; buy: number; sell: number; have: number; order: number }
+export interface TradeRow { good: TradeGood; label: string; buy: number; sell: number; have: number; order: number; mkt: 'high' | 'low' | null }
 export interface TradeView { rows: TradeRow[]; trader: string | null; note: string }
 
 export interface FieldState {
@@ -371,6 +372,7 @@ export interface UIState {
   paused: boolean;
   stock: Stock;
   pop: number;
+  money: { delta: number; lasts: number | null; last: Partial<Ledger>; held: Record<'poor' | 'comfortable' | 'rich', [number, number]>; imports: number; leftSilver: number };
   faith: { priest: string | null; festivalYears: number; festivalMood: number; devout: number };
   mood: number;
   villagers: VillagerView[];

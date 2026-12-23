@@ -38,7 +38,7 @@ function row(r: TradeRow): string {
     ? `<button class="ord ${r.order > 0 ? 'b' : 's'}" data-act="trade" data-v="${r.good}" data-n="0" title="Clear the order">${order} ✕</button>`
     : '<span class="ord none">—</span>';
   return `<div class="tr">
-    <div class="tl"><span><b>${r.label}</b> <small class="dim">have ${r.have}</small></span><span class="pr">buy ${fmt(r.buy)} · sell ${fmt(r.sell)} ◎</span></div>
+    <div class="tl"><span><b>${r.label}</b> <small class="dim">have ${r.have}</small>${r.mkt === 'high' ? ' <small class="good">short there</small>' : r.mkt === 'low' ? ' <small class="dim">a glut there</small>' : ''}</span><span class="pr">buy ${fmt(r.buy)} · sell ${fmt(r.sell)} ◎</span></div>
     <div class="tb">
       <button data-act="trade" data-v="${r.good}" data-n="-${STEP}" ${minus ? '' : 'disabled'} title="Sell 10 more">−10</button>
       ${mid}
