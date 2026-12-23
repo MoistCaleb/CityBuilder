@@ -373,7 +373,7 @@ export class UI {
       return `<div class="fam${open ? ' open' : ''}"><div class="prow" data-act="fam" data-v="${f.id}">
           <div><span class="caret">${open ? '▾' : '▸'}</span><span class="dot" style="background:${f.color}"></span><b>The ${f.name}s</b> <span class="dim">${f.trade}</span>${f.seat === 'ruler' ? ' <span class="chip role">👑 Leads</span>' : f.seat === 'council' ? ' <span class="chip role">Council</span>' : ''}</div>
           ${f.allies.length || f.feuds.length ? `<div class="dim">${f.allies.length ? `Allies: ${f.allies.map((id) => s.families.find((x) => x.id === id)?.name + 's').join(', ')}` : ''}${f.allies.length && f.feuds.length ? ' · ' : ''}${f.feuds.length ? `<span class="low">Feud: ${f.feuds.map((id) => s.families.find((x) => x.id === id)?.name + 's').join(', ')}</span>` : ''}</div>` : ''}
-          <div class="dim">Standing <b>${f.standing}</b>${f.favor >= 10 ? ' · <span class="good">Pleased</span>' : f.favor <= -10 ? ' · <span class="low">Resentful</span>' : ''}</div>
+          <div class="dim">Standing <b>${f.standing}</b>${f.owns ? ` · owns ${f.owns} ${f.owns === 1 ? 'house' : 'houses'}${f.rents ? ` (${f.rents} let)` : ''}` : f.houses.length ? ' · rents' : ''}${f.favor >= 10 ? ' · <span class="good">Pleased</span>' : f.favor <= -10 ? ' · <span class="low">Resentful</span>' : ''}</div>
           <div class="dim">${f.members.length} ${f.members.length === 1 ? 'person' : 'people'} · ${f.houses.length} ${f.houses.length === 1 ? 'house' : 'houses'}${head ? ` · ★ ${head.name}` : ''}</div>
           ${f.bestSkill ? `<div class="dim">Best: ${f.bestSkill.trade} ${f.bestSkill.skill}${best ? ` (${first(best.name)})` : ''}</div>` : ''}
           ${familyWealthHtml(f)}
@@ -393,6 +393,8 @@ export class UI {
       const fam = s.families.find((f) => f.id === b.familyId);
       const people = s.villagers.filter((v) => v.homeId === b.id);
       lines.push(fam ? `Family: <span class="dot" style="background:${fam.color}"></span>${fam.name}` : 'Nobody lives here.');
+      const owner = b.ownerId != null ? s.families.find((f) => f.id === b.ownerId) : undefined;
+      lines.push(`<span class="dim">Owned by ${owner ? `the ${owner.name}s` : 'the town'}${b.familyId != null && b.familyId !== b.ownerId ? ` · rent 2 ◎ a season` : ''}</span>`);
       if (people.length) lines.push(people.map((v) => `<a data-act="pick" data-v="${v.id}" style="text-decoration:underline">${v.name.split(' ')[0]}</a>`).join(', '));
       if (workers.length) lines.push('Grinding by hand: ' + workers.map((v) => v.name.split(' ')[0]).join(', '));
     }

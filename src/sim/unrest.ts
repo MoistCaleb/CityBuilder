@@ -5,6 +5,7 @@ import { familyTier } from './economy';
 import { council, onLawChange, stance } from './power';
 import { LAWS } from './people';
 import { addTie } from './kinship';
+import { rentToCouncil } from './property';
 
 /** Unrest thresholds (0–100). */
 export const STAGE = { grumble: 25, petition: 45, strike: 65, rise: 85 };
@@ -44,6 +45,8 @@ function grievances(sim: Sim): [number, string][] {
   const all = s.families.filter((f) => members(sim, f).length > 0).map(perHead).sort((a, b) => a - b);
   const median = all[Math.floor(all.length / 2)] ?? 0;
   if (all.length > 2 && all[all.length - 1] > Math.max(20, median * 4)) out.push([5, 'the rich growing richer']);
+  const rented = rentToCouncil(sim, new Set(fams.map((f) => f.id)), new Set(council(sim).map((f) => f.id)));
+  if (rented >= 2) out.push([2 + rented, 'rent to the rich']);
   const mood = people.reduce((a, v) => a + v.mood, 0) / people.length;
   if (mood < 45) out.push([(45 - mood) * 0.3, 'low spirits']);
   return out;

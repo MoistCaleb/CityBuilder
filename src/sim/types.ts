@@ -79,7 +79,7 @@ export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'tax' | 'relief'
 /** Goods with a market price, in silver (◎) per unit. bread0..2 = crude/fine/masterwork; tool0..2 likewise. */
 export type PriceGood = 'wheat' | 'flour' | 'veg' | 'wood' | 'ore' | 'charcoal' | 'iron' | 'bread0' | 'bread1' | 'bread2' | 'tool0' | 'tool1' | 'tool2';
 /** Treasury money flows last season, signed from the treasury's side (+ in, − out). */
-export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number; gifts?: number }
+export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number; gifts?: number; rent?: number; houses?: number }
 /** Goods that can be traded with Eastmere. */
 export type TradeGood = 'wheat' | 'flour' | 'bread' | 'veg' | 'wood' | 'ore' | 'iron' | 'tools';
 /** A standing order: qty > 0 buy from Eastmere, < 0 sell to Eastmere. A trader carries it on the next trip. */
@@ -111,6 +111,7 @@ export interface Building {
   name: string;
   history: string;
   familyId: number | null; // houses: who lives here
+  ownerId?: number | null; // houses: the family that owns it (null/undefined: the town) (property.ts)
   inp: { wheat: number; flour: number; wood: number; ore?: number; charcoal?: number; iron?: number };
   out: { flour: number; bread: BreadQ; goods?: Partial<Record<Good, number>>; tools?: BreadQ };
   field: FieldState | null;
@@ -333,7 +334,7 @@ export interface FamilyView {
   houses: number[]; // building ids
   bestSkill: { trade: Trade; skill: number; id: number } | null;
   purse: number; tier: 'poor' | 'comfortable' | 'rich'; net: number; // net = earned − spent last season
-  standing: number; favor: number; seat: 'ruler' | 'council' | null; allies: number[]; feuds: number[];
+  standing: number; favor: number; seat: 'ruler' | 'council' | null; allies: number[]; feuds: number[]; owns: number; rents: number; // houses owned; houses let to others
 }
 
 export interface UIState {

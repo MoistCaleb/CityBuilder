@@ -4,6 +4,7 @@
 // Silver (◎) is conserved: it only moves between the treasury and family purses (and Eastmere, via trade.ts).
 // Every payment goes through pay(), rounded to 0.1 ◎, and is booked in s.ledger from the treasury's side,
 // so the ledger always adds up to the change in the treasury.
+import { propertySeason } from './property';
 import type { Sim } from './sim';
 import type { Family, Job, Ledger, PriceGood, Trade, Villager } from './types';
 import { EAT, JOB_TRADE, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
@@ -373,6 +374,8 @@ export function economySeason(sim: Sim, winterWood: number) {
     if (total >= 0.5) notes.push(`Poor relief: ${Math.round(total)} ◎ in alms to the ${given.slice(0, 2).join(' and the ')}${given.length > 2 ? ` and ${given.length - 2} more` : ''}.`);
   }
 
+  propertySeason(sim, notes); // rent; in autumn, house sales
+
   // Close the books: the summary line, and where trade/tools stand so next season starts from zero.
   const L = s.ledger;
   const delta = r1(s.treasury - num(s, 'treasury0'));
@@ -387,6 +390,8 @@ export function economySeason(sim: Sim, winterWood: number) {
   add('trade', L.trade);
   add('silver mined', L.mined);
   add('gifts', L.gifts ?? 0);
+  add('rent', L.rent ?? 0);
+  add('houses sold', L.houses ?? 0);
   const change = Math.round(delta) === 0 ? 'unchanged' : `${delta > 0 ? '+' : '−'}${Math.round(Math.abs(delta))}`;
   s.stats.notes.push(`Treasury ${change}${parts.length ? ` (${parts.join(', ')})` : ''}.`);
   s.stats.notes.push(...notes.slice(0, 2));
