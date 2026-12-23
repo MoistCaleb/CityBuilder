@@ -1,5 +1,6 @@
 // Trade with Eastmere: standing orders, prices by opinion, trader trips on foot (GAME_DESIGN 11.10.3).
 // Owned by the trade workstream. sim.ts calls only the exported hooks below.
+import { wagesDue } from './economy';
 import type { Sim } from './sim';
 import type { BreadQ, Carry, PriceGood, TradeGood, TradeOrder, TradeRow, TradeState, TradeView, Villager } from './types';
 import { DAY_SECS, EAST_EDGE, LIFE } from './data';
@@ -294,13 +295,14 @@ export function tradeArrived(sim: Sim, v: Villager) {
   s.treasury += earned;
   // Purchases: only what the treasury can afford now
   let spent = 0;
+  const budget = Math.max(0, s.treasury - wagesDue(sim)); // keep next season's wages back
   const boughtText: string[] = [];
   let short = false;
   for (const b of trip.buy) {
     const p = buyPrice(sim, b.good);
     if (p <= 0) continue;
-    let n = Math.min(b.qty, Math.floor((s.treasury - spent) / p));
-    while (n > 0 && Math.round(spent + n * p) > s.treasury) n--;
+    let n = Math.min(b.qty, Math.floor((budget - spent) / p));
+    while (n > 0 && Math.round(spent + n * p) > budget) n--;
     if (n < b.qty) short = true;
     if (n <= 0) continue;
     spent += n * p;
