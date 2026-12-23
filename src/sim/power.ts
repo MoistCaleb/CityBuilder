@@ -144,7 +144,7 @@ function spendForStanding(sim: Sim) {
     if (f.purse < SPARE_BASE + SPARE_PER_HEAD * n || sim.rand() > 0.5) continue;
     if (sim.rand() < 0.5 && s.flags.feastSeason !== s.season) {
       const cost = Math.min(Math.round(f.purse * 0.35), 10 + 2 * pop);
-      f.purse = r1(f.purse - cost); f.spent = r1(f.spent + cost);
+      giveToTreasury(sim, f, cost); // the food and ale come from the town store
       f.renown = r1((f.renown ?? 0) + cost * 0.6);
       s.flags.feastSeason = s.season;
       sim.log(`The ${plural(f.name)} hold a harvest feast for the whole town (${cost} ◎).`, true);
