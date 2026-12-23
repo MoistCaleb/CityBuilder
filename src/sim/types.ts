@@ -229,6 +229,9 @@ export interface FamilyAsk {
   until: number; // season index by which it must be done
 }
 
+/** A loan between families (finance.ts). */
+export interface Loan { lender: number; borrower: number; owed: number; late: number; since: number }
+
 export interface Request {
   need: number;
   reward: 'tools' | 'seed' | 'family';
@@ -262,6 +265,7 @@ export interface SimState {
   east: { opinion: number; request: Request | null; married: string | null };
   flags: Record<string, number | boolean | string>;
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
+  loans?: Loan[]; // debts between families (finance.ts)
   asks?: FamilyAsk[]; // promises the town made to families (ambitions.ts)
   ties?: Record<string, number>; // 'a-b' (a < b) → −100..100: alliance ≥ 40, feud ≤ −40 (kinship.ts)
   unrest?: { level: number; stage: number; why: string[]; strike?: number; nextRise?: number; nextPetition?: number; nextStrike?: number }; // the commons (unrest.ts)
@@ -346,7 +350,8 @@ export interface FamilyView {
   bestSkill: { trade: Trade; skill: number; id: number } | null;
   purse: number; tier: 'poor' | 'comfortable' | 'rich'; net: number; // net = earned − spent last season
   standing: number; favor: number; seat: 'ruler' | 'council' | null; allies: number[]; feuds: number[]; owns: number; rents: number; // houses owned; houses let to others
-  ambition: string; promises: [string, number][]; // what the family cares for; open promises [label, seasons left]
+  ambition: string; promises: [string, number][];
+  owes: [number, number][]; lent: [number, number][]; // [family id, silver] (finance.ts) // what the family cares for; open promises [label, seasons left]
 }
 
 export interface UIState {

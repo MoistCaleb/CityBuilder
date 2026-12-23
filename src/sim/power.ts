@@ -31,7 +31,8 @@ export function standing(sim: Sim, f: Family): number {
     skill += best >= 75 ? 6 : best >= 40 ? 2 : 0;
   }
   const houses = sim.s.buildings.filter((b) => b.kind === 'house' && b.built >= 1 && b.ownerId === f.id).length;
-  return Math.round(Math.max(0, f.purse) * 0.25 + skill + vs.length * 1.5 + houses * 5 + (f.renown ?? 0));
+  const lent = (sim.s.loans ?? []).filter((l) => l.lender === f.id).reduce((a, l) => a + l.owed, 0);
+  return Math.round(Math.max(0, f.purse) * 0.25 + lent * 0.15 + skill + vs.length * 1.5 + houses * 5 + (f.renown ?? 0));
 }
 
 /** Influence: a family's standing plus a quarter of its allies' standing. Decides the ruling seat. */

@@ -18,6 +18,7 @@ import { commonsStriking, decideUnrest, unrestMood, unrestNewGame, unrestSeason,
 import { allies, feuds } from './kinship';
 import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from './ambitions';
 import { propertyNewGame } from './property';
+import { debtsOf } from './finance';
 import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
 import { tradeArrived, tradeNewGame, tradeOrder, tradeTick, tradeView } from './trade';
 import { bestSmith, fetchTool, industryIdle, industryNewGame, industrySeason, industryWork, planIndustry, toolFactor } from './industry';
@@ -1272,7 +1273,7 @@ export class Sim {
         purse: Math.floor(f.purse), tier: familyTier(this, f), net: Math.round(f.earned - f.spent),
         standing: standing(this, f), favor: Math.round(f.favor ?? 0), seat: seats.get(f.id) ?? null,
         allies: allies(this, f).map((o) => o.id), feuds: feuds(this, f).map((o) => o.id),
-        ambition: AMBITION_LABEL[ambitionOf(this, f)], promises: promisesFor(this, f.id),
+        ambition: AMBITION_LABEL[ambitionOf(this, f)], promises: promisesFor(this, f.id), ...debtsOf(this, f),
         owns: s.buildings.filter((b) => b.kind === 'house' && b.ownerId === f.id).length,
         rents: s.buildings.filter((b) => b.kind === 'house' && b.ownerId === f.id && b.familyId != null && b.familyId !== f.id).length,
       });
