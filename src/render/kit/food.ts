@@ -1,9 +1,9 @@
 // Kit-built buildings: food (see kit/registry.ts). Each entry draws one kind into ctx.body, door to +z, within its
 // DEFS footprint; the optional update runs every frame.
 //
-// - Mill (5 × 5): a post mill. A round stone roundhouse with a thatched cone, and on its post the tall boarded body
-//   (the buck) with a gabled roof, four lattice sails on the front and a ladder down the back. The sails turn while
-//   the miller works, their cloth spread; idle, the cloth is furled along the whips.
+// - Mill (5 × 5): a tower mill. A tapering lime-washed tower on a stone base with a reefing stage, a thatched cap
+//   with its tail pole down the back, and four lattice sails high on the front. The sails turn while the miller
+//   works, their cloth spread; idle, the cloth is furled along the whips.
 // - Bakehouse (6 × 5, a family business): a timber-framed bakehouse with a clay bread oven dome on its end, the
 //   oven's mouth glowing while it bakes, a stone chimney, a shop window whose lower shutter lets down into a counter
 //   of loaves, a hanging sign, firewood and flour. The baking family's colour is on the door, shutters, sign, wash
@@ -39,62 +39,71 @@ const straw = (r: () => number) => KIT.thatches[Math.floor(r() * 3)];
 const finish = (k: FKit, into: THREE.Object3D) => { k.build(into); return into; };
 
 // ================================================================== mill
-const SAIL_R = 3.9; // sail length from the hub
+const SAIL_R = 4.0; // sail length from the hub
+const MILL_WHITE = std(0xebe5d8, 0.9, true, 0.03), MILL_TAR = std(0x3b3532, 0.8, true, 0.05);
+/** A tower mill: a tall tapering lime-washed tower on a stone base, a reefing stage round it, a thatched cap on top
+ *  that turns to the wind (its tail pole runs down the back), and the sails high on the front. */
 function mill(b: Building, ctx: MeshCtx) {
   const r = rng(b.id * 11 + 5);
   const k = new FKit();
-  // The roundhouse: a stone drum about the mill's post, thatched in a low cone (the store for grain and flour).
-  const R = 1.55, wallTop = 1.85;
-  k.cyl(KIT.stoneDark, R + 0.1, R + 0.14, 0.3, 0, 0.15, 0, 12);
-  k.cyl(KIT.stone, R, R, wallTop - 0.3, 0, 0.3 + (wallTop - 0.3) / 2, 0, 12);
-  const rs = straw(r);
-  const ring: [number, number, number, number][] = [[R + 0.45, 1.25, wallTop - 0.25, wallTop + 0.35], [1.3, 0.85, wallTop + 0.3, wallTop + 0.75], [0.9, 0.42, wallTop + 0.7, wallTop + 1.12]];
-  ring.forEach(([rb, rt, y0, y1], i) => k.add(rs, new THREE.CylinderGeometry(rt, rb, y1 - y0, 22, 1, i > 0).translate(0, (y0 + y1) / 2, 0), i % 2 ? 0.9 : 1.03));
-  k.cyl(KIT.thatchDark, 0.42, 0.52, 0.2, 0, wallTop + 1.12, 0, 10); // the collar bound round the post
-  k.door(0, R - 0.04, 0.3, paint(null), 1.25, 0.8);
-  // The post and crown tree the buck turns on.
-  const by = 3.25, bz = -0.2;
-  k.cyl(KIT.timber, 0.24, 0.3, by - wallTop, 0, wallTop + (by - wallTop) / 2, bz, 8);
-  k.box(KIT.timber, 0.35, 0.3, 2.6, 0, by - 0.15, bz);
-  // The buck: the boarded body that turns to face the wind, with corner posts, sill and a gabled boarded roof.
-  const bw = 2.5, bd = 3.0, bh = 3.05, bt = by + bh;
-  const pale = r() < 0.5 ? FOOD.boardPale : FOOD.board;
-  k.at(0, 0, bz, 0, () => {
-    boardedBox(k, pale, bw, bd, by, bh, 0.32);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.beam(KIT.timber, [sx * (bw / 2 + 0.05), by - 0.05, sz * (bd / 2 + 0.05)], [sx * (bw / 2 + 0.05), bt, sz * (bd / 2 + 0.05)], 0.17);
-    for (const y of [by + 0.05, bt - 0.05]) {
-      for (const sz of [-1, 1]) k.beam(KIT.timber, [-bw / 2 - 0.07, y, sz * (bd / 2 + 0.07)], [bw / 2 + 0.07, y, sz * (bd / 2 + 0.07)], 0.15);
-      for (const sx of [-1, 1]) k.beam(KIT.timber, [sx * (bw / 2 + 0.07), y, -bd / 2 - 0.07], [sx * (bw / 2 + 0.07), y, bd / 2 + 0.07], 0.15);
-    }
-    // Roof: a boarded gable, ridge front to back, overhanging at the front over the sails' shaft.
-    const rise = 1.0, ang = Math.atan2(rise, bw / 2), sl = Math.hypot(bw / 2, rise) + 0.28;
-    k.gable(pale, bw, rise, bd, 0, bt, 0);
-    for (const s of [-1, 1]) {
-      const g = new THREE.BoxGeometry(sl, 0.1, bd + 0.7, 1, 1, 6).rotateZ(-s * ang).translate(s * (sl / 2 - 0.2) * Math.cos(ang) , bt + rise - (sl / 2 - 0.2) * Math.sin(ang) + 0.07, 0.15);
-      k.add(KIT.timberLight, g, 0.85);
-    }
-    k.box(KIT.timber, 0.16, 0.16, bd + 0.75, 0, bt + rise + 0.1, 0.15);
-    // Front: a little window above the shaft; the windshaft's end and its bearing block.
-    k.window(0.62, by + 1.0, bd / 2 + 0.02, KIT.timberLight, false, 1, 0.4, 0.38);
-    k.box(KIT.timber, 0.6, 0.5, 0.25, 0, by + 2.15, bd / 2 + 0.12);
-    // Back: a door onto a little porch, the ladder down to the ground and the tail pole the miller turns it by.
-    k.box(KIT.window, 0.7, 1.45, 0.06, -0.35, by + 0.78, -bd / 2 - 0.03);
-    k.box(KIT.timberLight, 1.3, 0.1, 0.55, -0.35, by - 0.05, -bd / 2 - 0.3);
-    ladder(k, [-0.35, 0, -2.25 - bz], [-0.35, by - 0.05, -bd / 2 - 0.45], 0.58);
-    k.beam(KIT.timber, [0.45, by + 0.1, -bd / 2], [0.95, 0.45, -2.1 - bz], 0.17);
-    k.cyl(KIT.timber, 0.3, 0.3, 0.08, 1.02, 0.32, -2.1 - bz, 9, 0, Math.PI / 2);
+  const H = 6.8, R0 = 1.95, R1 = 1.38; // tower height, radius at the foot and at the top
+  const rad = (y: number) => R0 + (R1 - R0) * (y / H);
+  const wall = r() < 0.55 ? MILL_WHITE : MILL_TAR; // lime-washed white, or tarred black (both common)
+  // Footing, a stone base course, then the tower in two lifts with a string course between.
+  k.cyl(KIT.stoneDark, R0 + 0.2, R0 + 0.28, 0.3, 0, 0.15, 0, 16);
+  k.cyl(KIT.stone, rad(1.0), R0 + 0.05, 0.75, 0, 0.3 + 0.375, 0, 16);
+  k.cyl(wall, R1, rad(1.05), H - 1.05, 0, 1.05 + (H - 1.05) / 2, 0, 16);
+  for (const y of [1.05, 4.3]) k.cyl(KIT.stoneDark, rad(y) + 0.06, rad(y) + 0.06, 0.12, 0, y, 0, 16);
+  k.cyl(KIT.timber, R1 + 0.12, R1 + 0.12, 0.22, 0, H + 0.05, 0, 16); // the curb the cap turns on
+  // The door at the foot, in a stone surround, with a step; small windows climbing round the tower.
+  k.at(0, 0, rad(0.9) - 0.02, 0, () => {
+    k.box(KIT.stone, 1.2, 2.0, 0.16, 0, 1.0, 0);
+    k.door(0, 0.06, 0.3, paint(null), 1.6, 0.85);
+    k.box(KIT.stone, 1.2, 0.18, 0.6, 0, 0.09, 0.3);
   });
-  // Flour sacks by the roundhouse door, waiting for the cart; sometimes a cart wheel leant on the wall.
+  const wins: [number, number][] = [[3.0, 0.9], [3.4, -1.7], [5.3, -0.5], [5.6, 2.3], [2.6, 2.9]];
+  for (const [y, a] of wins) k.at(Math.sin(a) * (rad(y) - 0.02), y, Math.cos(a) * (rad(y) - 0.02), a, () => {
+    k.box(KIT.stone, 0.6, 0.72, 0.1, 0, 0, 0);
+    k.box(KIT.window, 0.38, 0.52, 0.12, 0, -0.02, 0.01);
+  });
+  // The reefing stage: a timber gallery on braces, low enough for the sails to sweep clear above it.
+  const GY = 1.75, GR = 2.42;
+  k.add(KIT.timberLight, new THREE.CylinderGeometry(GR, GR, 0.12, 16).translate(0, GY, 0), 0.95);
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * Math.PI * 2 + 0.13, c = Math.cos(a), s2 = Math.sin(a);
+    if (i % 2 === 0) k.beam(KIT.timber, [s2 * rad(1.0), 1.0, c * rad(1.0)], [s2 * (GR - 0.2), GY - 0.05, c * (GR - 0.2)], 0.1);
+    k.beam(KIT.timber, [s2 * (GR - 0.05), GY, c * (GR - 0.05)], [s2 * (GR - 0.05), GY + 0.85, c * (GR - 0.05)], 0.07);
+    const a2 = ((i + 1) / N) * Math.PI * 2 + 0.13;
+    k.beam(KIT.timber, [s2 * (GR - 0.05), GY + 0.85, c * (GR - 0.05)], [Math.sin(a2) * (GR - 0.05), GY + 0.85, Math.cos(a2) * (GR - 0.05)], 0.07);
+  }
+  // The cap: layered thatch in a tall cone with a knob, and a boarded breast at the front where the windshaft comes out.
+  const cs = straw(r), cy = H + 0.15;
+  const ring: [number, number, number, number][] = [[R1 + 0.42, 1.25, cy - 0.12, cy + 0.6], [1.32, 0.9, cy + 0.52, cy + 1.15], [0.96, 0.52, cy + 1.07, cy + 1.62], [0.58, 0.12, cy + 1.55, cy + 2.05]];
+  ring.forEach(([rb, rt, y0, y1], i) => k.add(cs, new THREE.CylinderGeometry(rt, rb, y1 - y0, 20, 1, i > 0).translate(0, (y0 + y1) / 2, 0), i % 2 ? 0.9 : 1.03));
+  k.add(KIT.thatchDark, new THREE.SphereGeometry(0.2, 8, 6).translate(0, cy + 2.08, 0));
+  k.box(KIT.timber, 0.04, 0.6, 0.04, 0, cy + 2.4, 0);
+  k.box(FOOD.board, 1.3, 1.0, 0.5, 0, cy + 0.32, R1 + 0.15); // the breast
+  k.box(KIT.timber, 0.55, 0.5, 0.3, 0, cy + 0.42, R1 + 0.42); // the windshaft's bearing
+  // The tail pole the miller winds the cap round by, down the back to a wheel on the ground.
+  k.beam(KIT.timber, [0, cy + 0.15, -R1 + 0.1], [0, 0.55, -2.38], 0.16);
+  k.beam(KIT.timber, [-0.5, cy - 0.1, -R1 + 0.2], [0, 2.6, -2.05], 0.08);
+  k.beam(KIT.timber, [0.5, cy - 0.1, -R1 + 0.2], [0, 2.6, -2.05], 0.08);
+  k.cyl(KIT.timber, 0.42, 0.42, 0.1, 0.12, 0.44, -2.38, 10, 0, Math.PI / 2);
+  // Flour sacks by the door waiting for the cart, and a worn millstone leant against the tower.
   const sx = r() < 0.5 ? -1 : 1;
-  sack(k, sx * 1.15, 0, 1.55, 0.3, FOOD.flour);
-  sack(k, sx * 1.6, 0, 1.25, -0.5, FOOD.flour);
-  sack(k, sx * 1.35, 0, 1.95, 1.2, FOOD.sack, true);
-  if (r() < 0.6) sack(k, -sx * 1.3, 0, 1.6, 2.0, FOOD.sack);
+  sack(k, sx * 1.0, 0, 2.05, 0.3, FOOD.flour);
+  sack(k, sx * 1.5, 0, 1.85, -0.5, FOOD.flour);
+  sack(k, sx * 1.25, 0, 2.3, 1.2, FOOD.sack, true);
+  const ma = -sx * 1.15;
+  k.at(Math.sin(ma) * (R0 + 0.32), 0, Math.cos(ma) * (R0 + 0.32), ma, () => {
+    k.cyl(KIT.stone, 0.62, 0.62, 0.22, 0, 0.6, 0, 14, Math.PI / 2 - 0.25);
+  });
   finish(k, ctx.body);
 
   // The sails: four lattice frames on the windshaft, its axis tilted up a little at the front, as real mills are.
   const sails = new THREE.Group();
-  sails.position.set(0, by + 2.15, bz + bd / 2 + 0.55);
+  sails.position.set(0, cy + 0.42, R1 + 0.78); // on the windshaft, in front of the cap's breast
   sails.rotation.x = -0.1;
   const frame = new FKit(), cloth = new FKit(), furled = new FKit();
   frame.cyl(KIT.timber, 0.24, 0.24, 0.55, 0, 0, -0.15, 9, Math.PI / 2);
