@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="CityBuilder" />
-  <meta name="theme-color" content="#1b1712" />
+  <meta name="theme-color" content="#16110d" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="apple-touch-icon" href="./icon-180.png" />
   <title>CityBuilder</title>
@@ -15,21 +15,19 @@
 </head>
 <body>
   <canvas id="scene"></canvas>
-  <div id="top" class="panel"></div>
-  <div id="side">
-    <div id="steward" class="panel"></div>
-    <div id="east" class="panel"></div>
-    <div id="chron" class="panel"></div>
-  </div>
-  <div id="info" class="panel" hidden></div>
-  <div id="people" class="panel" hidden></div>
-  <div id="build"></div>
-  <div id="mode" hidden></div>
+  <header id="top" class="panel"></header>
+  <aside id="steward" class="panel"></aside>
+  <div id="herald"><div></div></div>
+  <section id="info" class="panel" hidden></section>
+  <section id="ledger" class="panel closed"></section>
+  <nav id="build"></nav>
+  <button id="ledgerbtn" data-act="ledger"></button>
+  <div id="mode" class="panel" hidden></div>
   <div id="crosshair" hidden></div>
   <div id="cardwrap" hidden><div id="card" class="panel"></div></div>
   <div id="title"></div>
   <div id="toast"></div>
-  <div id="rotate"><div><p>Turn your phone sideways</p><small>The town is played in landscape. A portrait check-in mode comes later.</small></div></div>
+  <div id="rotate"><div><svg class="ic" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M3 15.5a9 9 0 0 0 5.5 5.5M21 8.5A9 9 0 0 0 15.5 3"/></svg><p>Turn your phone sideways</p><small>The town is played in landscape. A portrait check-in mode comes later.</small></div></div>
   <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

@@ -1,6 +1,7 @@
 // UI lines for the tools chain. (Owned by the tools-chain work.)
 import { MINE } from '../sim/industry';
 import type { Building, Tool, UIState } from '../sim/types';
+import { icon } from './icons';
 
 const QN = ['crude', 'fine', 'masterwork'];
 const n = (x: number | undefined) => Math.floor(x ?? 0);
@@ -41,7 +42,7 @@ export function industryBuildingLines(b: Building, s: UIState): string[] {
 /** One row for a villager's card describing their tool, or '' for none. Children (age < 14) don't use tools. */
 export function toolLine(tool: Tool | null, age = 99): string {
   if (age < 14) return '';
-  if (!tool) return '<span style="color:var(--bad)">No tool — works slowly</span>';
+  if (!tool) return '<span class="bad">No tool: works slowly</span>';
   return `Tool: ${QN[tool.q]}, ${Math.round(tool.wear * 100)}% worn`;
 }
 
@@ -49,5 +50,5 @@ export function toolLine(tool: Tool | null, age = 99): string {
 export function industryTopItem(s: UIState): string {
   const t = s.stock.tools;
   const total = spare(s);
-  return `<span${total < 3 ? ' class="low"' : ''} title="Spare tools: ${t[0]} crude, ${t[1]} fine, ${t[2]} masterwork">⚒ ${total}</span>`;
+  return `<button class="stk${total < 3 ? ' low' : ''}" data-act="tip" data-tip="Spare tools: ${t[0]} crude, ${t[1]} fine, ${t[2]} masterwork. Workers without a tool work slowly.">${icon('tools')}${total}</button>`;
 }

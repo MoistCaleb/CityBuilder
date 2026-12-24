@@ -1,6 +1,7 @@
 // Money UI pieces (economy workstream). ui.ts calls these; return HTML strings.
 import { BASE_PRICE } from '../sim/economy';
 import type { Building, FamilyView, PriceGood, UIState, VillagerView } from '../sim/types';
+import { icon } from './icons';
 
 const fmt = (n: number) => (n >= 10 ? Math.round(n).toString() : n.toFixed(1));
 /** A price with ↑/↓ against its base (more than 10% off). */
@@ -13,7 +14,7 @@ function price(s: UIState, g: PriceGood) {
 /** Top bar: treasury (red when it can't cover next season's wages). */
 export function economyTopItem(s: UIState): string {
   const low = s.treasury < s.wagesDue;
-  return `<span${low ? ' class="low"' : ''} title="Treasury · next season's wages ≈ ${Math.round(s.wagesDue)} ◎">◎ ${Math.floor(s.treasury)}</span>`;
+  return `<button class="stk${low ? ' low' : ''}" data-act="tip" data-tip="Treasury: ${Math.floor(s.treasury)} silver. Next season's wages ≈ ${Math.round(s.wagesDue)}.">${icon('silver')}${Math.floor(s.treasury)}</button>`;
 }
 
 /** Extra rows on a building card (storehouse: today's prices, the treasury). */
@@ -33,7 +34,7 @@ export function wageLine(v: VillagerView): string {
 
 /** Families tab: purse, tier and last season's net. */
 export function familyWealthHtml(f: FamilyView): string {
-  const tier = f.tier === 'rich' ? '<span class="chip role">Rich</span>' : f.tier === 'poor' ? '<span class="low">Poor</span>' : '<span class="dim">Comfortable</span>';
+  const tier = f.tier === 'rich' ? 'rich' : f.tier === 'poor' ? '<span class="low">poor</span>' : '<span class="dim">comfortable</span>';
   const net = f.net ? ` <span class="${f.net < 0 ? 'low' : 'dim'}">${f.net > 0 ? '+' : '−'}${Math.abs(f.net)} last season</span>` : '';
-  return `<div>◎ ${f.purse} ${tier}${net}</div>`;
+  return `Purse ◎ ${f.purse}, ${tier}${net}`;
 }
