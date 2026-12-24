@@ -303,6 +303,9 @@ function frame(now: number) {
 requestAnimationFrame(frame);
 
 // ------------------------------------------------------------------ start
+// Safari may kill a hidden page without warning: save the moment it's hidden.
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') send({ type: 'saveNow' }); });
+window.addEventListener('pagehide', () => send({ type: 'saveNow' }));
 const saved = localStorage.getItem(SAVE_KEY);
 ui.title(saved ? (JSON.parse(saved) as { label: string }).label : null);
 

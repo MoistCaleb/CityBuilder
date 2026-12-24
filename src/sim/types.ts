@@ -305,6 +305,7 @@ export type ToSim =
   | { type: 'place'; kind: Kind; x: number; z: number; rot: number }
   | { type: 'road'; pts: number[] }
   | { type: 'undoRoad' }
+  | { type: 'saveNow' }
   | { type: 'demolish'; id: number }
   | { type: 'eraseRoad'; x: number; z: number }
   | { type: 'decide'; card: string; option: string }

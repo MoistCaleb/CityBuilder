@@ -141,6 +141,12 @@ export class Sim {
     this.rebuildGrid();
   }
 
+  /** Post the whole state for the main thread to keep in localStorage. */
+  save() {
+    if (this.s.flags.settled === false) return; // nothing worth keeping before the camp is placed
+    this.post({ type: 'save', data: JSON.stringify(this.s), label: this.dateLabel() });
+  }
+
   rand() {
     let t = (this.s.rng = (this.s.rng + 0x6d2b79f5) | 0);
     t = Math.imul(t ^ (t >>> 15), 1 | t);
@@ -247,7 +253,7 @@ export class Sim {
       this.endSeason();
       s.season++;
       this.startSeason();
-      this.post({ type: 'save', data: JSON.stringify(s), label: this.dateLabel() });
+      this.save();
     }
     // Each morning, people move to where work is needed (the Work list and idle workplaces).
     const day = Math.floor(s.t / DAY_SECS);

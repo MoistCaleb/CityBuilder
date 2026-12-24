@@ -27,6 +27,7 @@ setInterval(() => {
   sim.frame();
   sendCard();
   if (++ticks % 5 === 0) post({ type: 'state', state: sim.uiState() });
+  if (ticks % 400 === 0) sim.save(); // every 20 s as well as each season: closing the app loses little
 }, 50);
 
 self.onmessage = (e: MessageEvent<ToSim>) => {
@@ -39,8 +40,11 @@ self.onmessage = (e: MessageEvent<ToSim>) => {
     if (!loaded) sim.newGame();
     started = true;
     lastCard = undefined;
+  } else if (msg.type === 'saveNow') {
+    if (started) sim.save();
   } else {
     sim.handle(msg);
+    if (msg.type === 'place' || msg.type === 'demolish' || msg.type === 'decide' || msg.type === 'policy') sim.save();
   }
   sendCard();
   post({ type: 'state', state: sim.uiState() });
