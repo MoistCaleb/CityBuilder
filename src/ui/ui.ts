@@ -76,7 +76,6 @@ export class UI {
   private toastTimer = 0;
   private heraldTimer = 0;
   private chronKey = '';
-  private modeKind: 'none' | 'place' | 'zone' = 'none';
 
   constructor(private h: UIHandlers) {
     $('ledger').innerHTML = '<div class="rail" id="lrail"></div><div class="page"><div class="ptitle" id="ltitle"></div><div class="pbody" id="lbody"></div></div>';
@@ -195,7 +194,7 @@ export class UI {
 
   /** The bottom bar while placing a building or marking a zone. */
   setMode(mode: 'none' | 'place' | 'zone', o: { what?: Kind; settle?: boolean; deg?: number } = {}) {
-    this.modeKind = mode;
+    document.body.classList.toggle('moding', mode !== 'none');
     const el = $('mode');
     $('build').hidden = mode !== 'none';
     $('ledgerbtn').hidden = mode !== 'none';
@@ -315,7 +314,7 @@ export class UI {
     };
     const issues = st.issues.slice(0, 5);
     // One explanation open at a time: the first serious issue unless the player chose another.
-    const openId = this.stewOpen === null ? (issues.find((i) => i.level === 'bad')?.id ?? null) : this.stewOpen;
+    const openId = this.stewOpen === null ? (issues.find((i) => i.level === 'bad')?.id ?? (issues.length && !s.settling ? null : 'aim')) : this.stewOpen;
     const a = st.aim;
     const stage = s.settling ? 'A new start' : s.stage.label;
     const fold = `<button class="ghost icon fold" data-act="stewfold" title="${this.stewFolded ? 'Show' : 'Fold'}">${icon(this.stewFolded ? 'chevDown' : 'up', 'sm')}</button>`;
@@ -370,7 +369,7 @@ export class UI {
     const seeking = s.housing.seeking.length;
     const zone = `<button class="cat" data-act="zone" title="Mark land where families build their own homes">${icon('zone')}Housing${seeking ? `<span class="badge">${seeking}</span>` : ''}</button>`;
     const tray = this.buildGroup >= 0 ? `<div class="tray panel">${groups[this.buildGroup].kinds.map(item).join('')}</div>` : '';
-    this.set('build', `<div class="cats panel">${cats}${zone}</div>${tray}`);
+    this.set('build', s.settling ? '' : `<div class="cats panel">${cats}${zone}</div>${tray}`);
     $('ledgerbtn').style.visibility = this.ledgerOpen ? 'hidden' : '';
   }
 

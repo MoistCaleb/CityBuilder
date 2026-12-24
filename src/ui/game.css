@@ -195,6 +195,7 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 #info .skills .bar { margin: 0; }
 #info .kv { display: grid; grid-template-columns: 76px 1fr; gap: 3px 8px; font-size: 13.5px; margin: 6px 0; }
 #info .kv > :nth-child(odd) { color: var(--bone2); }
+#info .kv a.lnk { padding: 0; }
 #info .btns { display: flex; gap: 6px; margin-top: 10px; }
 #info .btns button { flex: 1; }
 #info .quota { display: flex; align-items: center; gap: 6px; }
@@ -317,6 +318,7 @@ body.attitle #top, body.attitle #steward, body.attitle #build, body.attitle #led
 
 #toast { position: fixed; left: 50%; bottom: calc(var(--sb) + var(--barh) + 10px); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--rule2); border-radius: 3px; padding: 7px 14px; opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 15; font-size: 14px; max-width: 70vw; text-align: center; }
 #toast.show { opacity: 1; }
+body.moding #toast { bottom: calc(var(--sb) + 118px); }
 
 #rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; background: var(--wal); padding: 24px; z-index: 50; }
 #rotate .ic { width: 48px; height: 48px; stroke-width: 1.2; margin-bottom: 10px; }

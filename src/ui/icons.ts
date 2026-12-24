@@ -74,7 +74,7 @@ const P: Record<string, string> = {
   shrine: '<path d="M6.8 9.2 12 5l5.2 4.2"/><path d="M8.4 9.2v6h7.2v-6"/><path d="M12 15.2v5.6M9 20.8h6"/><path d="M12 10.4v3"/>',
   chapel: '<path d="M3 21v-8.6l5-4 5 4V21z"/><path d="M13 21h8v-8.6l-4-3.4-4 3.4"/><path d="M8 8.4V3.4M6.4 5h3.2"/><path d="M7 21v-4h2v4"/>',
   green: '<path d="M12 21V3.5"/><path d="M12 3.8 6.2 12M12 3.8l5.8 8.2M12 3.8 9.2 15M12 3.8 14.8 15"/><path d="M8 21h8"/>',
-  camp: '<path d="M2.8 19.5 12 5l9.2 14.5z"/><path d="M12 5v14.5"/><path d="M9 19.5l3-5 3 5"/>',
+  camp: '<path d="M2.5 19.5h19"/><path d="M4.4 19.5 12 6.4l7.6 13.1"/><path d="M12 6.4 10.4 3.6M12 6.4l1.6-2.8"/><path d="M9.6 19.5 12 15l2.4 4.5"/>',
   zone: '<path d="M4 7V4h3M10 4h4M17 4h3v3M20 10v4M20 17v3h-3M14 20h-4M7 20H4v-3M4 14v-4"/><path d="M9 16v-3.6l3-2.6 3 2.6V16z"/>',
   demolish: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/><path d="M10.5 10.5v6M13.5 10.5v6"/>',
 };
