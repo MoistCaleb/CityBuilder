@@ -12,6 +12,9 @@
   --st: max(8px, env(safe-area-inset-top)); --sb: max(8px, env(safe-area-inset-bottom));
   /* Home Screen app: the status pill floats over the top-right corner (about 75 x 115 pt). */
   --pill-w: 0px; --pill-h: 0px;
+  /* Right edge for the top strip: clear of the pill, but don't add the pill to a safe-area inset it already sits in
+     (the foldable reports ~84 pt on the right in landscape, and the pill is inside that). */
+  --pr: max(var(--sr), calc(var(--pill-w) + 8px));
   --toph: 40px;
   --rt: max(calc(var(--st) + var(--toph) + 8px), calc(var(--pill-h) + 4px)); /* top of the right-hand column */
   --barh: 58px;
@@ -68,7 +71,7 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 
 /* ------------------------------------------------------------------ top strip */
 #top {
-  position: absolute; top: var(--st); left: var(--sl); right: calc(var(--sr) + var(--pill-w)); height: var(--toph);
+  position: absolute; top: var(--st); left: var(--sl); right: var(--pr); height: var(--toph);
   display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; z-index: 5; white-space: nowrap;
 }
 #top .date { display: flex; align-items: center; gap: 7px; flex-shrink: 0; padding-right: 6px; }
@@ -78,11 +81,11 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 #top .date .pips i { width: 5px; height: 5px; border: 1px solid var(--bone2); border-radius: 50%; }
 #top .date .pips i.on { background: var(--bone); border-color: var(--bone); }
 #top .date .paused { font: 700 10.5px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: #fff4ea; background: var(--red); padding: 3px 5px; border-radius: 2px; }
-#top .seg { display: flex; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
+#top .seg { display: flex; flex-shrink: 0; border: 1px solid var(--rule); border-radius: 3px; overflow: hidden; }
 #top .seg button { border: 0; border-radius: 0; min-height: 30px; min-width: 32px; padding: 0 6px; background: transparent; font-weight: 700; font-size: 13px; }
 #top .seg button + button { border-left: 1px solid var(--rule); }
 #top .seg button.on { background: var(--bone); color: var(--wal); }
-#top .stocks { display: flex; align-items: center; gap: 1px; margin-left: auto; }
+#top .stocks { display: flex; align-items: center; gap: 1px; margin-left: auto; min-width: 0; overflow: hidden; }
 #top .stk { all: unset; display: inline-flex; align-items: center; gap: 3px; height: 34px; padding: 0 5px; font: 600 14px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; cursor: pointer; }
 #top .stk .ic { color: var(--bone2); }
 #top .stk.low, #top .stk.low .ic { color: var(--redt); }
@@ -130,7 +133,7 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 
 /* herald: news as it happens, under the top strip */
 #herald {
-  position: absolute; top: calc(var(--st) + var(--toph) + 8px); left: calc(var(--sl) + 268px + 12px); right: calc(var(--sr) + var(--pill-w) + 8px);
+  position: absolute; top: calc(var(--st) + var(--toph) + 8px); left: calc(var(--sl) + 268px + 12px); right: calc(var(--pr) + 8px);
   display: flex; justify-content: center; pointer-events: none; z-index: 3;
 }
 #herald > div {
@@ -209,9 +212,11 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff4ea
 
 #ledger {
   position: absolute; top: var(--rt); right: var(--sr); bottom: var(--sb); width: min(440px, calc(100% - 268px - var(--sl) - var(--sr) - 14px));
-  display: flex; z-index: 7; padding: 0; overflow: hidden; transform: translateX(0); transition: transform 0.22s ease-out;
+  display: flex; z-index: 7; padding: 0; overflow: hidden; transform: translateX(0); opacity: 1; visibility: visible; transition: transform 0.2s ease-out, opacity 0.2s, visibility 0s;
 }
-#ledger.closed { transform: translateX(calc(100% + 20px)); pointer-events: none; }
+/* Closed: hidden outright (not just slid off), so no edge of it can show inside a safe-area inset, and nothing
+   about its old position can catch taps. Opening slides it in a short way. */
+#ledger.closed { transform: translateX(28px); opacity: 0; visibility: hidden; pointer-events: none; transition: transform 0.18s ease-in, opacity 0.18s, visibility 0s 0.18s; }
 #ledger .rail { flex: none; width: 62px; border-right: 1px solid var(--rule); display: flex; flex-direction: column; padding: 4px 0; overflow-y: auto; }
 #ledger .rail button { flex-direction: column; gap: 2px; min-height: 48px; background: transparent; border: 0; border-radius: 0; font-size: 11px; font-weight: 600; color: var(--bone2); padding: 2px 0; position: relative; }
 #ledger .rail button .ic { width: 21px; height: 21px; }
