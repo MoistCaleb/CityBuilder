@@ -45,6 +45,7 @@ export interface UIHandlers {
   placeRotate(dir: 1 | -1): void;
   modeCancel(): void;
   newGame(): void;
+  toTitle(): void;
   continueGame(): void;
   restoreBackup(): void;
   loadFile(): void;
@@ -121,6 +122,7 @@ export class UI {
         case 'restore': h.restoreBackup(); break;
         case 'loadfile': h.loadFile(); break;
         case 'savefile': h.saveFile(); break;
+        case 'totitle': h.toTitle(); break;
         case 'continue': h.continueGame(); break;
         case 'pick': this.pickVillager(Number(v), this.fromLedger); break;
         case 'ppick': this.pickVillager(Number(v), true); break;

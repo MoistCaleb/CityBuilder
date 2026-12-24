@@ -482,3 +482,4 @@ body.ledgeropen #herald { visibility: hidden; }
 #checkin .ci-report summary::after { content: '▾'; color: var(--bone3); }
 #checkin .ci-report[open] summary::after { content: '▴'; }
 #checkin .ci-report summary h2 { margin: 0; }
+#ledger .keepcopy .btns { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { grassTint } from './terrain';
 import { withSnow } from './snow';
+import { noise2, riverAt } from '../sim/terrain';
 
 /** The detail texture covers this many metres before it repeats. */
 const TILE_M = 3;
@@ -87,45 +88,18 @@ export function patchPathMaterial(mat: THREE.MeshStandardMaterial, metres: numbe
 }
 
 // ------------------------------------------------------------------ edge tufts and loose stones
-function tuftGeometry() {
-  const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + i * 0.7, h = 0.22 + (i % 3) * 0.07, lean = 0.35 + (i % 2) * 0.2;
-    const blade = new THREE.ConeGeometry(0.035, h, 3, 1).translate(0, h / 2, 0);
-    blade.rotateZ(lean); blade.rotateY(a);
-    parts.push(blade.translate(Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04));
-  }
-  const pos: number[] = [];
-  for (const p of parts) { const q = p.toNonIndexed().attributes.position.array; for (let i = 0; i < q.length; i++) pos.push(q[i]); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-/** Grass by the paths takes the meadow's seasonal tint and the snow, like the ground around it. */
-function grassMaterial() {
-  const mat = withSnow(new THREE.MeshStandardMaterial({ color: 0x77924a, roughness: 1, flatShading: true }), 0.2);
-  const snow = mat.onBeforeCompile;
-  mat.onBeforeCompile = (sh, r) => {
-    snow.call(mat, sh, r);
-    sh.uniforms.uGrassTint = grassTint;
-    sh.fragmentShader = 'uniform vec3 uGrassTint;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uGrassTint;');
-  };
-  const key = mat.customProgramCacheKey;
-  mat.customProgramCacheKey = () => key.call(mat) + '_pathgrass';
-  return mat;
-}
-
 const MAX_TUFTS = 6000, MAX_STONES = 900;
 
 export class PathEdges {
   readonly group = new THREE.Group();
-  private tufts = new THREE.InstancedMesh(tuftGeometry(), grassMaterial(), MAX_TUFTS);
+  private tufts = new THREE.InstancedMesh(bladeGeometry(), meadowMaterial(), MAX_TUFTS); // the same blades as the meadow
+  /** Tufts over the open meadow (see Meadow). */
+  readonly meadow = new Meadow();
   private stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.1, 0), withSnow(new THREE.MeshStandardMaterial({ color: 0x8c877d, roughness: 0.95, flatShading: true }), 0.2), MAX_STONES);
 
   constructor() {
-    for (const m of [this.tufts, this.stones]) { m.count = 0; m.castShadow = false; m.receiveShadow = true; m.raycast = () => {}; m.frustumCulled = false; this.group.add(m); }
+    this.group.add(this.meadow.group);
+    for (const m of [this.tufts, this.stones]) { m.count = 0; m.castShadow = false; m.receiveShadow = m === this.stones; m.raycast = () => {}; m.frustumCulled = false; this.group.add(m); }
   }
 
   /**
@@ -178,7 +152,136 @@ export class PathEdges {
         }
       }
     }
+    this.meadow.rebuild(field, n, half, roads, blocked);
     this.tufts.count = nt; this.stones.count = ns;
     this.tufts.instanceMatrix.needsUpdate = true; this.stones.instanceMatrix.needsUpdate = true;
+  }
+}
+
+// ------------------------------------------------------------------ meadow tufts
+// Grass tufts over the open meadow, in clumps. Built to cost next to nothing:
+//  - a tuft is 6 tapered blades bent in two (18 triangles), drawn only near the camera, two-sided, with normals pointing up so it lights like the
+//    ground under it (and takes the snow the same way);
+//  - a Lambert material, no shadows cast or received;
+//  - placed in 20 m chunks, each its own instanced mesh with a bounding sphere, so off-screen chunks aren't drawn;
+//    chunks far from the camera are hidden, and the whole meadow when zoomed right out;
+//  - positions, sizes and matrices are worked out once; a rebuild (when paths wear or buildings change) only
+//    re-checks each tuft against paths, roads and buildings and copies its matrix.
+const CHUNK = 20, MEADOW_FAR = 30, MEADOW_HIGH = 55;
+
+function bladeGeometry() {
+  // Six blades, each a tapered strip bent in two segments (3 triangles), darker at the root, lighter at the tip.
+  const pos: number[] = [], col: number[] = [];
+  const shade = (t: number) => { const k = 0.55 + t * 0.6; col.push(k, k * (1 + t * 0.04), k * (0.92 + t * 0.06)); };
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + i * 0.9, h = 0.26 + ((i * 7) % 5) * 0.05, lean = 0.22 + (i % 3) * 0.14, w = 0.032;
+    const ca = Math.cos(a), sa = Math.sin(a), ox = ca * 0.035, oz = sa * 0.035;
+    // the blade's points: root (two), middle (two, narrower), tip; it bends further outward above the middle
+    const mid = h * 0.55, mOut = Math.sin(lean) * mid, tOut = mOut + Math.sin(lean * 2.2) * (h - mid);
+    const tipY = mid + Math.cos(lean * 2.2) * (h - mid);
+    const P = (out: number, y: number, side: number, ww: number) => [ox + ca * out - sa * side * ww, y, oz + sa * out + ca * side * ww];
+    const r0 = P(0, 0, -1, w), r1 = P(0, 0, 1, w), m0 = P(mOut, Math.cos(lean) * mid, -1, w * 0.6), m1 = P(mOut, Math.cos(lean) * mid, 1, w * 0.6), tp = P(tOut, tipY, 0, 0);
+    for (const [v, t] of [[r0, 0], [r1, 0], [m1, 0.55], [r0, 0], [m1, 0.55], [m0, 0.55], [m0, 0.55], [m1, 0.55], [tp, 1]] as [number[], number][]) { pos.push(...v); shade(t); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, k) => (k % 3 === 1 ? 1 : 0)), 3));
+  return g;
+}
+
+function meadowMaterial() {
+  const mat = withSnow(new THREE.MeshLambertMaterial({ color: 0x8aa452, side: THREE.DoubleSide, vertexColors: true }) as unknown as THREE.MeshStandardMaterial, 0.3);
+  const snow = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    snow.call(mat, sh, r);
+    sh.uniforms.uGrassTint = grassTint;
+    // Both faces of a blade light as if facing up (two-sided faces would otherwise flip the normal and go dark).
+    sh.fragmentShader = 'uniform vec3 uGrassTint;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= uGrassTint;')
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+  };
+  const key = mat.customProgramCacheKey;
+  mat.customProgramCacheKey = () => key.call(mat) + '_meadow';
+  return mat as unknown as THREE.Material;
+}
+
+interface Chunk { mesh: THREE.InstancedMesh; x: number; z: number; tufts: Float32Array /* x, z, then 16 matrix numbers */; n: number }
+
+export class Meadow {
+  readonly group = new THREE.Group();
+  private chunks: Chunk[] = [];
+  private built = false;
+
+  private setup(n: number, half: number) {
+    this.built = true;
+    const geo = bladeGeometry(), mat = meadowMaterial();
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const per = Math.ceil(n / CHUNK);
+    for (let cj = 0; cj < per; cj++) for (let ci = 0; ci < per; ci++) {
+      const list: number[] = [];
+      for (let j = cj * CHUNK; j < Math.min(n, (cj + 1) * CHUNK); j++) for (let i = ci * CHUNK; i < Math.min(n, (ci + 1) * CHUNK); i++) {
+        const x0 = i - half, z0 = j - half;
+        const clump = noise2(x0 * 0.09, z0 * 0.09, 91) * 0.7 + noise2(x0 * 0.31, z0 * 0.31, 92) * 0.3;
+        if (clump < 0.38) continue;
+        let h = ((i * 73856093) ^ (j * 19349663)) >>> 0; // this cell's own seed
+        const cr = () => { h = (Math.imul(h, 1103515245) + 12345) >>> 0; return h / 4294967296; };
+        const k = Math.min(3, Math.floor((clump - 0.38) * 7 + cr()));
+        for (let t = 0; t < k; t++) {
+          const x = x0 + cr(), z = z0 + cr();
+          if (riverAt(x, z).bank < 1.5) continue;
+          q.setFromAxisAngle(up, cr() * Math.PI * 2);
+          const sc = 0.65 + cr() * 0.55 + (clump - 0.38) * 0.8;
+          s.set(sc, sc * (0.8 + cr() * 0.6), sc);
+          m.compose(p.set(x, 0, z), q, s);
+          list.push(x, z, ...m.elements);
+        }
+      }
+      const cnt = list.length / 18;
+      if (!cnt) continue;
+      const mesh = new THREE.InstancedMesh(geo, mat, cnt);
+      mesh.count = 0; mesh.castShadow = false; mesh.receiveShadow = false; mesh.raycast = () => {};
+      const cx = (ci + 0.5) * CHUNK - half, cz = (cj + 0.5) * CHUNK - half;
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 0.3, cz), CHUNK * 0.75);
+      mesh.frustumCulled = true;
+      this.group.add(mesh);
+      this.chunks.push({ mesh, x: cx, z: cz, tufts: new Float32Array(list), n: cnt });
+    }
+  }
+
+  rebuild(field: Float32Array | null, n: number, half: number, roads: [number, number][][], blocked: (x: number, z: number) => boolean) {
+    if (!this.built) this.setup(n, half);
+    // Cells covered by laid roads (with their verges).
+    const road = new Uint8Array(n * n);
+    for (const line of roads) for (let k = 1; k < line.length; k++) {
+      const [ax, az] = line[k - 1], [bx, bz] = line[k], len = Math.max(Math.hypot(bx - ax, bz - az), 1e-3);
+      for (let d = 0; d <= len; d += 0.7) {
+        const cx = ax + ((bx - ax) * d) / len, cz = az + ((bz - az) * d) / len;
+        for (let oz = -2; oz <= 2; oz++) for (let ox = -2; ox <= 2; ox++) {
+          const i = Math.floor(cx + half) + ox, j = Math.floor(cz + half) + oz;
+          if (i >= 0 && j >= 0 && i < n && j < n) road[j * n + i] = 1;
+        }
+      }
+    }
+    for (const c of this.chunks) {
+      const arr = c.mesh.instanceMatrix.array as Float32Array, t = c.tufts;
+      let out = 0;
+      for (let k = 0; k < c.n; k++) {
+        const o = k * 18, x = t[o], z = t[o + 1];
+        const cell = Math.floor(z + half) * n + Math.floor(x + half);
+        if (road[cell] || (field && field[cell] > 0.02) || blocked(x, z)) continue;
+        arr.set(t.subarray(o + 2, o + 18), out * 16);
+        out++;
+      }
+      c.mesh.count = out;
+      c.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** Per frame: hide chunks far from where the camera looks, and all of them when zoomed far out. */
+  cull(cam: THREE.Camera, target: THREE.Vector3) {
+    const high = cam.position.y > MEADOW_HIGH;
+    this.group.visible = !high;
+    if (high) return;
+    for (const c of this.chunks) c.mesh.visible = Math.hypot(c.x - target.x, c.z - target.z) < MEADOW_FAR + cam.position.y * 0.5;
   }
 }

@@ -476,6 +476,9 @@ export class TownView {
     this.redrawGround();
   }
 
+  /** Per frame: draw only the meadow grass near where the camera looks (pathDetail.ts). */
+  cullGrass(cam: THREE.Camera, target: THREE.Vector3) { this.edges.meadow.cull(cam, target); }
+
   /** Tufts and stones along the paths' edges and the laid roads' verges (not inside buildings). */
   private rebuildEdges() {
     const bs = this.lastBuildings;

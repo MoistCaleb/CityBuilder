@@ -35,7 +35,7 @@ world.scene.add(stands.group);
 const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
 const zones = new ZonesView(world.scene);
 const layers = new LayersView(world.scene);
-const layersUi = new LayersControl((id) => { layers.layer = id; });
+const layersUi = new LayersControl((id) => { layers.layer = id === 'zones' ? null : id; });
 const TOUCHES = { ...world.controls.touches }, MOUSE = { ...world.controls.mouseButtons };
 
 const worker = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' });
@@ -99,6 +99,7 @@ const ui = new UI({
     }
   },
   modeCancel: () => { if (!state?.settling) endMode(); },
+  toTitle: () => { send({ type: 'saveNow' }); setTimeout(() => location.reload(), 400); },
   newGame: () => { backUp(); localStorage.removeItem(SAVE_KEY); startGame(null); }, // the old town stays in the backup slot
   restoreBackup: () => { restoreBackup(); showTitle(); ui.toast('The backup is now the town to continue. The other is kept as the backup.'); },
   loadFile: async () => {
@@ -313,7 +314,7 @@ function pick(cx: number, cy: number) {
   if (g) {
     const b = state.buildings.find((b) => insideFoot(b.kind, b.x, b.z, b.rot, g.x, g.z, 0.5));
     if (b) { town.selected = null; ui.following = null; zones.selected = null; ui.selectBuilding(b.id); return; }
-    const z = (state.zones ?? []).find((z) => { const [lx, lz] = toLocalAt(z.x, z.z, z.rot, g.x, g.z); return Math.abs(lx) <= z.w / 2 && Math.abs(lz) <= z.d / 2; });
+    const z = zones.group.visible && (state.zones ?? []).find((z) => { const [lx, lz] = toLocalAt(z.x, z.z, z.rot, g.x, g.z); return Math.abs(lx) <= z.w / 2 && Math.abs(lz) <= z.d / 2; });
     if (z) { town.selected = null; ui.following = null; ui.selectZone(z.id); zones.selected = z.id; zones.sync(state.zones, state.housing); return; }
   }
   closeInfo();
@@ -387,6 +388,9 @@ function frame(now: number) {
     }
   }
   layers.update(now);
+  town.cullGrass(world.camera, world.controls.target);
+  // Zones show on their layer, while drawing or editing one, while placing a house, or while one is selected.
+  zones.group.visible = layersUi.shown === 'zones' || mode.kind === 'zone' || (mode.kind === 'place' && mode.what === 'house') || zones.selected != null;
   if (!checkin.open) world.renderer.render(world.scene, world.camera); // folded: the check-in covers the map, save the battery
   requestAnimationFrame(frame);
 }

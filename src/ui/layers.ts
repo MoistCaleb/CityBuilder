@@ -8,10 +8,12 @@ import { SHRINE_RADIUS } from '../sim/faith';
 import { coverage, prodTrouble, LAYER_COLORS as C, type LayerId } from '../render/layers';
 import { icon } from './icons';
 
+type ShownLayer = LayerId | 'zones';
+
 const LAYERS_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 8.2 12 12.9 3 8.2z"/><path d="M4.6 11.6 3 12.4l9 4.7 9-4.7-1.6-.8"/><path d="M4.6 15.8 3 16.6l9 4.7 9-4.7-1.6-.8"/></svg>';
 const DROP_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3 3.8 5.6 7.1 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-3.3 2.6-6.6 5.6-10.4z"/><path d="M9.4 14.6a2.7 2.7 0 0 0 2.4 2.5"/></svg>';
-const LIST: [LayerId, string, string][] = [
-  ['water', 'Water', DROP_IC], ['fire', 'Fire watch', icon('fire')], ['care', 'Care & faith', icon('healer')], ['prod', 'Production', icon('wheat')], ['ore', 'Ore', icon('diggings')],
+const LIST: [ShownLayer, string, string][] = [
+  ['zones', 'Zones', icon('zone')], ['water', 'Water', DROP_IC], ['fire', 'Fire watch', icon('fire')], ['care', 'Care & faith', icon('healer')], ['prod', 'Production', icon('wheat')], ['ore', 'Ore', icon('diggings')],
 ];
 
 const disc = (c: string) => `<i class="lk disc" style="--c:${c}"></i>`;
@@ -24,11 +26,11 @@ export class LayersControl {
   private btn = document.createElement('button');
   private panel = document.createElement('div');
   private open = false;
-  private current: LayerId = 'water';
+  private current: ShownLayer = 'zones';
   private state: UIState | null = null;
   private html = '';
 
-  constructor(private onChange: (id: LayerId | null) => void) {
+  constructor(private onChange: (id: ShownLayer | null) => void) {
     this.btn.id = 'layersbtn';
     this.btn.innerHTML = `${LAYERS_IC}Layers`;
     this.btn.title = 'Map layers: water, fire watch, care, production';
@@ -42,7 +44,7 @@ export class LayersControl {
       if (!el) return;
       const v = el.dataset.layer!;
       if (v === 'close') { this.toggle(false); return; }
-      this.current = v as LayerId;
+      this.current = v as ShownLayer;
       this.onChange(this.current);
       this.draw();
     });
@@ -51,7 +53,7 @@ export class LayersControl {
     if (ledger) new MutationObserver(() => { if (this.open && !ledger.classList.contains('closed')) this.toggle(false); }).observe(ledger, { attributes: true, attributeFilter: ['class'] });
   }
 
-  get shown(): LayerId | null { return this.open ? this.current : null; }
+  get shown(): ShownLayer | null { return this.open ? this.current : null; }
 
   toggle(on = !this.open) {
     if (on === this.open) return;
@@ -81,7 +83,12 @@ export class LayersControl {
   }
 
   /** The key for a layer: what the colours mean and the counts that matter. */
-  private key(id: LayerId, s: UIState): string {
+  private key(id: ShownLayer, s: UIState): string {
+    if (id === 'zones') {
+      const z = (s.zones ?? []).length, plots = (s.housing?.plots ?? []).filter((p) => p.built < 1).length;
+      return `<div>${line('#efe6d2')}Housing zones: families choose where to build in them</div>
+        <div>${z} zone${z === 1 ? '' : 's'}${plots ? ` <span class="sp"></span>${plots} house${plots === 1 ? '' : 's'} going up` : ''} <span class="sp"></span><span class="dim">Draw more with Housing</span></div>`;
+    }
     const cov = coverage(s);
     const n = (list: unknown[]) => list.length;
     if (id === 'water') {

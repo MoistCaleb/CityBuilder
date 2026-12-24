@@ -244,5 +244,5 @@ function eastHtml(s: UIState) {
 
 function chronHtml(s: UIState) {
   const items = [...s.chronicle].reverse().map((c) => `<li class="${c.big ? 'big' : ''}"><small>${c.date}</small>${glyphs(c.text)}</li>`).join('');
-  return `<div class="keepcopy"><span class="dim">The town saves itself each season on this phone. Safari can clear it after a long while unplayed: keep a copy in Files or iCloud.</span><button class="ghost sm" data-act="savefile">Save to file</button></div><ul class="chron">${items}</ul>`;
+  return `<div class="keepcopy"><span class="dim">The town saves itself each season on this phone. Safari can clear it after a long while unplayed: keep a copy in Files or iCloud.</span><span class="btns"><button class="ghost sm" data-act="savefile">Save to file</button><button class="ghost sm" data-act="totitle" title="Saves the town, then opens the title: continue, load, or begin a new town">Title screen</button></span></div><ul class="chron">${items}</ul>`;
 }
