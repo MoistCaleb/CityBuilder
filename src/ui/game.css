@@ -19,12 +19,12 @@
 html.standalone { --pill-w: 84px; --pill-h: 116px; }
 * { box-sizing: border-box; }
 html, body {
-  margin: 0; height: 100%; overflow: hidden; background: var(--wal); color: var(--bone);
+  margin: 0; height: 100%; height: 100dvh; overflow: hidden; /* dvh: iOS Home Screen apps can report Safari's shorter height to fixed layout */ background: var(--wal); color: var(--bone);
   font: 15px/1.3 var(--sans); font-variant-numeric: lining-nums;
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased;
 }
-#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 [hidden] { display: none !important; }
 [data-act] { cursor: pointer; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 400; margin: 0; letter-spacing: 0.01em; }
@@ -68,10 +68,10 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 
 /* ------------------------------------------------------------------ top strip */
 #top {
-  position: fixed; top: var(--st); left: var(--sl); right: calc(var(--sr) + var(--pill-w)); height: var(--toph);
+  position: absolute; top: var(--st); left: var(--sl); right: calc(var(--sr) + var(--pill-w)); height: var(--toph);
   display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; z-index: 5; white-space: nowrap;
 }
-#top .date { display: flex; align-items: center; gap: 7px; min-width: 0; padding-right: 6px; }
+#top .date { display: flex; align-items: center; gap: 7px; flex-shrink: 0; padding-right: 6px; }
 #top .date .when { font: 19px/1 var(--serif); }
 #top .date .yr { font-size: 13px; color: var(--bone2); }
 #top .date .pips { display: inline-flex; gap: 3px; margin-left: 1px; }
@@ -95,7 +95,7 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 
 /* ------------------------------------------------------------------ the steward (top left) */
 #steward {
-  position: fixed; top: calc(var(--st) + var(--toph) + 8px); left: var(--sl); width: 268px;
+  position: absolute; top: calc(var(--st) + var(--toph) + 8px); left: var(--sl); width: 268px;
   max-height: calc(100% - var(--st) - var(--toph) - 16px - var(--barh) - var(--sb)); overflow-y: auto; -webkit-overflow-scrolling: touch;
   padding: 9px 11px 7px; z-index: 4;
 }
@@ -130,7 +130,7 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 
 /* herald: news as it happens, under the top strip */
 #herald {
-  position: fixed; top: calc(var(--st) + var(--toph) + 8px); left: calc(var(--sl) + 268px + 12px); right: calc(var(--sr) + var(--pill-w) + 8px);
+  position: absolute; top: calc(var(--st) + var(--toph) + 8px); left: calc(var(--sl) + 268px + 12px); right: calc(var(--sr) + var(--pill-w) + 8px);
   display: flex; justify-content: center; pointer-events: none; z-index: 3;
 }
 #herald > div {
@@ -142,7 +142,7 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 #herald .cap { display: block; margin-bottom: 1px; font-size: 10px; }
 
 /* ------------------------------------------------------------------ build bar (bottom left) */
-#build { position: fixed; left: var(--sl); bottom: var(--sb); display: flex; gap: 6px; align-items: flex-end; z-index: 4; max-width: calc(100% - var(--sl) - var(--sr) - 80px); }
+#build { position: absolute; left: var(--sl); bottom: var(--sb); display: flex; gap: 6px; align-items: flex-end; z-index: 4; max-width: calc(100% - var(--sl) - var(--sr) - 80px); }
 #build .cats { display: flex; padding: 3px; gap: 3px; }
 #build .cat { flex-direction: column; gap: 2px; min-width: 62px; min-height: 50px; padding: 3px 6px; font-size: 11.5px; font-weight: 600; background: transparent; border-color: transparent; position: relative; }
 #build .cat .ic { width: 22px; height: 22px; }
@@ -158,11 +158,11 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 #build .item.locked small { color: var(--bone2); }
 #build .item:active { background: var(--raise2); }
 
-#ledgerbtn { position: fixed; right: var(--sr); bottom: var(--sb); min-height: 50px; min-width: 66px; flex-direction: column; gap: 2px; font-size: 11.5px; font-weight: 600; z-index: 4; background: var(--panel); }
+#ledgerbtn { position: absolute; right: var(--sr); bottom: var(--sb); min-height: 50px; min-width: 66px; flex-direction: column; gap: 2px; font-size: 11.5px; font-weight: 600; z-index: 4; background: var(--panel); }
 #ledgerbtn .ic { width: 22px; height: 22px; }
 
 /* placement / zone bar (bottom centre) */
-#mode { position: fixed; left: 50%; transform: translateX(-50%); bottom: var(--sb); display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; z-index: 6; width: max-content; max-width: calc(100% - 2 * var(--sl)); }
+#mode { position: absolute; left: 50%; transform: translateX(-50%); bottom: var(--sb); display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; z-index: 6; width: max-content; max-width: calc(100% - 2 * var(--sl)); }
 #mode .mhint { font-size: 14px; line-height: 1.25; max-width: 520px; padding: 0 2px; }
 #mode .mhint b { font: 18px/1 var(--serif); margin-right: 4px; }
 #mode .mhint .note { display: block; color: var(--bone2); font-size: 13px; margin-top: 2px; }
@@ -173,14 +173,14 @@ a.lnk { color: var(--bone); text-decoration: underline; text-decoration-color: v
 #mode .size { min-width: 76px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
 #mode .spacer { flex: 1; min-width: 6px; }
 #mode .go { min-width: 120px; }
-#crosshair { position: fixed; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 2; }
+#crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none; z-index: 2; }
 #crosshair::before, #crosshair::after { content: ''; position: absolute; background: var(--bone); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
 #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
 #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
 
 /* ------------------------------------------------------------------ right column: info card and ledger */
 #info {
-  position: fixed; top: var(--rt); right: var(--sr); width: 292px; z-index: 5;
+  position: absolute; top: var(--rt); right: var(--sr); width: 292px; z-index: 5;
   max-height: calc(100% - var(--rt) - var(--sb) - 60px); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px 12px 10px;
 }
 .chead { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 4px; }
@@ -208,7 +208,7 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff4ea
 #info .back { min-height: 30px; padding: 0 6px; font-size: 13px; margin: -4px 0 4px -4px; }
 
 #ledger {
-  position: fixed; top: var(--rt); right: var(--sr); bottom: var(--sb); width: min(440px, calc(100% - 268px - var(--sl) - var(--sr) - 14px));
+  position: absolute; top: var(--rt); right: var(--sr); bottom: var(--sb); width: min(440px, calc(100% - 268px - var(--sl) - var(--sr) - 14px));
   display: flex; z-index: 7; padding: 0; overflow: hidden; transform: translateX(0); transition: transform 0.22s ease-out;
 }
 #ledger.closed { transform: translateX(calc(100% + 20px)); pointer-events: none; }
@@ -288,7 +288,7 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff4ea
 #ledger .chron li.big { font: 16px/1.3 var(--serif); }
 
 /* ------------------------------------------------------------------ decision cards */
-#cardwrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(12, 9, 7, 0.5); z-index: 10; }
+#cardwrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(12, 9, 7, 0.5); z-index: 10; }
 #card { width: min(520px, 94vw); max-height: 92vh; overflow-y: auto; padding: 14px 18px 16px; border-top: 3px solid var(--bone); }
 #card.kind-decision, #card.kind-intro { border-top-color: var(--red); }
 #card .cap { display: flex; align-items: center; gap: 6px; }
@@ -305,7 +305,7 @@ button.danger { background: var(--red); border-color: var(--red); color: #fff4ea
 #card .opts button:active { background: var(--raise2); }
 
 /* ------------------------------------------------------------------ title, toast, rotate */
-#title { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(16, 12, 9, 0.88); z-index: 20; }
+#title { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(16, 12, 9, 0.88); z-index: 20; }
 body.attitle #top, body.attitle #steward, body.attitle #build, body.attitle #ledgerbtn, body.attitle #herald { visibility: hidden; }
 #title .box { text-align: center; max-width: 460px; padding: 20px; }
 #title .titleart { width: 320px; height: 98px; fill: none; stroke: var(--bone); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; display: block; margin: 0 auto 6px; }
@@ -316,11 +316,11 @@ body.attitle #top, body.attitle #steward, body.attitle #build, body.attitle #led
 #title button { min-height: 48px; min-width: 240px; font-size: 16px; }
 #title small { color: var(--bone3); font-size: 12.5px; }
 
-#toast { position: fixed; left: 50%; bottom: calc(var(--sb) + var(--barh) + 10px); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--rule2); border-radius: 3px; padding: 7px 14px; opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 15; font-size: 14px; max-width: 70vw; text-align: center; }
+#toast { position: absolute; left: 50%; bottom: calc(var(--sb) + var(--barh) + 10px); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--rule2); border-radius: 3px; padding: 7px 14px; opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 15; font-size: 14px; max-width: 70vw; text-align: center; }
 #toast.show { opacity: 1; }
 body.moding #toast { bottom: calc(var(--sb) + 118px); }
 
-#rotate { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; background: var(--wal); padding: 24px; z-index: 50; }
+#rotate { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; background: var(--wal); padding: 24px; z-index: 50; }
 #rotate .ic { width: 48px; height: 48px; stroke-width: 1.2; margin-bottom: 10px; }
 #rotate p { font: 24px/1.2 var(--serif); margin: 0 0 8px; }
 #rotate small { color: var(--bone2); }
@@ -332,3 +332,5 @@ body.moding #toast { bottom: calc(var(--sb) + 118px); }
   #steward { padding-top: 7px; }
   #steward .aimhead h2 { font-size: 18px; }
 }
+
+body { position: relative; }

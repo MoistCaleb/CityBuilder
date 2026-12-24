@@ -395,7 +395,8 @@ export class TownView {
     };
     stroke(2.9, '#6f5a42'); // worn edges first, under every road
     // Desire paths and worn roads go between the laid roads' rims and their surface: where they meet, one surface.
-    if (this.wearCanvas) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(this.wearCanvas, 0, 0, S, S); }
+    // Drawn twice: a path meeting a road covers the road's dark rim, so the two join without a seam.
+    if (this.wearCanvas) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(this.wearCanvas, 0, 0, S, S); c.drawImage(this.wearCanvas, 0, 0, S, S); }
     stroke(2.3, '#8a7255');
     stroke(0.9, '#937b5d'); // the trodden middle
     this.roadTex!.needsUpdate = true;

@@ -4,6 +4,7 @@ import type { Family, FamilyAsk, Kind, PolicyKey } from './types';
 import { familyTier } from './economy';
 import { crowded, LAWS } from './people';
 import { gainInfluence } from './gov';
+import { kindUnlocked, lawUnlocked } from './progress';
 
 export type Ambition = 'wealth' | 'power' | 'craft' | 'kin';
 export const AMBITION_LABEL: Record<Ambition, string> = { wealth: 'silver', power: 'a say in the town', craft: 'their craft', kin: 'their kin' };
@@ -53,7 +54,11 @@ function wantOf(sim: Sim, f: Family): Omit<FamilyAsk, 'id' | 'familyId' | 'until
     if (law) opts.push({ kind: 'law', target: `${law[0]}:${law[1]}`, count: 0, label: (LAWS[law[0]] as Record<string, { label: string }>)[law[1]].label.toLowerCase() });
   }
   if (amb === 'kin' && s.policies.relief === 'no') opts.push({ kind: 'law', target: 'relief:yes', count: 0, label: 'poor relief' });
-  return opts[0] ?? null;
+  // Only ask for what the town can give at its stage: no chapel promises in a hamlet that can't build one.
+  const can = (o: (typeof opts)[number]) => o.kind === 'build' ? kindUnlocked(sim, o.target as Kind)
+    : o.kind === 'well' ? kindUnlocked(sim, 'well')
+    : o.kind === 'law' ? lawUnlocked(sim, o.target.split(':')[0] as PolicyKey) : true;
+  return opts.find(can) ?? null;
 }
 
 /** Is the request met? */
@@ -84,6 +89,10 @@ export function asksSeason(sim: Sim) {
       gainInfluence(sim, 4);
       f.renown = (f.renown ?? 0) + 3;
       sim.log(`The town kept its word to the ${plural(f.name)}: ${a.label}. They are grateful.`, true);
+    } else if (s.season >= a.until && a.kind === 'build' && !kindUnlocked(sim, a.target as Kind)) {
+      // Promised before stages existed (old saves): the town couldn't build it, so it lapses without blame.
+      s.asks.splice(s.asks.indexOf(a), 1);
+      sim.log(`The ${plural(f.name)} understand ${a.label} must wait until the town is bigger.`);
     } else if (s.season >= a.until) {
       s.asks.splice(s.asks.indexOf(a), 1);
       favor(f, BROKEN);

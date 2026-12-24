@@ -12,13 +12,13 @@ import { N } from './grid';
 
 /** Wear thresholds, in metres walked (see the header). */
 export const WEAR = {
-  PATH_ON: 20, PATH_OFF: 11,
-  ROAD_ON: 110, ROAD_OFF: 60,
+  PATH_ON: 12, PATH_OFF: 6, // playtest: paths should show sooner
+  ROAD_ON: 70, ROAD_OFF: 35,
   WMAX: 300,
   /** Regrowth time constant (game seconds) by season: spring, summer, autumn, winter (0 = none). */
-  TAU: [450, 450, 900, 0],
+  TAU: [1150, 1150, 2300, 0], // playtest: paths should fade slower
   /** Packed road earth regrows this many times slower than a trodden path, so a road outlasts a quiet season. */
-  ROAD_SLOW: 2.5,
+  ROAD_SLOW: 3,
 };
 
 /** Byte encoding of a cell (WearMsg data and the save): 0..127 grass or path, wear 0..ROAD_ON; 128..255 road, wear ROAD_OFF..WMAX. */

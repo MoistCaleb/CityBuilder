@@ -286,7 +286,7 @@ export class UI {
       `<button class="stk${n < lowAt ? ' low' : ''}" data-act="tip" data-tip="${tip}">${icon(ic)}${Math.floor(n)}</button>`;
     const face = s.mood >= 55 ? 'happy' : s.mood >= 40 ? 'content' : 'sad';
     const unrest = s.unrest.stage >= 1 ? `<span class="alarm" title="The commons">${icon('unrest')}</span>` : '';
-    this.set('top', `<div class="date">${icon(night ? 'moon' : 'sun')}<span class="when">${SEASONS[s.season % 4]}</span><span class="yr">Year ${Math.floor(s.season / 4) + 1}</span><span class="pips" title="Day ${day} of ${DAYS_PER_SEASON}">${pips}</span>${paused ? '<span class="paused">Paused</span>' : s.skipping ? '<span class="paused">Skipping</span>' : ''}</div>
+    this.set('top', `<div class="date">${icon(night ? 'moon' : 'sun')}<span class="when">${SEASONS[s.season % 4]}</span><span class="yr">Year ${Math.floor(s.season / 4) + 1}</span><span class="pips" title="Day ${day} of ${DAYS_PER_SEASON}">${pips}</span></div>
       <div class="seg">${sp(0, icon('pause'), 'Pause')}${sp(1, '1×', 'Normal speed')}${sp(2, '2×', 'Fast')}${sp(4, '4×', 'Faster')}${sp(8, '8×', 'Fastest')}<button data-act="skip" class="${s.skipping ? 'on' : ''}" title="Skip ahead to the next event">${icon('skip')}</button></div>
       <div class="stocks">
         ${stk('wheat', st.wheat, 10, `Wheat: ${Math.floor(st.wheat)}. Milled into flour.`)}

@@ -125,7 +125,7 @@ function closeInfo() {
 function startZone() {
   closeInfo();
   if (mode.kind !== 'none') endMode();
-  const g = groundAt(window.innerWidth / 2, window.innerHeight / 2);
+  const g = groundAt(canvas.clientWidth / 2, canvas.clientHeight / 2);
   const draft = g ? { x: Math.round(g.x), z: Math.round(g.z), w: 16, d: 12, rot: 0 } : null;
   mode = { kind: 'zone', rot: 0, draft, drag: null };
   world.controls.touches = { ONE: -1 as unknown as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_PAN };
@@ -203,6 +203,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       town.syncBuildings(state.buildings, state.families, state.t);
       town.syncRoads(state.roads);
       zones.selected = ui.selZone;
+      town.selected = ui.selVillager; // the ring follows the UI: closing or switching panels clears it
       zones.sync(state.zones ?? [], state.housing);
       ui.render(state);
       // A new game: once the intro is read, the player places the camp.
@@ -231,7 +232,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
 const ray = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function groundAt(cx: number, cy: number): THREE.Vector3 | null {
-  const ndc = new THREE.Vector2((cx / window.innerWidth) * 2 - 1, -(cy / window.innerHeight) * 2 + 1);
+  const ndc = new THREE.Vector2((cx / canvas.clientWidth) * 2 - 1, -(cy / canvas.clientHeight) * 2 + 1);
   ray.setFromCamera(ndc, world.camera);
   const p = new THREE.Vector3();
   return ray.ray.intersectPlane(groundPlane, p) ? p : null;
@@ -270,7 +271,7 @@ function pick(cx: number, cy: number) {
   for (const [id, p] of town.positions) {
     if (p.y < -1) continue;
     v3.set(p.x, 1, p.z).project(world.camera);
-    const sx = (v3.x + 1) / 2 * window.innerWidth, sy = (1 - v3.y) / 2 * window.innerHeight;
+    const sx = (v3.x + 1) / 2 * canvas.clientWidth, sy = (1 - v3.y) / 2 * canvas.clientHeight;
     const d = Math.hypot(sx - cx, sy - cy);
     if (d < bd) { bd = d; best = id; }
   }
@@ -307,6 +308,8 @@ function placementOk(kind: Kind, x: number, z: number, rot: number) {
 
 // ------------------------------------------------------------------ loop
 window.addEventListener('resize', world.resize);
+window.addEventListener('orientationchange', () => { setTimeout(world.resize, 300); setTimeout(world.resize, 1000); });
+new ResizeObserver(() => world.resize()).observe(canvas);
 window.visualViewport?.addEventListener('resize', world.resize);
 world.resize();
 
@@ -329,7 +332,7 @@ function frame(now: number) {
     }
   }
   if (mode.kind === 'place') {
-    const g = groundAt(window.innerWidth / 2, window.innerHeight / 2);
+    const g = groundAt(canvas.clientWidth / 2, canvas.clientHeight / 2);
     if (g) {
       if (isQuarter(mode.rot)) {
         const [w, d] = footprint(mode.what, mode.rot);

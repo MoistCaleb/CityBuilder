@@ -814,7 +814,7 @@ export class Sim {
       }
       s.east.request = null;
     }
-    { const c = this.summaryCard(season, st); s.lastSummary = c; if (c.alert) s.cards.push(c); }
+    { const c = this.summaryCard(season, st); s.lastSummary = c; } // never interrupts play: the steward and news line carry the alarms; the report waits behind "Last season's report"
   }
 
   private startSeason() {

@@ -163,7 +163,8 @@ export function createWorld(canvas: HTMLCanvasElement, avoid: (x: number, z: num
   }
 
   function resize() {
-    const w = window.innerWidth, h = window.innerHeight;
+    // Measure the canvas itself (it fills the body, sized by 100dvh) rather than trusting innerHeight.
+    const el = renderer.domElement, w = el.clientWidth || window.innerWidth, h = el.clientHeight || window.innerHeight;
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
