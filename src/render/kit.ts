@@ -7,7 +7,7 @@
 // Coordinates are the building's own: door side faces +z, y up, centred on the plot.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { withSnow } from './world';
+import { withSnow } from './snow';
 
 // ------------------------------------------------------------------ palette
 /** A kit material: flat-shaded, takes snow, and varies its shade face by face by `jitter`. */
