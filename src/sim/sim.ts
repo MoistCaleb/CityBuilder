@@ -154,6 +154,9 @@ export class Sim {
     this.post({ type: 'save', data: JSON.stringify(this.s), label: this.dateLabel() });
   }
 
+  /** Desire paths: send the wear grid to the main thread (the buffer is transferred). */
+  postWear(data: Uint8Array) { this.post({ type: 'wear', n: N, data }, [data.buffer]); }
+
   rand() {
     let t = (this.s.rng = (this.s.rng + 0x6d2b79f5) | 0);
     t = Math.imul(t ^ (t >>> 15), 1 | t);
@@ -188,11 +191,11 @@ export class Sim {
 
   rebuildGrid() {
     const g = this.grid;
-    g.block.fill(0); g.road.fill(0); g.field.fill(0);
+    g.block.fill(0); g.road.fill(0); g.field.fill(0); g.fixed.fill(0);
     for (const b of this.s.buildings) {
       g.foot(b.kind === 'field' ? g.field : g.block, b.x, b.z, DEFS[b.kind].w, DEFS[b.kind].d, b.rot, 1);
     }
-    for (const r of this.s.roads) g.rasterRoad(r.pts, 1);
+    this.s.roads.forEach((r, i) => g.rasterRoad(r.pts, 1, i === 0)); // the road east is fixed
   }
 
   // ---------------------------------------------------------------- helpers
@@ -1492,7 +1495,7 @@ export class Sim {
     if (v.name === 'Piers') return 'One day I\'ll see what lies past Eastmere.';
     if (v.age < 14) return pick(['When I grow up I\'ll bake like Bren.', 'I found a frog by the well.', 'Ned says the woods have wolves.']);
     if (season === 3) return s.stock.wood < 10 ? 'The woodpile is nearly gone.' : 'Long nights. Good for sleeping.';
-    if (v.carry && !this.grid.road[this.grid.cell(v.z) * N + this.grid.cell(v.x)]) return 'Heavy load, and such a long walk.';
+    if (v.carry && !this.grid.isRoad(v.x, v.z)) return 'Heavy load, and such a long walk.';
     if (v.mood >= 70) return pick(['A good year, this.', 'Fine bread on the table. What more is there?']);
     if (v.mood < 40) return pick(['Things were better when I was young.', 'Something has to change.']);
     if (bren && !bren.alive && v.familyId !== 1) return 'The bread isn\'t what it was in Bren\'s day.';

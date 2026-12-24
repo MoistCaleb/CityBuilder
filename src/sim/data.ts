@@ -15,7 +15,7 @@ export function sunT(dayT: number) {
 }
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
 
-export const WALK = { grass: 2.4, road: 3.6, field: 2.0 };
+export const WALK = { grass: 2.4, path: 2.9, road: 3.6, field: 2.0 }; // path: a trodden desire path (paths.ts)
 export const CARRY_MAX = 10;
 export const MAP_HALF = 80;
 export const EAST_EDGE = { x: 78, z: -3 };

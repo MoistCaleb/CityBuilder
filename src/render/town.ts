@@ -4,6 +4,7 @@ import { DEFS, MAP_HALF, footprint, SEASON_SECS } from '../sim/data';
 import type { Building, Family, Kind, Road } from '../sim/types';
 import { FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from '../sim/types';
 import { withSnow } from './world';
+import { PATH_OFF_BYTE, PATH_ON_BYTE, ROAD_BYTE } from '../sim/paths';
 import { makeIndustryMesh, updateIndustryMesh } from './industryMeshes';
 import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
 
@@ -70,6 +71,11 @@ export class TownView {
   private roadCanvas: HTMLCanvasElement | null = null;
   private roadTex: THREE.CanvasTexture | null = null;
   private roadKey = '';
+  private roadLines: [number, number][][] = [];
+  /** Desire paths: the path and worn-road raster (WEAR_PX per metre) and its fixed edge noise. */
+  private wearCanvas: HTMLCanvasElement | null = null;
+  private wearNoise: Float32Array | null = null;
+  private wearImg: ImageData | null = null;
   private preview: THREE.Mesh | null = null;
   private ghost: THREE.Group | null = null;
   // villagers
@@ -285,35 +291,111 @@ export class TownView {
   }
 
   // ------------------------------------------------------------ roads
-  /** Desire-path wear from the sim (PATHS TEAM): paint worn cells into the road texture. */
-  setWear(_n: number, _data: Uint8Array) { /* paths team */ }
+  /**
+   * Desire paths (PATHS TEAM). Wear from the sim, one byte per 1 m cell (see paths.ts): trodden paths are painted as
+   * soft, ragged dirt and worn roads as packed road earth with a darker rim, both from blurred fields upsampled with a
+   * little fixed noise on the edges, so they look trodden rather than laid out on a grid. One raster, drawn into the
+   * road texture between the laid roads' rims and their surface, so worn and laid roads join as one surface.
+   * Redrawn only when new wear arrives (every few seconds at most).
+   */
+  setWear(n: number, data: Uint8Array) {
+    if (n !== MAP_HALF * 2 || data.length !== n * n) return;
+    const nn = n * n;
+    const pv = new Float32Array(nn), rv = new Float32Array(nn), tmp = new Float32Array(nn);
+    let any = false, i0b = n, i1b = -1, j0b = n, j1b = -1; // bounding box of worn cells: only that part is painted
+    for (let k = 0; k < nn; k++) {
+      const b = data[k];
+      if (!b) continue;
+      any = true;
+      const ci = k % n, cj = (k / n) | 0;
+      if (ci < i0b) i0b = ci; if (ci > i1b) i1b = ci; if (cj < j0b) j0b = cj; if (cj > j1b) j1b = cj;
+      if (b >= ROAD_BYTE) { pv[k] = 1; rv[k] = 1; } else pv[k] = smooth(PATH_OFF_BYTE * 0.5, PATH_ON_BYTE * 3, b);
+    }
+    if (!any) { this.wearCanvas = null; this.redrawGround(); return; }
+    blur121(pv, tmp, n, 1); blur121(rv, tmp, n, 2); // paths: thin lines must still show; roads: wider and rounder
+    // Upsample (bilinear) to WEAR_PX per metre.
+    const W = n * WEAR_PX;
+    if (!this.wearCanvas) { this.wearCanvas = document.createElement('canvas'); this.wearCanvas.width = this.wearCanvas.height = W; }
+    this.wearNoise ??= wearNoise(W);
+    const cx = this.wearCanvas.getContext('2d')!;
+    this.wearImg ??= cx.createImageData(W, W);
+    const img = this.wearImg, px = img.data, noise = this.wearNoise;
+    px.fill(0);
+    const box = (c: number) => Math.max(0, Math.min(W, c * WEAR_PX)); // the blur reaches 2 cells out; bilinear one more
+    const y0 = box(j0b - 3), y1 = box(j1b + 4), x0 = box(i0b - 3), x1 = box(i1b + 4);
+    for (let y = y0; y < y1; y++) {
+      const fy = (y + 0.5) / WEAR_PX - 0.5, j0 = Math.max(0, Math.min(n - 2, Math.floor(fy))), ty = Math.max(0, Math.min(1, fy - j0));
+      for (let x = x0; x < x1; x++) {
+        const fx = (x + 0.5) / WEAR_PX - 0.5, i0 = Math.max(0, Math.min(n - 2, Math.floor(fx))), tx = Math.max(0, Math.min(1, fx - i0));
+        const k = j0 * n + i0;
+        const p0 = pv[k] + (pv[k + 1] - pv[k]) * tx, p1 = pv[k + n] + (pv[k + n + 1] - pv[k + n]) * tx;
+        const p = p0 + (p1 - p0) * ty;
+        if (p < 0.05) continue;
+        const q = y * W + x, nz = noise[q];
+        // Trodden earth: ragged edge, stronger where more worn.
+        let a = smooth(0.09, 0.24, p + 0.06 * nz) * Math.min(0.8, 0.25 + 0.9 * p);
+        const shade = 1 - 0.08 * nz;
+        let r = PATH_RGB[0] * shade, g = PATH_RGB[1] * shade, bl = PATH_RGB[2] * shade;
+        const r0 = rv[k] + (rv[k + 1] - rv[k]) * tx, r1 = rv[k + n] + (rv[k + n + 1] - rv[k + n]) * tx;
+        const rr = r0 + (r1 - r0) * ty;
+        if (rr > 0.1) {
+          // Worn road: a darker rim, then the packed surface (the laid roads' colours).
+          const rim = smooth(0.15, 0.19, rr + 0.03 * nz), top = smooth(0.23, 0.27, rr + 0.03 * nz);
+          const cr = RIM_RGB[0] + (TOP_RGB[0] - RIM_RGB[0]) * top, cg = RIM_RGB[1] + (TOP_RGB[1] - RIM_RGB[1]) * top, cb = RIM_RGB[2] + (TOP_RGB[2] - RIM_RGB[2]) * top;
+          const na = rim + a * (1 - rim);
+          if (na > 0) { r = (cr * rim + r * a * (1 - rim)) / na; g = (cg * rim + g * a * (1 - rim)) / na; bl = (cb * rim + bl * a * (1 - rim)) / na; }
+          a = na;
+        }
+        if (a <= 0.004) continue;
+        const o = q * 4;
+        px[o] = r; px[o + 1] = g; px[o + 2] = bl; px[o + 3] = a * 255;
+      }
+    }
+    cx.putImageData(img, 0, 0);
+    this.redrawGround();
+  }
 
   syncRoads(roads: Road[]) {
     const key = roads.map((r) => r.id).join(',');
     if (key === this.roadKey) return;
     this.roadKey = key;
+    this.roadLines = roads.map((r) => smoothRoad(r.pts).map(([x, z]) => [(x + MAP_HALF) * ROAD_PX, (z + MAP_HALF) * ROAD_PX] as [number, number]));
+    this.redrawGround();
+  }
+
+  /** Paint paths, worn roads and laid roads into the one ground texture. */
+  private redrawGround() {
     // All roads are painted into one ground texture with round joins and caps: crossings and corners merge
-    // into a single surface instead of strips stacked on top of each other.
+    // into a single surface instead of strips stacked on top of each other. Worn roads join laid ones the same way.
     if (!this.roadCanvas) {
       this.roadCanvas = document.createElement('canvas');
       this.roadCanvas.width = this.roadCanvas.height = MAP_HALF * 2 * ROAD_PX;
       this.roadTex = new THREE.CanvasTexture(this.roadCanvas);
       this.roadTex.colorSpace = THREE.SRGBColorSpace;
       this.roadTex.anisotropy = 4;
-      const mat = new THREE.MeshStandardMaterial({ map: this.roadTex, alphaTest: 0.5, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      // Soft path edges: the texture is uploaded premultiplied (so filtering doesn't fringe them dark) and blended as such.
+      this.roadTex.premultiplyAlpha = true;
+      const mat = new THREE.MeshStandardMaterial({
+        map: this.roadTex, transparent: true, depthWrite: false, alphaTest: 0.01,
+        blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+        roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(MAP_HALF * 2, MAP_HALF * 2), mat);
       plane.rotation.x = -Math.PI / 2; plane.position.y = 0.03; plane.receiveShadow = true;
+      plane.renderOrder = -1; // ground decal: first of the see-through things
       this.roadsGroup.add(plane);
     }
     const c = this.roadCanvas.getContext('2d')!;
-    c.clearRect(0, 0, this.roadCanvas.width, this.roadCanvas.height);
+    const S = this.roadCanvas.width;
+    c.clearRect(0, 0, S, S);
     c.lineJoin = 'round'; c.lineCap = 'round';
-    const lines = roads.map((r) => smoothRoad(r.pts).map(([x, z]) => [(x + MAP_HALF) * ROAD_PX, (z + MAP_HALF) * ROAD_PX]));
     const stroke = (w: number, color: string) => {
       c.strokeStyle = color; c.lineWidth = w * ROAD_PX;
-      for (const l of lines) { c.beginPath(); l.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
+      for (const l of this.roadLines) { c.beginPath(); l.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
     };
     stroke(2.9, '#6f5a42'); // worn edges first, under every road
+    // Desire paths and worn roads go between the laid roads' rims and their surface: where they meet, one surface.
+    if (this.wearCanvas) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(this.wearCanvas, 0, 0, S, S); }
     stroke(2.3, '#8a7255');
     stroke(0.9, '#937b5d'); // the trodden middle
     this.roadTex!.needsUpdate = true;
@@ -405,6 +487,42 @@ export class TownView {
 
 /** Flat ribbon along a smoothed polyline. */
 const ROAD_PX = 10; // road texture pixels per metre
+const WEAR_PX = 4; // desire-path raster pixels per metre (scaled up smoothly into the road texture)
+
+function smooth(a: number, b: number, x: number) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+const PATH_RGB = [140, 118, 88]; // trodden earth
+const RIM_RGB = [111, 90, 66]; // = the laid roads' '#6f5a42' rim
+const TOP_RGB = [138, 114, 85]; // = their '#8a7255' surface
+
+/** Blur a cell grid in place with [1 2 1] across and down, `passes` times. */
+function blur121(v: Float32Array, tmp: Float32Array, n: number, passes: number) {
+  for (let pass = 0; pass < passes; pass++) {
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i; tmp[k] = (v[k] * 2 + (i > 0 ? v[k - 1] : 0) + (i < n - 1 ? v[k + 1] : 0)) / 4; }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i; v[k] = (tmp[k] * 2 + (j > 0 ? tmp[k - n] : 0) + (j < n - 1 ? tmp[k + n] : 0)) / 4; }
+  }
+}
+
+/** Smooth value noise in -1..1 (about 1.5 m features), fixed so path edges don't crawl between redraws. */
+function wearNoise(W: number) {
+  const G = 1.5 * WEAR_PX, gn = Math.ceil(W / G) + 2;
+  let seed = 12345;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff * 2 - 1; };
+  const grid = new Float32Array(gn * gn).map(rnd);
+  const out = new Float32Array(W * W);
+  for (let y = 0; y < W; y++) {
+    const gy = y / G, j = Math.floor(gy), ty = gy - j, sy = ty * ty * (3 - 2 * ty);
+    for (let x = 0; x < W; x++) {
+      const gx = x / G, i = Math.floor(gx), tx = gx - i, sx = tx * tx * (3 - 2 * tx);
+      const a = grid[j * gn + i], b = grid[j * gn + i + 1], c = grid[(j + 1) * gn + i], d = grid[(j + 1) * gn + i + 1];
+      out[y * W + x] = a + (b - a) * sx + (c - a + (d - c - b + a) * sx) * sy;
+    }
+  }
+  return out;
+}
 /** A road's drawn line: the same centripetal curve the preview ribbon uses. */
 function smoothRoad(pts: number[]): [number, number][] {
   const v3: THREE.Vector3[] = [];

@@ -1,4 +1,5 @@
 // 1 m navigation grid with A*. Roads are fast, fields are slow, buildings block.
+// Desire paths (paths.ts) add a wear layer: trodden cells are a little faster, heavily worn ones walk like a road.
 import { MAP_HALF, WALK } from './data';
 
 export const N = MAP_HALF * 2;
@@ -8,6 +9,12 @@ export class Grid {
   block = new Uint8Array(N * N);
   road = new Uint8Array(N * N);
   field = new Uint8Array(N * N);
+  /** The fixed road east (s.roads[0]): the only ground that can't be built on besides buildings and fields. */
+  fixed = new Uint8Array(N * N);
+  /** Desire-path wear per cell (paths.ts): metres walked across it, decaying as grass grows back. */
+  wear = new Float32Array(N * N);
+  /** Desire-path level per cell (paths.ts, with hysteresis): 0 grass, 1 trodden path, 2 worn road. */
+  trail = new Uint8Array(N * N);
   private g = new Float32Array(N * N);
   private stamp = new Uint32Array(N * N);
   private closed = new Uint32Array(N * N);
@@ -21,8 +28,12 @@ export class Grid {
     return i - MAP_HALF + 0.5;
   }
   speedAt(x: number, z: number) {
+    return this.cellSpeed(this.cell(z) * N + this.cell(x));
+  }
+  /** Is this cell road underfoot (a laid road or a worn one)? */
+  isRoad(x: number, z: number) {
     const k = this.cell(z) * N + this.cell(x);
-    return this.road[k] ? WALK.road : this.field[k] ? WALK.field : WALK.grass;
+    return this.road[k] === 1 || this.trail[k] === 2;
   }
 
   /** Mark a rectangle (world coords, centre + size). */
@@ -41,7 +52,7 @@ export class Grid {
     if (Math.abs(rot - Math.round(rot)) < 1e-6) { const odd = Math.round(rot) % 2 !== 0; return this.rectFree(cx, cz, odd ? d : w, odd ? w : d); }
     const r = Math.hypot(w, d) / 2;
     if (Math.abs(cx) + r > MAP_HALF - 2 || Math.abs(cz) + r > MAP_HALF - 2) return false;
-    return this.eachFootCell(cx, cz, w, d, rot, (k) => !this.block[k] && !this.field[k] && !this.road[k]);
+    return this.eachFootCell(cx, cz, w, d, rot, (k) => !this.block[k] && !this.field[k] && !this.fixed[k]);
   }
   /** Visit cells whose centre lies in the rotated rectangle (grown a little so diagonal walls stay solid); stops if fn returns false. */
   private eachFootCell(cx: number, cz: number, w: number, d: number, rot: number, fn: (k: number) => boolean) {
@@ -58,18 +69,19 @@ export class Grid {
     const i0 = this.cell(cx - w / 2 + 0.01), i1 = this.cell(cx + w / 2 - 0.01);
     const j0 = this.cell(cz - d / 2 + 0.01), j1 = this.cell(cz + d / 2 - 0.01);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      if (this.block[j * N + i] || this.field[j * N + i] || this.road[j * N + i]) return false;
+      if (this.block[j * N + i] || this.field[j * N + i] || this.fixed[j * N + i]) return false;
     }
     return true;
   }
 
-  rasterRoad(pts: number[], v: number) {
+  /** Mark a laid road's cells (fixed: the road east, which can't be built over). */
+  rasterRoad(pts: number[], v: number, fixed = false) {
     for (let s = 0; s + 3 < pts.length; s += 2) {
       const ax = pts[s], az = pts[s + 1], bx = pts[s + 2], bz = pts[s + 3];
       const i0 = this.cell(Math.min(ax, bx) - 2), i1 = this.cell(Math.max(ax, bx) + 2);
       const j0 = this.cell(Math.min(az, bz) - 2), j1 = this.cell(Math.max(az, bz) + 2);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        if (segDist(this.center(i), this.center(j), ax, az, bx, bz) <= ROAD_HALF_WIDTH) this.road[j * N + i] = v;
+        if (segDist(this.center(i), this.center(j), ax, az, bx, bz) <= ROAD_HALF_WIDTH) { this.road[j * N + i] = v; if (fixed) this.fixed[j * N + i] = v; }
       }
     }
   }
@@ -126,15 +138,18 @@ export class Grid {
       const k = cells[n];
       const next = n + 1 < cells.length ? cells[n + 1] : goal;
       const di = (next % N) - (k % N), dj = ((next / N) | 0) - ((k / N) | 0);
-      if (di !== pdi || dj !== pdj || this.road[k] !== this.road[next]) out.push(this.center(k % N), this.center((k / N) | 0));
+      if (di !== pdi || dj !== pdj || this.cellSpeed(k) !== this.cellSpeed(next)) out.push(this.center(k % N), this.center((k / N) | 0));
       pdi = di; pdj = dj;
     }
     out.push(tx, tz);
     return out;
   }
 
-  private cellSpeed(k: number) {
-    return this.road[k] ? WALK.road : this.field[k] ? WALK.field : WALK.grass;
+  cellSpeed(k: number) {
+    if (this.road[k]) return WALK.road;
+    if (this.field[k]) return WALK.field;
+    const t = this.trail[k];
+    return t === 2 ? WALK.road : t === 1 ? WALK.path : WALK.grass;
   }
 }
 
