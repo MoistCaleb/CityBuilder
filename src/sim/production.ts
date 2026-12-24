@@ -38,7 +38,7 @@ export function held(s: SimState): GoodCount {
 export function closeProd(sim: Sim) {
   const s = sim.s;
   const end = held(s);
-  for (const b of s.buildings) { b.lastTally = b.tally ?? {}; b.tally = {}; }
+  for (const b of s.buildings) { b.lastTally = b.tally ?? {}; b.tally = {}; if (b.timeNow) { b.timeLast = b.timeNow; b.timeNow = { work: 0, fetch: 0, wait: 0 }; } }
   const hist = (s.prodHist ??= []);
   hist.push({ q: s.season, made: s.prodNow ?? {}, start: s.prodStart ?? end, end });
   if (hist.length > 4) hist.splice(0, hist.length - 4);

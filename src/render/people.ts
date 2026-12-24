@@ -346,6 +346,7 @@ function lookOf(id: number, p: PersonInfo | undefined, flags: number): Look {
     case 'healer': m |= bit(G.apron); apron = 20; if (!male) { head = G.veil; hat = 20; } break;
     case 'priest': gown = true; body = r() < 0.6 ? 25 : 26; head = G.hood; hat = 0; m &= ~bit(G.beard); break;
     case 'trader': head = G.cap; hat = 29; break;
+    case 'carter': head = male ? G.cap : G.coif; hat = male ? 29 : 20; m |= bit(G.apron); apron = 23; break;
   }
   if (head === G.straw) hat = pick([21, 22]);
   m |= bit(gown ? G.gown : G.tunic);

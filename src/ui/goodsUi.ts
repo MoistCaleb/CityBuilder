@@ -29,6 +29,19 @@ const LINES: { title: string; links: Link[] }[] = [
 const GOOD_LABEL: Record<ProdGood, string> = { wheat: 'wheat', flour: 'flour', bread: 'bread', veg: 'vegetables', wood: 'wood', charcoal: 'charcoal', ore: 'ore', iron: 'iron', tools: 'tools', silver: 'silver' };
 
 const n = (v?: number) => Math.round(v ?? 0);
+/** How a workshop's workers spent their time: last season's book, or this season's once it has a few minutes in it. */
+function timeOf(b: Building) {
+  const u = b.timeLast && b.timeLast.work + b.timeLast.fetch + b.timeLast.wait > 30 ? b.timeLast : b.timeNow;
+  const tot = u ? u.work + u.fetch + u.wait : 0;
+  if (!u || tot < 30) return null;
+  return { share: { work: u.work / tot, fetch: u.fetch / tot, wait: u.wait / tot } };
+}
+function timeLine(b: Building) {
+  const t = timeOf(b);
+  if (!t) return '';
+  const p = (v: number) => `${Math.round(v * 100)}%`;
+  return `<small class="gt">working ${p(t.share.work)} · <span class="${t.share.fetch >= 0.5 ? 'bad' : ''}">fetching ${p(t.share.fetch)}</span>${t.share.wait >= 0.05 ? ` · waiting ${p(t.share.wait)}` : ''}</small>`;
+}
 const done = (b: Building) => b.built >= 1;
 /** Stopped on purpose: the store has enough of what it makes, so its workers went elsewhere. */
 const resting = (b: Building) => /^Enough/i.test(b.status);
@@ -52,10 +65,17 @@ export function goodsHtml(s: UIState): string {
   const waitingFor = new Map<string, Building[]>();
   for (const b of s.buildings) {
     if (!done(b)) continue;
+    if (/^Waiting for a delivery/i.test(b.status)) continue; // the carters are behind: said below
     const m = /^Waiting for ([a-z ]+)/i.exec(b.status);
     if (m && !/builder/i.test(m[1])) { const k = m[1].trim(); (waitingFor.get(k) ?? waitingFor.set(k, []).get(k)!).push(b); }
   }
   for (const [what, list] of waitingFor) short.push(`<b>${what[0].toUpperCase()}${what.slice(1)}</b> is short: ${list.map((b) => b.name).join(', ')} ${list.length > 1 ? 'are' : 'is'} waiting for it.`);
+  // Transport: workshops waiting for a carter, and workshops whose workers spend most of their time fetching.
+  const carters = s.villagers.filter((v) => v.job === 'carter').length;
+  const late = s.buildings.filter((b) => done(b) && /^Waiting for a delivery/i.test(b.status));
+  if (late.length) short.push(`<b>The carters can't keep up</b>: ${late.map((b) => b.name).join(', ')} ${late.length > 1 ? 'are' : 'is'} waiting for a delivery. More carters, or a store nearer the workshops, would help.`);
+  const walkers = s.buildings.filter((b) => { const u = timeOf(b); return u && u.share.fetch >= 0.5 && workers(b) > 0; });
+  if (walkers.length) short.push(`<b>Fetching</b>: ${walkers.map((b) => `the ${b.name.toLowerCase()} (${Math.round(timeOf(b)!.share.fetch * 100)}%)`).join(', ')} spend${walkers.length > 1 ? '' : 's'} most of the day carrying instead of working. ${carters ? 'More carters' : 'Carters (Work list)'} or a store closer by would help.`);
   const idle = s.buildings.filter((b) => done(b) && DEFS[b.kind].slots > 0 && b.kind !== 'house' && b.kind !== 'camp' && LINES.some((l) => l.links.some((k) => k.from.includes(b.kind))) && !workers(b) && b.kind !== 'field' && !resting(b));
   if (idle.length) short.push(`Nobody works ${idle.map((b) => `the ${b.name.toLowerCase()}`).join(', ')}. <button class="ghost sm" data-act="ltab" data-v="work">${icon('work', 'sm')}Work</button>`);
   for (const line of LINES) for (const k of line.links) {
@@ -79,7 +99,7 @@ export function goodsHtml(s: UIState): string {
         const w = workers(b), slots = DEFS[b.kind].slots;
         const bad = (/^Waiting for|worked out/i.test(b.status) && !/builder/i.test(b.status)) || (!w && b.kind !== 'field' && !resting(b));
         const ore = b.kind === 'diggings' || b.kind === 'silvermine' ? ` · ${oreWord(richOf(b))} ground` : '';
-        return `<button class="gb" data-act="lookb" data-v="${b.id}"><span>${b.name}${b.kind !== 'field' ? ` <small>${Math.min(w, slots)}/${slots} working${ore}</small>` : ''}</span><span class="${bad ? 'bad' : 'dim'}">${b.status}</span><span>${b.lastTally ? `+${n(b.lastTally[k.good])}` : '—'} · +${n(b.tally?.[k.good])}</span></button>`;
+        return `<button class="gb" data-act="lookb" data-v="${b.id}"><span>${b.name}${b.kind !== 'field' ? ` <small>${Math.min(w, slots)}/${slots} working${ore}</small>` : ''}${timeLine(b)}</span><span class="${bad ? 'bad' : 'dim'}">${b.status}</span><span>${b.lastTally ? `+${n(b.lastTally[k.good])}` : '—'} · +${n(b.tally?.[k.good])}</span></button>`;
       }).join('');
       const querns = makers.filter((b) => b.kind === 'house' || b.kind === 'camp');
       const qn = querns.reduce((a, b) => a + n(b.lastTally?.flour), 0), qnow = querns.reduce((a, b) => a + n(b.tally?.flour), 0);

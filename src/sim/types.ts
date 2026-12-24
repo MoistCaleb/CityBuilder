@@ -17,7 +17,8 @@ export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'ga
   | 'gravedigger' | 'healer' // services
   | 'trader' // carries goods to and from Eastmere (trade.ts)
   | 'miner' // silver mine
-  | 'priest'; // chapel (faith.ts)
+  | 'priest' // chapel (faith.ts)
+  | 'carter'; // moves goods between the stores and the workshops (carting.ts)
 /** Skills grow with work and are taught master → apprentice. */
 export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building' | 'smithing' | 'healing';
 export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building', 'smithing', 'healing'];
@@ -62,12 +63,12 @@ export interface Grave {
 
 /** Laws the player sets (6: policies run the masses). */
 /** Jobs the player can rank (everyone else gardens, plays or follows a master). */
-export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner';
+export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner' | 'carter';
 // Every workplace stands idle when it has nothing to do (enough in store, or nothing to work with),
 // so its workers drop down the list; whoever is left tends their gardens.
-export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
+export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'carter', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
 /** One row of the Work list: workers now and places that want workers. */
-export interface WorkRow { job: WorkJob; workers: number; places: number }
+export interface WorkRow { job: WorkJob; workers: number; places: number; shown: boolean } // shown: the town has this kind of work at all
 
 export interface Policies {
   residence: 'husband' | 'wife' | 'larger'; // whose family a married couple joins
@@ -128,6 +129,9 @@ export interface Building {
   rich?: number; // mines: how rich the ground under it is, 0..1 (geology.ts; set when placed)
   tally?: import('./production').GoodCount; // made this season (production.ts)
   lastTally?: import('./production').GoodCount; // made last season
+  cartWait?: number; // workshops: game time it started waiting for a carter (carting.ts)
+  timeNow?: import('./carting').TimeUse; // workshops: its workers' time this season: working, fetching, waiting
+  timeLast?: import('./carting').TimeUse; // the same, last season
 }
 
 export type Step =
@@ -142,7 +146,7 @@ export type Step =
   | { t: 'depart' };
 
 export type WorkOp = 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' | 'garden'
-  | 'dig' | 'burn' | 'smelt' | 'forge' // tools chain
+  | 'dig' | 'digpile' | 'burn' | 'smelt' | 'forge' // tools chain (digpile: onto the diggings' pile, for the carters)
   | 'mine' | 'refine' // silver
   | 'bury' | 'heal' | 'tend-graves' // services
   | 'pray'; // faith

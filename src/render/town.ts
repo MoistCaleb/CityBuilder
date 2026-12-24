@@ -143,7 +143,7 @@ export class TownView {
     const cartParts = [new THREE.BoxGeometry(1.1, 0.45, 1.3).translate(0, 0.75, -1.35), new THREE.BoxGeometry(0.9, 0.35, 1.0).translate(0, 1.1, -1.35),
       new THREE.CylinderGeometry(0.42, 0.42, 0.12, 10).rotateZ(Math.PI / 2).translate(0.62, 0.42, -1.35), new THREE.CylinderGeometry(0.42, 0.42, 0.12, 10).rotateZ(Math.PI / 2).translate(-0.62, 0.42, -1.35),
       new THREE.BoxGeometry(0.07, 0.07, 1.0).translate(0.35, 0.8, -0.3), new THREE.BoxGeometry(0.07, 0.07, 1.0).translate(-0.35, 0.8, -0.3)];
-    this.carts = new THREE.InstancedMesh(mergeGeos(cartParts), new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 }), 8);
+    this.carts = new THREE.InstancedMesh(mergeGeos(cartParts), new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 }), 48);
     this.carts.castShadow = true;
     for (const m of [...this.loads, this.marks, this.carts]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
     for (const m of this.loads) m.castShadow = true;
@@ -575,7 +575,7 @@ export class TownView {
       tmp.updateMatrix();
       const carry = (flags >> 2) & 15;
       const cart = visible && (flags & FLAG_CART) !== 0;
-      if (cart && carts < 8) this.carts.setMatrixAt(carts++, tmp.matrix); // goods ride in the cart, not on the shoulder
+      if (cart && carts < 48) this.carts.setMatrixAt(carts++, tmp.matrix); // goods ride in the cart, not on the shoulder
       if (visible && carry && !cart) LOAD_SHAPES.forEach((sh, si) => {
         if (!sh.codes.includes(carry)) return;
         const m = this.loads[si], k = loadN[si]++;

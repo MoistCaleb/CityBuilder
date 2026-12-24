@@ -1,6 +1,7 @@
 // The tools chain: bog iron diggings → ore; charcoal pile: wood → charcoal; bloomery: ore + charcoal → iron;
 // smithy: iron + wood → tools. Every worker carries a tool that wears out; quality sets work speed.
 // (Owned by the tools-chain work. sim.ts calls these hooks.)
+import { SHELF, carting, waitForCarter } from './carting';
 import { tally } from './production';
 import { orePace, richOf } from './geology';
 import { onToolTaken } from './economy';
@@ -106,6 +107,10 @@ export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | un
   if (!b) return false;
   const s = sim.s;
   switch (op) {
+    case 'digpile': // with carters about: onto the pile by the diggings
+      goods(b).ore = outN(b, 'ore') + DIG.out;
+      b.made += DIG.out; tally(s, b, 'ore', DIG.out);
+      return true;
     case 'dig':
       v.carry = { ...(v.carry ?? {}), ore: (v.carry?.ore ?? 0) + DIG.out };
       b.made += DIG.out; tally(s, b, 'ore', DIG.out);
@@ -228,9 +233,16 @@ function besideB(sim: Sim, b: Building): [number, number] {
 
 function planDig(sim: Sim, v: Villager, b: Building): boolean {
   const s = sim.s;
-  if (s.stock.ore >= ENOUGH.ore) { b.status = 'Enough ore in store'; return false; }
+  const pile = outN(b, 'ore'), carted = carting(sim);
+  if (pile >= MINE.pile || (pile > 0 && !carted)) { v.plan = haul(sim, b, { t: 'take', from: b.id, want: { ore: CARRY_MAX } }); b.status = 'Carrying ore'; return true; }
+  if (s.stock.ore + pile >= ENOUGH.ore) { b.status = 'Enough ore in store'; return false; }
   const store = sim.nearestStore(b.x, b.z);
   const [x, z] = besideB(sim, b);
+  if (carted) {
+    v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: DIG.secs / (sim.speedFactor(v) * orePace(b)), op: 'digpile' }];
+    b.status = 'Digging ore (the carters take it)';
+    return true;
+  }
   v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: DIG.secs / (sim.speedFactor(v) * orePace(b)), op: 'dig' }, sim.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
   b.status = 'Digging ore';
   return true;
@@ -240,7 +252,8 @@ function planBurn(sim: Sim, v: Villager, b: Building): boolean {
   const s = sim.s;
   const out = outN(b, 'charcoal');
   const canBurn = b.inp.wood >= BURN.wood;
-  if (out >= 6 || (out > 0 && !canBurn)) {
+  const carted = carting(sim);
+  if (carted ? out >= SHELF : out >= 6 || (out > 0 && !canBurn)) {
     v.plan = haul(sim, b, { t: 'take', from: b.id, want: { charcoal: CARRY_MAX } });
     b.status = 'Carrying charcoal';
     return true;
@@ -254,6 +267,8 @@ function planBurn(sim: Sim, v: Villager, b: Building): boolean {
   }
   const keep = woodKeep(sim);
   if (s.stock.wood - BURN.wood * 2 >= keep) {
+    const w = waitForCarter(sim, v, b, 'wood');
+    if (w) { v.plan = w; return true; }
     const store = sim.nearestStore(b.x, b.z);
     v.plan = [sim.walkB(store), INSIDE, { t: 'take', from: 'stock', want: { wood: BURN.wood * 2 } }, sim.walkB(b), { t: 'put', to: b.id }];
     b.status = 'Fetching wood';
@@ -264,7 +279,7 @@ function planBurn(sim: Sim, v: Villager, b: Building): boolean {
 }
 
 /** Wood that should stay in store: firewood for the houses before winter. */
-function woodKeep(sim: Sim) {
+export function woodKeep(sim: Sim) {
   const season = sim.s.season % 4;
   if (season !== 2 && season !== 3) return WOOD_KEEP;
   const people = sim.present();
@@ -276,7 +291,7 @@ function planSmelt(sim: Sim, v: Villager, b: Building): boolean {
   const s = sim.s;
   const out = outN(b, 'iron');
   const canSmelt = (b.inp.ore ?? 0) >= SMELT.ore && (b.inp.charcoal ?? 0) >= SMELT.charcoal;
-  if (out >= 4 || (out > 0 && !canSmelt)) {
+  if (carting(sim) ? out >= SHELF : out >= 4 || (out > 0 && !canSmelt)) {
     v.plan = haul(sim, b, { t: 'take', from: b.id, want: { iron: CARRY_MAX } });
     b.status = 'Carrying iron';
     return true;
@@ -289,6 +304,8 @@ function planSmelt(sim: Sim, v: Villager, b: Building): boolean {
   }
   const needOre = Math.max(0, SMELT.ore - (b.inp.ore ?? 0)), needChar = Math.max(0, SMELT.charcoal - (b.inp.charcoal ?? 0));
   if (s.stock.ore >= needOre && s.stock.charcoal >= needChar) {
+    const w = waitForCarter(sim, v, b, 'ore and charcoal');
+    if (w) { v.plan = w; return true; }
     const store = sim.nearestStore(b.x, b.z);
     v.plan = [sim.walkB(store), INSIDE, { t: 'take', from: 'stock', want: { ore: needOre, charcoal: needChar } }, sim.walkB(b), INSIDE, { t: 'put', to: b.id }];
     b.status = 'Fetching ore and charcoal';
@@ -311,7 +328,9 @@ function planMine(sim: Sim, v: Villager, b: Building): boolean {
     b.status = 'Refining silver';
     return true;
   }
-  if (ore >= REFINE.ore && s.stock.charcoal >= REFINE.charcoal) {
+  if (ore >= REFINE.ore && s.stock.charcoal >= REFINE.charcoal && !(veinLeft(b) > 0 && ore < MINE.pile && carting(sim))) {
+    const w = waitForCarter(sim, v, b, 'charcoal');
+    if (w) { v.plan = w; return true; }
     const store = sim.nearestStore(b.x, b.z);
     const want = Math.min(s.stock.charcoal, REFINE.charcoal * 3);
     v.plan = [sim.walkB(store), INSIDE, { t: 'take', from: 'stock', want: { charcoal: want } }, sim.walkB(b), INSIDE, { t: 'put', to: b.id }];
@@ -333,7 +352,7 @@ function planForge(sim: Sim, v: Villager, b: Building): boolean {
   const out = sum(b.out.tools);
   const canForge = (b.inp.iron ?? 0) >= FORGE.iron && b.inp.wood >= FORGE.wood;
   const enough = sum(s.stock.tools) + out >= spareTarget(sim);
-  if (out >= 2 || (out > 0 && (!canForge || enough))) {
+  if (carting(sim) ? out >= SHELF / 3 || (out > 0 && enough) : out >= 2 || (out > 0 && (!canForge || enough))) {
     v.plan = haul(sim, b, { t: 'take', from: b.id, want: { tools: [CARRY_MAX, CARRY_MAX, CARRY_MAX] } });
     b.status = 'Carrying tools';
     return true;
@@ -346,6 +365,8 @@ function planForge(sim: Sim, v: Villager, b: Building): boolean {
   }
   const needIron = Math.max(0, FORGE.iron * 2 - (b.inp.iron ?? 0)), needWood = Math.max(0, FORGE.wood * 2 - b.inp.wood);
   if (s.stock.iron >= FORGE.iron - (b.inp.iron ?? 0) && s.stock.wood >= FORGE.wood - b.inp.wood) {
+    const w = waitForCarter(sim, v, b, 'iron');
+    if (w) { v.plan = w; return true; }
     const store = sim.nearestStore(b.x, b.z);
     v.plan = [sim.walkB(store), INSIDE, { t: 'take', from: 'stock', want: { iron: needIron, wood: needWood } }, sim.walkB(b), INSIDE, { t: 'put', to: b.id }];
     b.status = 'Fetching iron';

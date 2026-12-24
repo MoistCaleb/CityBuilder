@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { CART_MAX, SHELF, carterPlaces, carterPut, carting, delivered, hasWorkshops, planCarter, timeUse, waitForCarter } from './carting';
 import { closeProd, held, tally } from './production';
 import { MINE_ORE, ORE_MIN, siteOre } from './geology';
 import { fireDuty, fireTick, fireView } from './fire';
@@ -143,6 +144,7 @@ export class Sim {
     s.stage ??= STAGES.length - 1; // saves from before progression keep everything
     s.cards = s.cards.filter((c) => c.kind !== 'end'); // the old year-5 prototype card: the game no longer stops there
     s.flags.endless = true;
+    if (!s.jobOrder.includes('carter')) { const i = s.jobOrder.indexOf('miller'); s.jobOrder.splice(i < 0 ? s.jobOrder.length : i + 1, 0, 'carter'); } // carters came later: after the millers
     s.jobOrder = [...DEFAULT_JOB_ORDER.filter((j) => !s.jobOrder.includes(j)), ...s.jobOrder.filter((j) => DEFAULT_JOB_ORDER.includes(j))]; // new jobs go on top
     this.s = s;
     this.index = new Map(s.villagers.map((v) => [v.id, v]));
@@ -285,7 +287,7 @@ export class Sim {
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
-    for (const v of s.villagers) if (v.alive && !v.gone) this.updateVillager(v, dt);
+    for (const v of s.villagers) if (v.alive && !v.gone) { this.updateVillager(v, dt); timeUse(this, v, dt); }
     const ready = this.canSend();
     if (ready && !s.flags.sendReady) this.stopSkip('Enough fine bread for Eastmere. Send it from the Eastmere panel.');
     s.flags.sendReady = ready;
@@ -399,6 +401,9 @@ export class Sim {
       case 'miller':
         if (b) return this.planProduce(v, b);
         break;
+      case 'carter':
+        if (planCarter(this, v)) return;
+        break;
       case 'farmer':
         if (b) return this.planFarm(v, b);
         break;
@@ -442,12 +447,19 @@ export class Sim {
     const store = this.nearestStore(b.x, b.z);
     const stockHas = bake ? s.stock.flour >= BAKE.flour && s.stock.wood >= BAKE.wood : s.stock.wheat >= recipe.in;
     const workPoint = this.walkB(b);
-    if (outN >= CARRY_MAX || (outN > 0 && !canBatch)) {
+    const carted = !quern && carting(this);
+    const wait = (what: string) => (quern ? null : waitForCarter(this, v, b, what));
+    let w: Step[] | null = null;
+    if ((carted ? outN >= SHELF : outN >= CARRY_MAX) || (outN > 0 && !canBatch && !(w = wait(bake ? 'flour' : 'wheat')))) {
       v.plan = [workPoint, INSIDE, { t: 'take', from: b.id, want: bake ? { bread: [CARRY_MAX, CARRY_MAX, CARRY_MAX] } : { flour: CARRY_MAX } }, this.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
+    } else if (w) {
+      v.plan = w;
     } else if (canBatch) {
       const secs = (bake ? BAKE.secs : recipe.secs) / this.speedFactor(v);
       v.plan = [workPoint, { t: 'work', b: b.id, secs, op: 'batch' }];
       b.status = bake ? 'Baking' : quern ? 'Grinding by hand' : 'Grinding';
+    } else if (stockHas && (w = wait(bake ? 'flour' : 'wheat'))) {
+      v.plan = w;
     } else if (stockHas) {
       v.plan = [this.walkB(store), INSIDE, { t: 'take', from: 'stock', want: bake ? { flour: CARRY_MAX, wood: 2 } : { wheat: CARRY_MAX } }, workPoint, INSIDE, { t: 'put', to: b.id }];
       b.status = 'Fetching ' + (bake ? 'flour' : 'wheat');
@@ -565,7 +577,7 @@ export class Sim {
       }
       if (want.bread) {
         const bread: BreadQ = c.bread ?? [0, 0, 0];
-        let room = CARRY_MAX * 2;
+        let room = v.job === 'carter' ? CART_MAX : CARRY_MAX * 2;
         for (let q = 2; q >= 0; q--) { const n = Math.min(room, b.out.bread[q]); b.out.bread[q] -= n; bread[q] += n; room -= n; }
         c.bread = bread;
       }
@@ -582,6 +594,7 @@ export class Sim {
       if (b) {
         b.inp.wheat += c.wheat ?? 0; b.inp.flour += c.flour ?? 0; b.inp.wood += c.wood ?? 0;
         for (const k of ['ore', 'charcoal', 'iron'] as const) if (c[k]) b.inp[k] = (b.inp[k] ?? 0) + c[k]!;
+        if (v.job === 'carter') carterPut(v, b); else delivered(b);
       }
     }
     v.carry = null;
@@ -656,7 +669,7 @@ export class Sim {
     /** Lower is better: skill in the trade, the family's trade, and not too old for hard work. */
     const pref = (job: Job) => (v: Villager) => (job === 'priest' ? (v.traits.includes('Devout') ? -20 : 0) + Math.max(...CRAFTS.map((t) => v.skills[t])) * 1.5 : 0) // a priest is someone the crafts can spare - (v.skills[JOB_TRADE[job]!] ?? 0) + (famTrade(v) === job ? -25 : 0) + (v.age > 55 ? 20 : 0)
       // Builders are anyone: keep skilled craftspeople at their trade.
-      + (job === 'builder' ? Math.max(...CRAFTS.map((t) => v.skills[t])) * 0.6 : 0);
+      + (job === 'builder' || job === 'carter' ? Math.max(...CRAFTS.map((t) => v.skills[t])) * 0.6 : 0);
     // Two rounds: every workplace gets one worker first, then the rest of their places are filled.
     // Without this the first trades in the list take everyone and nobody is left to cut wood or build.
     let round = 1;
@@ -701,6 +714,7 @@ export class Sim {
       burner: () => { for (const b of built('charcoal')) fill(b, 'burner', b.quota); },
       digger: () => { for (const b of built('diggings')) fill(b, 'digger', b.quota); },
       miner: () => { for (const b of built('silvermine')) fill(b, 'miner', b.quota); },
+      carter: () => { const st = this.nearestStore(0, 0); if (st) fill(st, 'carter', carterPlaces(this)); },
     };
     // Shortages first: when bread or firewood runs low, each working bakehouse (and mill) and woodcutter gets one worker
     // before the list, so a town can't starve with flour in store because the fields took everyone.
@@ -1370,6 +1384,7 @@ export class Sim {
         : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : 0;
       flags |= code << 2;
       if (v.age < 8) flags |= FLAG_CHILD; else if (v.age < 14) flags |= FLAG_YOUTH;
+      if (v.job === 'carter' && v.carry && !v.inside) flags |= FLAG_CART;
       if (v.job === 'trader' && (this.s.trade as { trip?: { traderId: number } | null } | undefined)?.trip?.traderId === v.id) flags |= FLAG_CART;
       const look = st0?.t === 'work' && !indoors ? WORK_LOOK[st0.op] : 0;
       if (look) flags |= look << WORK_SHIFT;
@@ -1405,10 +1420,17 @@ export class Sim {
       builder: Math.min(MAX_BUILDERS, s.buildings.filter((b) => b.built < 1).length * 2),
       gravedigger: built('cemetery').length && s.burials.length ? 1 : 0,
       smith: quota('smithy'), smelter: quota('bloomery'), burner: quota('charcoal'), digger: quota('diggings'), miner: quota('silvermine'),
+      carter: carterPlaces(this),
+    };
+    // A job shows in the list only once the town has its kind of work (builders and millers, who can grind by hand, always).
+    const has = (k: Kind) => built(k).length > 0;
+    const shown: Record<WorkJob, boolean> = {
+      priest: has('chapel'), healer: has('healer'), gravedigger: has('cemetery'), builder: true, farmer: has('field'), baker: has('bakehouse'), miller: true,
+      woodcutter: has('woodcutter'), smith: has('smithy'), smelter: has('bloomery'), burner: has('charcoal'), digger: has('diggings'), miner: has('silvermine'), carter: hasWorkshops(this),
     };
     const count: Record<string, number> = {};
     for (const v of this.present()) if (v.job && v.masterId == null) count[v.job] = (count[v.job] ?? 0) + 1;
-    return s.jobOrder.map((job) => ({ job, workers: count[job] ?? 0, places: places[job] }));
+    return s.jobOrder.map((job) => ({ job, workers: count[job] ?? 0, places: places[job], shown: shown[job] || (count[job] ?? 0) > 0 }));
   }
 
   uiState(): UIState {

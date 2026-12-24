@@ -115,9 +115,12 @@ export class UI {
         case 'ltab': this.openLedger(v as LedgerTab); break;
         case 'lookb': h.look(Number(v)); break;
         case 'jobup': case 'jobdown': {
-          const order = this.state?.work.map((r) => r.job);
-          const i = order?.indexOf(v as WorkJob) ?? -1, j = a === 'jobup' ? i - 1 : i + 1;
-          if (!order || i < 0 || j < 0 || j >= order.length) break;
+          // Hidden jobs (no such work in town yet) keep their places: swap with the next shown job up or down.
+          const rows = this.state?.work ?? [], order = rows.map((r) => r.job);
+          const shown = rows.filter((r) => r.shown).map((r) => r.job);
+          const k = shown.indexOf(v as WorkJob), other = shown[a === 'jobup' ? k - 1 : k + 1];
+          if (k < 0 || !other) break;
+          const i = order.indexOf(v as WorkJob), j = order.indexOf(other);
           [order[i], order[j]] = [order[j], order[i]];
           h.jobOrder(order);
           break;

@@ -458,3 +458,5 @@ body.ledgeropen #herald { visibility: hidden; }
 #ledger .gb.q { cursor: default; }
 #mode .note .strong { font-weight: 700; }
 #mode .note .bad { color: var(--redt); }
+#ledger .gb .gt { display: block; color: var(--bone3); font-size: 12px; }
+#ledger .gb .gt .bad { color: var(--redt); }
