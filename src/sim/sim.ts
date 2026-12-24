@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { chopTree, growStands, pickTree, treeWorkSpot } from './woodland';
 import { CART_MAX, SHELF, carterPlaces, carterPut, carting, delivered, hasWorkshops, planCarter, timeUse, waitForCarter } from './carting';
 import { closeProd, held, tally } from './production';
 import { MINE_ORE, ORE_MIN, siteOre } from './geology';
@@ -288,6 +289,7 @@ export class Sim {
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
     for (const v of s.villagers) if (v.alive && !v.gone) { this.updateVillager(v, dt); timeUse(this, v, dt); }
+    growStands(this, dt);
     const ready = this.canSend();
     if (ready && !s.flags.sendReady) this.stopSkip('Enough fine bread for Eastmere. Send it from the Eastmere panel.');
     s.flags.sendReady = ready;
@@ -317,6 +319,7 @@ export class Sim {
       case 'work': {
         const b = this.bById(st.b);
         if (b) b.lastWork = this.s.t;
+        if (st.tree != null && v.stepT === 0) { const t = b?.stand?.[st.tree]; if (t) v.heading = Math.atan2(t.x - v.x, t.z - v.z); }
         v.stepT += dt;
         v.workT += dt;
         if (v.masterId != null) {
@@ -324,7 +327,7 @@ export class Sim {
           const ms = m?.plan[0];
           if (m?.alive && ms?.t === 'work' && ms.b === st.b) v.learnT += dt;
         }
-        if (v.stepT >= st.secs) { this.doWork(v, st.op, b); this.nextStep(v); }
+        if (v.stepT >= st.secs) { if (st.tree != null && b) chopTree(this, b, st.tree); this.doWork(v, st.op, b); this.nextStep(v); }
         break;
       }
       case 'wait':
@@ -409,10 +412,13 @@ export class Sim {
         break;
       case 'woodcutter':
         if (b) {
-          const a = this.rand() * Math.PI * 2, r = 6 + this.rand() * 8;
           const st = this.nearestStore(b.x, b.z);
-          v.plan = [this.walkTo(b.x + Math.cos(a) * r, b.z + Math.sin(a) * r),
-            { t: 'work', b: b.id, secs: CHOP.secs / this.speedFactor(v), op: 'chop' }, this.walkB(st), INSIDE, { t: 'put', to: 'stock' }];
+          const ti = pickTree(this, b), tree = b.stand?.[ti];
+          let wx: number, wz: number;
+          if (tree) [wx, wz] = treeWorkSpot(b, tree);
+          else { const a = this.rand() * Math.PI * 2, r = 6 + this.rand() * 8; wx = b.x + Math.cos(a) * r; wz = b.z + Math.sin(a) * r; }
+          v.plan = [this.walkTo(wx, wz),
+            { t: 'work', b: b.id, secs: CHOP.secs / this.speedFactor(v), op: 'chop', tree: tree ? ti : undefined }, this.walkB(st), INSIDE, { t: 'put', to: 'stock' }];
           return;
         }
         break;

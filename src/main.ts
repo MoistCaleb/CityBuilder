@@ -1,4 +1,5 @@
 // Main thread: draws the town, handles touch input and the UI. The simulation runs in a worker.
+import { Stands } from './render/stands';
 import { MINE_ORE, ORE_MIN, oreWord, siteOre } from './sim/geology';
 import { Bubbles } from './ui/bubbles';
 import { CheckIn } from './ui/checkin';
@@ -29,6 +30,8 @@ document.documentElement.classList.toggle('standalone', standalone);
 const avoid = (x: number, z: number) =>
   START_ROADS.slice(0, 1).some((r) => { for (let i = 0; i + 3 < r.length; i += 2) if (segDist(x, z, r[i], r[i + 1], r[i + 2], r[i + 3]) < 3) return true; return false; });
 const world = createWorld(canvas, avoid);
+const stands = new Stands(world.veg);
+world.scene.add(stands.group);
 const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
 const zones = new ZonesView(world.scene);
 const layers = new LayersView(world.scene);
@@ -215,6 +218,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       bubbles.setState(state);
       town.fires = new Map((state.fires ?? []).map((f) => [f.b, f.heat]));
       town.syncBuildings(state.buildings, state.families, state.t);
+      stands.sync(state.buildings);
       town.syncRoads(state.roads);
       zones.selected = ui.selZone;
       town.selected = ui.selVillager; // the ring follows the UI: closing or switching panels clears it
@@ -345,7 +349,7 @@ function frame(now: number) {
   world.controls.update();
   town.updateVillagers(now, world.camera);
   bubbles.update(world.camera, world.controls.target, canvas.clientWidth, canvas.clientHeight, cardOpen);
-  if (state) town.syncBuildings(state.buildings, state.families, t);
+  if (state) { town.syncBuildings(state.buildings, state.families, t); stands.sync(state.buildings); }
 
   if (ui.following != null) {
     const p = town.positions.get(ui.following);

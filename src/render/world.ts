@@ -4,7 +4,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 
 import { snowUniform } from './snow';
 import { buildRoadOn, buildTerrain, buildWater } from './terrain';
-import { buildVegetation } from './vegetation';
+import { buildVegetation, type Vegetation } from './vegetation';
 import { buildOreSigns } from './ore';
 import { buildCrossings } from './crossings';
 
@@ -19,6 +19,7 @@ export interface World {
   resize(): void;
   update(t: number, seasonF: number, dayT: number): void;
   clearTrees(x: number, z: number, w: number, d: number): void;
+  veg: Vegetation;
 }
 
 export function createWorld(canvas: HTMLCanvasElement, avoid: (x: number, z: number) => boolean): World {
@@ -102,7 +103,7 @@ export function createWorld(canvas: HTMLCanvasElement, avoid: (x: number, z: num
     camera.updateProjectionMatrix();
   }
 
-  return { renderer, scene, camera, controls, ground, resize, update, clearTrees };
+  return { renderer, scene, camera, controls, ground, resize, update, clearTrees, veg };
 }
 
 export function smooth(e0: number, e1: number, x: number) {

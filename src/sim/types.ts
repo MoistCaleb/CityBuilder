@@ -106,6 +106,9 @@ export interface FieldState {
   remaining: number; // wheat left to harvest
 }
 
+/** A tree in a woodcutter's stand: g grows 0..1; cut counts trips since it was felled (0 = standing); sp the species. */
+export interface StandTree { x: number; z: number; g: number; cut: number; sp: number }
+
 export interface Building {
   id: number;
   kind: Kind;
@@ -126,6 +129,8 @@ export interface Building {
   status: string;
   water?: boolean; // houses: a well is in reach (services)
   graves?: Grave[]; // cemeteries
+  /** Woodcutters: the stand of trees they fell and replant (woodland.ts). */
+  stand?: StandTree[];
   rich?: number; // mines: how rich the ground under it is, 0..1 (geology.ts; set when placed)
   tally?: import('./production').GoodCount; // made this season (production.ts)
   lastTally?: import('./production').GoodCount; // made last season
@@ -136,7 +141,7 @@ export interface Building {
 
 export type Step =
   | { t: 'walk'; x: number; z: number }
-  | { t: 'work'; b: number; secs: number; op: WorkOp }
+  | { t: 'work'; b: number; secs: number; op: WorkOp; tree?: number }
   | { t: 'take'; from: number | 'stock'; want: Carry }
   | { t: 'put'; to: number | 'stock' }
   | { t: 'wait'; secs: number; hide?: boolean }

@@ -248,6 +248,8 @@ export interface Vegetation {
   group: THREE.Group;
   clear(x: number, z: number, w: number, d: number): void;
   season(idx: number, next: number, f: number): void;
+  /** An empty instanced mesh of one of the countryside's shapes, in its seasonal material (for woodcutters' stands). */
+  makeMesh(shape: 'pine' | 'oak' | 'birch' | 'stump', max: number): THREE.InstancedMesh;
 }
 
 export function buildVegetation(avoid: (x: number, z: number) => boolean): Vegetation {
@@ -406,9 +408,18 @@ export function buildVegetation(avoid: (x: number, z: number) => boolean): Veget
     }
   }
 
+  const extra: ReturnType<typeof vegMaterial>[] = [];
+  function makeMesh(shape: 'pine' | 'oak' | 'birch' | 'stump', max: number) {
+    const m = vegMaterial(LOOKS[shape]);
+    extra.push(m);
+    const mesh = new THREE.InstancedMesh(SHAPES[shape](), m.mat, max);
+    mesh.customDepthMaterial = m.depth; mesh.castShadow = true; mesh.receiveShadow = true; mesh.count = 0; mesh.frustumCulled = false;
+    return mesh;
+  }
+
   const ca = new THREE.Color(), cb = new THREE.Color();
   function season(idx: number, next: number, f: number) {
-    for (const { mat } of meshes) {
+    for (const mat of [...meshes.map((b) => b.mat), ...extra]) {
       const L = mat.look;
       mat.u.uLeafTint.value.copy(ca.setHex(L.leaf[idx]).lerp(cb.setHex(L.leaf[next]), f));
       const nd = L.needle ?? L.leaf;
@@ -419,5 +430,5 @@ export function buildVegetation(avoid: (x: number, z: number) => boolean): Veget
       mat.u.uFlowerScale.value = pet[idx] + (pet[next] - pet[idx]) * f;
     }
   }
-  return { group, clear, season };
+  return { group, clear, season, makeMesh };
 }
