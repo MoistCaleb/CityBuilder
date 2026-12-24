@@ -527,6 +527,7 @@ export class TownView {
       arrow.rotation.x = Math.PI / 2; arrow.position.set(0, 0.3, def.d / 2 + 1.2);
       g.add(m, arrow);
       g.userData = { kind, parts: [m, arrow] };
+      g.renderOrder = 70; // over a map layer (render/layers.ts), which shows while placing services and workshops
       this.ghost = g;
       this.root.add(g);
     }
