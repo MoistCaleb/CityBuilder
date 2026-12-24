@@ -93,9 +93,23 @@ export class CheckIn {
       return `<div class="ci-person"><span class="dot" style="background:${f?.color ?? '#888'}"></span><div><b>${v.name}</b> <span class="faint">${v.age}${v.roles[0] ? ` · ${v.roles[0]}` : ''}</span>${flags ? ` <span class="bad">${flags}</span>` : ''}<p>${glyphs(v.thought)}</p></div></div>`;
     }).join('')}</section>` : '';
 
+    // The families: who has the silver, who rules, how they feel about the town's leadership.
+    const fv = s.familyViews.slice(0, 10);
+    const feel = (x: number) => (x >= 10 ? 'pleased' : x <= -10 ? 'resentful' : x <= -3 ? 'uneasy' : 'content');
+    const families = fv.length ? `<section><h2>Families</h2>${fv.map((f) => `<div class="ci-fam"><span class="dot" style="background:${f.color}"></span><div class="nm"><b>${f.name}</b>${f.seat === 'ruler' ? ` ${icon('crown', 'sm')}` : f.seat === 'council' ? ' <span class="faint">council</span>' : ''} <span class="faint">${f.members.length} · ${f.tier}</span></div><span class="r ${f.net < -1 ? 'bad' : ''}">${icon('silver', 'g')}${Math.floor(f.purse)}</span><p>${feel(f.favor)}${f.ambition ? ` · cares for ${f.ambition}` : ''}</p></div>`).join('')}</section>` : '';
+
+    // Last season's report (the routine summary card), folded away.
+    const L = s.lastSummary;
+    const report = L ? `<section><details class="ci-report"><summary><h2>${L.title}</h2></summary><div class="cbody">${glyphs(L.body)}</div></details></section>` : '';
+
+    // Market day, when it's today.
+    const mk = s.market;
+    const market = mk.today ? `<p class="ci-aim"><span class="faint">Today</span> Market day${s.buildings.some((b) => b.kind === 'market' && (b.traders ?? 0) > 0) ? ', with traders from Eastmere' : ''}: the stalls are up till dusk.</p>`
+      : mk.built && mk.last ? `<p class="ci-aim"><span class="faint">Market</span> next in ${mk.nextIn} day${mk.nextIn === 1 ? '' : 's'} · last took ${Math.round(mk.last.sales)} ◎</p>` : '';
+
     const money = `<section class="ci-money"><h2>Treasury</h2>${yearAhead(s) || `<p class="dim">The year ahead shows once the first season's books close.</p>`}</section>`;
 
-    this.root.innerHTML = `${head}<div class="ci-body">${aim}${decision}${needs}${money}${news}${people}
+    this.root.innerHTML = `${head}<div class="ci-body">${aim}${market}${decision}${needs}${money}${news}${report}${people}${families}
       <p class="ci-turn">${icon('arrow', 'sm')}Turn sideways for the map and to build.</p></div>`;
   }
 }

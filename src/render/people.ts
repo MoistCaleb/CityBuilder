@@ -45,6 +45,7 @@ const PAL_HEX = [
   // 25..26 priest's black and dark brown; 27 sooty; 28 dark hose; 29 russet; 30 blue-grey; 31 madder; 32 woad
   0x26211d, 0x433528, 0x3a3632, 0x3e3428, 0x8a4a2a, 0x5a6a7a, 0x8e3b30, 0x445a80,
 ];
+const GOWN_TOWARD = new THREE.Color(0xe8dcc0), GOWN_TMP = new THREE.Color();
 const SKINS = [1, 2, 3, 4, 5, 6, 2, 1, 3];
 const HAIRS = [7, 8, 9, 10, 11, 12, 8, 9, 8, 10];
 const HOSE = [15, 16, 17, 28, 15, 18, 29];
@@ -417,7 +418,9 @@ class Crowd {
       const l = this.look.array as Float32Array, cl = this.cloth.array as Float32Array;
       s[i * 4] = lk.style[0] | toolBit; s[i * 4 + 1] = lk.style[1] | toolBit; s[i * 4 + 2] = lk.style[2]; s[i * 4 + 3] = lk.style[3];
       l.set(lk.look, i * 4);
-      cl[i * 3] = col.r; cl[i * 3 + 1] = col.g; cl[i * 3 + 2] = col.b;
+      // A gown is dyed a lighter, softer shade of the family's colour (so women read apart from the men of the family).
+      const g = (lk.style[0] & bit(G.gown)) && lk.look[0] % 64 === 0 ? GOWN_TMP.copy(col).lerp(GOWN_TOWARD, 0.32) : col;
+      cl[i * 3] = g.r; cl[i * 3 + 1] = g.g; cl[i * 3 + 2] = g.b;
       this.lookDirty = true;
     }
   }
