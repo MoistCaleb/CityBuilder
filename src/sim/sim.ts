@@ -269,7 +269,7 @@ export class Sim {
     }
     // Each morning, people move to where work is needed (the Work list and idle workplaces).
     const day = Math.floor(s.t / DAY_SECS);
-    if (day !== this.lastDay) { this.lastDay = day; this.assignJobs(); }
+    if (day !== this.lastDay) { this.lastDay = day; this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
