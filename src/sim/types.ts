@@ -339,6 +339,7 @@ export interface VillagerView {
   male: boolean;
   traits: string[];
   job: string;
+  role: Job | null; // what they do (an apprentice: their master's trade), for how they are drawn
   skills: Record<Trade, number>; // rounded
   mood: number;
   thought: string;
@@ -441,6 +442,16 @@ export const FLAG_CART = 64;
 /** Children (under 8) and youths (8 to 13) are drawn smaller (bits 7 and 8). */
 export const FLAG_CHILD = 128;
 export const FLAG_YOUTH = 256;
+/** Working outdoors on the spot (bits 9..10): how it looks, so the town can show the motion. */
+export const WORK_SHIFT = 9;
+export const WORK_SWING = 1; // chopping, hammering, picking at ore
+export const WORK_STOOP = 2; // planting, tending, harvesting, gardening
+export const WORK_DIG = 3; // digging with a spade (graves)
+/** What each outdoor work op looks like (ops not listed show no motion). */
+export const WORK_LOOK: Partial<Record<WorkOp, number>> = {
+  build: WORK_SWING, chop: WORK_SWING, mine: WORK_SWING, dig: WORK_SWING, burn: WORK_STOOP,
+  plant: WORK_STOOP, tend: WORK_STOOP, harvest: WORK_STOOP, garden: WORK_STOOP, 'tend-graves': WORK_STOOP, bury: WORK_DIG,
+};
 
 /** A moment in someone's life, shown as a bubble over them in the town (not saved; sent once, as it happens). */
 export interface Moment {
