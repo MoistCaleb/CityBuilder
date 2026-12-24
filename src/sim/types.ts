@@ -9,7 +9,8 @@ export type BreadQ = [number, number, number];
 export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'woodcutter'
   | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' | 'silvermine' // tools chain and silver (src/sim/industry.ts)
   | 'well' | 'cemetery' | 'healer' // services (src/sim/services.ts)
-  | 'shrine' | 'chapel' | 'green'; // faith and festivals (src/sim/faith.ts)
+  | 'shrine' | 'chapel' | 'green' // faith and festivals (src/sim/faith.ts)
+  | 'camp'; // where the settlers live and keep their goods until houses and a storehouse go up
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
   | 'digger' | 'burner' | 'smelter' | 'smith' // tools chain
   | 'gravedigger' | 'healer' // services
@@ -273,6 +274,7 @@ export interface SimState {
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
   gov?: { type: GovType; since: number; pending?: { key: PolicyKey; value: string; season: number }; lordHead?: number }; // government (gov.ts)
   influence?: number; // the player's political voice, ✦ (gov.ts)
+  stage?: number; // 0 camp, 1 hamlet, 2 village, 3 town (progress.ts); old saves: 3
   lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
   festival?: { tradition: number; mood: number; kept: number }; // harvest festival: years kept running, mood glow (faith.ts)
   loans?: Loan[]; // debts between families (finance.ts)
@@ -303,6 +305,8 @@ export type ToSim =
   | { type: 'place'; kind: Kind; x: number; z: number; rot: number }
   | { type: 'road'; pts: number[] }
   | { type: 'undoRoad' }
+  | { type: 'demolish'; id: number }
+  | { type: 'eraseRoad'; x: number; z: number }
   | { type: 'decide'; card: string; option: string }
   | { type: 'quota'; id: number; delta: number }
   | { type: 'sendBread' }
@@ -375,6 +379,8 @@ export interface UIState {
   pop: number;
   money: { delta: number; lasts: number | null; last: Partial<Ledger>; held: Record<'poor' | 'comfortable' | 'rich', [number, number]>; imports: number; leftSilver: number };
   steward: { issues: StewardIssue[]; aim: StewardAim | null };
+  settling: boolean;
+  stage: { n: number; label: string; locked: Partial<Record<Kind, string>>; lawsLocked: Partial<Record<PolicyKey, string>>; tithe: boolean; politics: boolean }; // a new game: waiting for the player to choose where the camp goes
   lastSummary: Card | null;
   faith: { priest: string | null; festivalYears: number; festivalMood: number; devout: number };
   mood: number;
@@ -419,4 +425,4 @@ export type StewardAct =
   | { kind: 'trade' }
   | { kind: 'building'; id: number };
 export interface StewardIssue { id: string; level: 'bad' | 'warn' | 'tip'; text: string; why: string; act?: StewardAct }
-export interface StewardAim { text: string; why: string; progress: number; act?: StewardAct; n: number; of: number }
+export interface StewardAim { text: string; why: string; progress: number; act?: StewardAct; n: number; of: number; checks?: { text: string; done: boolean; act?: StewardAct }[] }

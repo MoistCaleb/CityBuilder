@@ -31,6 +31,7 @@ export function makeServiceMesh(b: Building, ctx: MeshCtx): boolean {
     case 'shrine': return makeShrine(ctx), true;
     case 'chapel': return makeChapel(ctx), true;
     case 'green': return makeGreen(ctx), true;
+    case 'camp': return makeCamp(ctx), true;
   }
   return false;
 }
@@ -196,4 +197,38 @@ export function updateServiceMesh(b: Building, view: BView, t: number) {
   while (ex.graves.children.length > n) ex.graves.remove(ex.graves.children[ex.graves.children.length - 1]);
   for (let i = ex.graves.children.length; i < n; i++) ex.graves.add(graveMesh(b, i));
   ex.count = n;
+}
+
+const canvasMat = withSnow(new THREE.MeshStandardMaterial({ color: 0xd8ccb0, roughness: 1, side: THREE.DoubleSide }));
+const canvasDarkMat = withSnow(new THREE.MeshStandardMaterial({ color: 0xb8a684, roughness: 1, side: THREE.DoubleSide }));
+const emberMat = new THREE.MeshStandardMaterial({ color: 0xff7a2a, emissive: 0xff5a10, emissiveIntensity: 1.2, roughness: 1 });
+const sackMat = withSnow(new THREE.MeshStandardMaterial({ color: 0xa88f62, roughness: 1 }));
+
+/** The settlers' camp: the cart they came with, three tents, sacks and a fire. */
+function makeCamp(ctx: MeshCtx) {
+  const { box, mats } = ctx;
+  // the cart (front of the camp faces +z)
+  box(2.2, 0.15, 1.3, mats.wood, -1.8, 0.75, 1.4);
+  box(2.2, 0.45, 0.08, mats.wood, -1.8, 1.05, 0.81);
+  box(2.2, 0.45, 0.08, mats.wood, -1.8, 1.05, 1.99);
+  for (const sx of [-1, 1]) {
+    const wheel = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.1, 10), mats.wood));
+    wheel.rotation.x = Math.PI / 2; wheel.position.set(-1.8, 0.55, 1.4 + sx * 0.72);
+  }
+  const shaft = box(1.6, 0.08, 0.08, mats.wood, -0.1, 0.55, 1.4); shaft.rotation.z = 0.25;
+  for (let i = 0; i < 3; i++) { const sk = add(ctx, new THREE.Mesh(new THREE.SphereGeometry(0.32, 6, 4), sackMat)); sk.scale.y = 1.2; sk.position.set(-2.4 + i * 0.6, 1.15, 1.4); }
+  // tents: two cloth panels leaning together
+  const tent = (x: number, z: number, ry: number, mat: THREE.Material) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
+    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.9), mat); p.rotation.x = Math.PI / 2; p.rotation.y = s * 0.62; p.position.set(s * 0.56, 0.78, 0); p.castShadow = p.receiveShadow = true; g.add(p); }
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 2.5), mats.wood); pole.position.y = 1.55; g.add(pole);
+    ctx.body.add(g);
+  };
+  tent(1.4, -1.5, 0, canvasMat);
+  tent(-1.6, -1.6, Math.PI / 2, canvasDarkMat);
+  tent(2.6, 1.1, Math.PI / 2, canvasMat);
+  // the fire ring
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; const st = add(ctx, new THREE.Mesh(new THREE.DodecahedronGeometry(0.16), stoneMat)); st.position.set(0.6 + Math.cos(a) * 0.5, 0.1, 0.6 + Math.sin(a) * 0.5); }
+  const ember = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.4, 5), emberMat); ember.position.set(0.6, 0.2, 0.6); ctx.body.add(ember);
+  for (let i = 0; i < 4; i++) { const lg = box(0.8, 0.14, 0.14, mats.wood, -0.3, 0.07 + i * 0.14, -0.2 + (i % 2) * 0.16); lg.rotation.y = 0.2 * i; }
 }

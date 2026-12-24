@@ -2,7 +2,7 @@
 // smithy: iron + wood → tools. Every worker carries a tool that wears out; quality sets work speed.
 // (Owned by the tools-chain work. sim.ts calls these hooks.)
 import { onToolTaken } from './economy';
-import { CARRY_MAX, LIFE, WINTER_WOOD_PER_HOUSE, footprint, front } from './data';
+import { CARRY_MAX, DEFS, LIFE, WINTER_WOOD_PER_HOUSE, toWorldAt } from './data';
 import type { Fill, Sim } from './sim';
 import type { BreadQ, Building, Good, Step, Villager, WorkOp } from './types';
 
@@ -140,7 +140,7 @@ export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | un
       return true;
     }
     case 'forge': {
-      if (b.kind === 'storehouse') { equipBest(sim, v); return true; }
+      if (b.kind === 'storehouse' || b.kind === 'camp') { equipBest(sim, v); return true; }
       if ((b.inp.iron ?? 0) < FORGE.iron || b.inp.wood < FORGE.wood) return true;
       b.inp.iron! -= FORGE.iron; b.inp.wood -= FORGE.wood;
       const q = sim.qualityOf(v.skills.smithing);
@@ -215,18 +215,12 @@ function haul(sim: Sim, b: Building, want: Step & { t: 'take' }): Step[] {
 
 /** A spot just outside a building's footprint (paths can't end inside a solid building). */
 function besideB(sim: Sim, b: Building): [number, number] {
-  const [w, d] = footprint(b.kind, b.rot);
+  const { w, d } = DEFS[b.kind];
   const side = Math.floor(sim.rand() * 3); // front, left, right (not the back)
-  const [fx, fz] = front(b.rot);
-  const along = (sim.rand() - 0.5);
-  if (side === 0) {
-    const depth = fx ? w : d, span = fx ? d : w;
-    return [b.x + fx * (depth / 2 + 0.9) + (fx ? 0 : along * (span - 1)), b.z + fz * (depth / 2 + 0.9) + (fz ? 0 : along * (span - 1))];
-  }
-  const sx = side === 1 ? -1 : 1; // perpendicular to the front
-  const px = -fz * sx, pz = fx * sx;
-  const depth = px ? w : d, span = px ? d : w;
-  return [b.x + px * (depth / 2 + 0.9) + (px ? 0 : along * (span - 1)), b.z + pz * (depth / 2 + 0.9) + (pz ? 0 : along * (span - 1))];
+  const along = sim.rand() - 0.5;
+  if (side === 0) return toWorldAt(b.x, b.z, b.rot, along * (w - 1), d / 2 + 0.9);
+  const sx = side === 1 ? -1 : 1;
+  return toWorldAt(b.x, b.z, b.rot, sx * (w / 2 + 0.9), along * (d - 1));
 }
 
 function planDig(sim: Sim, v: Villager, b: Building): boolean {

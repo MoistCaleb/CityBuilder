@@ -1,15 +1,15 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
 import {
   BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DAYS_PER_SEASON, DEFS, EAST_EDGE, EAST_FAMILY, FIELD,
-  EAT, GARDEN_PER_HOUSE, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_BUILDINGS, START_FAMILIES, START_ROADS, START_STOCK,
-  START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, JOB_TRADE, LIFE, footprint, front,
+  EAT, GARDEN_PER_HOUSE, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_FAMILIES, START_ROADS, START_STOCK,
+  START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, JOB_TRADE, LIFE, front, snapRot, toWorldAt,
 } from './data';
 import {
   CRAFTS, LAWS, afterLoss, babyName, crowded, decidePeople, famName, inheritTraits, keyInfo, noSkills, seasonLearning, setPolicy, spring,
-  updateHeads, type KeyInfo,
+  updateHeads, claimHouse, moveTo as movePeople, type KeyInfo,
 } from './people';
 import { Grid, N } from './grid';
-import type {
+import type { PolicyKey,
   BreadQ, Building, Card, Carry, FamilyView, FromSim, Job, Kind, PersonRef, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
 } from './types';
 import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp, type WorkRow } from './types';
@@ -20,6 +20,7 @@ import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from '
 import { propertyNewGame } from './property';
 import { debtsOf } from './finance';
 import { retired } from './care';
+import { POLITICS_STAGE, STAGES, WEALTH_TITHE_STAGE, kindUnlocked, lawStage, lawUnlocked, progressCheck, stage, unlockStage } from './progress';
 import { stewardAim, stewardIssues, stewardSeason } from './steward';
 import { decideFaith, devout, faithMood, faithNewGame, faithSeason, planPriest, priestOf } from './faith';
 import { GOV, ASSEMBLY_COST, CALM_COST, REFORM_COST, callAssembly, calmCommons, callCouncil, decideGov, govMood, govNewGame, govSeason, lawCost } from './gov';
@@ -71,37 +72,17 @@ export class Sim {
     };
     this.s = s;
     this.index.clear();
-    for (const b of START_BUILDINGS) {
-      const nb = this.makeBuilding(b.kind, b.x, b.z, b.rot);
-      nb.built = 1;
-      nb.name = b.name;
-      nb.history = b.history;
-      nb.familyId = b.fam ?? null;
-    }
-    for (const r of START_ROADS) s.roads.push({ id: s.nextId++, pts: [...r] });
-    const keyToId: Record<string, number> = {};
-    for (const sv of START_VILLAGERS) keyToId[sv.key] = s.nextId++;
-    for (const sv of START_VILLAGERS) {
-      const home = s.buildings.find((b) => b.familyId === sv.fam)!;
-      const v = this.makeVillager(keyToId[sv.key], sv.name, sv.fam, sv.male, sv.age, home.id);
-      v.traits = sv.traits;
-      Object.assign(v.skills, sv.skills ?? {});
-      v.spouseId = sv.spouse ? keyToId[sv.spouse] : null;
-      v.parents = (sv.parents ?? []).map((k) => keyToId[k]);
-    }
-    this.rebuildGrid();
-    updateHeads(this, true);
-    s.brenDeathT = SEASON_SECS * (12 + Math.floor(this.rand() * 3) + 0.3 + this.rand() * 0.4); // during Year 4
-    this.log('Spring, Year 1. Five families keep the old town alive.', true);
-    this.log("The Harrows' mill burned last winter. Alda grinds grain by hand.");
-    this.log('Old Bren Ashford is the only one who knows how to bake fine bread.');
+    // No town yet: only the road east to Eastmere. The families arrive with a cart; the player picks where they settle.
+    s.roads.push({ id: s.nextId++, pts: [...START_ROADS[0]] });
+    s.flags.settled = false;
+    s.stage = 0;
     s.cards.push({
-      id: 'intro', kind: 'intro', title: 'Five families, one baker',
-      body: `<p>You are the town. Families live, work, age and die; the town goes on.</p>
+      id: 'intro', kind: 'intro', title: 'Five families and a cart',
+      body: `<p>Five families have come down the east road with everything they own on one cart: grain, seed, a few tools, timber for houses. You are the town they will build. Families live, work, age and die; the town goes on.</p>
         <p><b>Old Bren Ashford</b> is 58 and the only one who knows how to bake fine bread. When he dies, his craft dies with him, unless someone has learned it.</p>
-        <p>Grain becomes flour at the mill, flour becomes bread at the bakehouse. Villagers carry everything on foot, so <b>distance matters</b>; roads make them faster.</p>
-        <p class="dim">One finger pans, pinch zooms, twist rotates. Tap anyone to see their life. The game pauses for big moments.</p>`,
-      options: [{ id: 'ok', label: 'Begin' }],
+        <p>First, <b>choose where to settle</b>: near the road, with woods for timber and open ground for fields.</p>
+        <p class="dim">One finger pans, pinch zooms, twist rotates. Tap anyone to see their life.</p>`,
+      options: [{ id: 'ok', label: 'Choose where to settle' }],
     });
     industryNewGame(this);
     economyNewGame(this);
@@ -112,6 +93,36 @@ export class Sim {
     govNewGame(this);
     faithNewGame(this);
     servicesNewGame(this);
+    this.rebuildGrid();
+  }
+
+  /** The player chose where the camp goes: the families unload the cart and the town begins. */
+  settle(x: number, z: number, rot: number) {
+    const s = this.s;
+    if (s.flags.settled !== false) return;
+    const { w, d } = DEFS.camp;
+    rot = snapRot(rot);
+    if (!this.grid.footFree(x, z, w, d, rot)) { this.toast("Can't settle there."); return; }
+    const camp = this.makeBuilding('camp', x, z, rot);
+    camp.built = 1;
+    camp.name = 'The camp';
+    camp.history = `Where five families unloaded their cart in the spring of Year 1.`;
+    s.flags.settled = true;
+    const keyToId: Record<string, number> = {};
+    for (const sv of START_VILLAGERS) keyToId[sv.key] = s.nextId++;
+    for (const sv of START_VILLAGERS) {
+      const v = this.makeVillager(keyToId[sv.key], sv.name, sv.fam, sv.male, sv.age, camp.id);
+      const [dx, dz] = this.door(camp); v.x = dx + (this.rand() - 0.5) * 6; v.z = dz + this.rand() * 3;
+      v.traits = sv.traits;
+      Object.assign(v.skills, sv.skills ?? {});
+      v.spouseId = sv.spouse ? keyToId[sv.spouse] : null;
+      v.parents = (sv.parents ?? []).map((k) => keyToId[k]);
+    }
+    this.rebuildGrid();
+    updateHeads(this, true);
+    s.brenDeathT = SEASON_SECS * (12 + Math.floor(this.rand() * 3) + 0.3 + this.rand() * 0.4); // during Year 4
+    this.log('Spring, Year 1. Five families unload their cart and make camp.', true);
+    this.log('Alda Harrow grinds grain by hand at the camp. Bren Ashford needs a bakehouse before the bread runs out.');
     this.queueApprentice();
     this.assignJobs();
   }
@@ -121,6 +132,7 @@ export class Sim {
     if (s.version !== 5) throw new Error('old save');
     if (!Array.isArray(s.jobOrder)) s.jobOrder = [...DEFAULT_JOB_ORDER];
     s.policies.prices ??= 'fair';
+    s.stage ??= STAGES.length - 1; // saves from before progression keep everything
     s.cards = s.cards.filter((c) => c.kind !== 'end'); // the old year-5 prototype card: the game no longer stops there
     s.flags.endless = true;
     s.jobOrder = [...DEFAULT_JOB_ORDER.filter((j) => !s.jobOrder.includes(j)), ...s.jobOrder.filter((j) => DEFAULT_JOB_ORDER.includes(j))]; // new jobs go on top
@@ -165,8 +177,7 @@ export class Sim {
     const g = this.grid;
     g.block.fill(0); g.road.fill(0); g.field.fill(0);
     for (const b of this.s.buildings) {
-      const [w, d] = footprint(b.kind, b.rot);
-      g.rect(b.kind === 'field' ? g.field : g.block, b.x, b.z, w, d, 1);
+      g.foot(b.kind === 'field' ? g.field : g.block, b.x, b.z, DEFS[b.kind].w, DEFS[b.kind].d, b.rot, 1);
     }
     for (const r of this.s.roads) g.rasterRoad(r.pts, 1);
   }
@@ -189,19 +200,18 @@ export class Sim {
   isWorkHours() { const d = (this.s.t % DAY_SECS) / DAY_SECS; return d >= WORK_START && d <= WORK_END; }
 
   door(b: Building): [number, number] {
-    const [w, d] = footprint(b.kind, b.rot);
     const [fx, fz] = front(b.rot);
-    const depth = fx ? w : d;
+    const depth = DEFS[b.kind].d;
     return [b.x + fx * (depth / 2 + 1), b.z + fz * (depth / 2 + 1)];
   }
   randInField(b: Building): [number, number] {
-    const [w, d] = footprint(b.kind, b.rot);
-    return [b.x + (this.rand() - 0.5) * (w - 2), b.z + (this.rand() - 0.5) * (d - 2)];
+    const d = DEFS[b.kind];
+    return toWorldAt(b.x, b.z, b.rot, (this.rand() - 0.5) * (d.w - 2), (this.rand() - 0.5) * (d.d - 2));
   }
   nearestStore(x: number, z: number) {
     let best: Building | undefined, bd = Infinity;
     for (const b of this.s.buildings) {
-      if (b.kind !== 'storehouse' || b.built < 1) continue;
+      if ((b.kind !== 'storehouse' && b.kind !== 'camp') || b.built < 1) continue;
       const d = Math.hypot(b.x - x, b.z - z);
       if (d < bd) { bd = d; best = b; }
     }
@@ -231,7 +241,7 @@ export class Sim {
       if (c.kind === 'summary' && !c.alert) s.cards.shift();
       else this.stopSkip();
     }
-    if (s.cards.length || (this.speed === 0 && !this.skip)) return;
+    if (s.cards.length || s.flags.settled === false || (this.speed === 0 && !this.skip)) return;
     s.t += dt;
     if (Math.floor(s.t / SEASON_SECS) > s.season) {
       this.endSeason();
@@ -382,7 +392,7 @@ export class Sim {
   private planProduce(v: Villager, b: Building) {
     const s = this.s;
     const bake = b.kind === 'bakehouse';
-    const quern = b.kind === 'house';
+    const quern = b.kind === 'house' || b.kind === 'camp';
     const recipe = quern ? QUERN : MILL;
     const outN = bake ? breadSum(b.out.bread) : b.out.flour;
     const canBatch = bake ? b.inp.flour >= BAKE.flour && b.inp.wood >= BAKE.wood : b.inp.wheat >= recipe.in;
@@ -441,7 +451,7 @@ export class Sim {
           const q = this.qualityOf(v.skills.baking);
           b.out.bread[q] += BAKE.out; s.stats.baked[q] += BAKE.out; s.totals.baked[q] += BAKE.out; b.made += BAKE.out;
         } else {
-          const r = b.kind === 'house' ? QUERN : MILL;
+          const r = b.kind === 'house' || b.kind === 'camp' ? QUERN : MILL;
           if (b.inp.wheat < r.in) return;
           b.inp.wheat -= r.in; b.out.flour += r.out; s.stats.flour += r.out; b.made += r.out;
         }
@@ -466,6 +476,7 @@ export class Sim {
         v.carry.wheat = (v.carry.wheat ?? 0) + n;
         s.stats.wheat += n;
         b.made += n;
+        s.flags.harvested = true;
         break;
       }
       case 'chop':
@@ -550,9 +561,36 @@ export class Sim {
     this.s.stats.notes.push(`Finished: ${b.name}.`);
     if (b.kind === 'mill' && !this.s.flags.millBuilt) {
       this.s.flags.millBuilt = true;
-      this.log('The Harrows have a mill again.');
+      this.log('Alda Harrow puts away the hand quern: the town has a mill.');
     }
+    const bren = this.bren();
+    if (b.kind === 'bakehouse' && bren?.alive && !this.s.buildings.some((o) => o.name === 'Ashford bakehouse')) {
+      b.name = 'Ashford bakehouse';
+      b.history = `Built in ${this.dateLabel()} for Bren Ashford's ovens.`;
+      this.log('Bren Ashford lights the ovens of the new bakehouse.', true);
+    }
+    if (b.kind === 'house') this.leaveCamp(b);
+    progressCheck(this);
     this.assignJobs();
+  }
+
+  /** A new house: the largest family still sleeping at the camp moves in. */
+  private leaveCamp(house: Building) {
+    const s = this.s;
+    const camp = s.buildings.find((b) => b.kind === 'camp');
+    if (!camp || house.familyId != null) return;
+    const byFam = new Map<number, Villager[]>();
+    for (const v of this.present()) if (v.homeId === camp.id) byFam.set(v.familyId, [...(byFam.get(v.familyId) ?? []), v]);
+    const [famId, movers] = [...byFam.entries()].sort((a, b) => b[1].length - a[1].length)[0] ?? [];
+    const fam = s.families.find((f) => f.id === famId);
+    if (!fam || !movers) return;
+    const head = this.vById(fam.headId) ?? movers[0];
+    movePeople(this, movers, house);
+    claimHouse(this, house, fam, head);
+    house.history = `Built in ${this.dateLabel()}; the ${fam.name}s moved in from the camp.`;
+    this.log(`The ${fam.name}s leave the camp for their own house.`);
+    const left = this.present().filter((v) => v.homeId === camp.id).length;
+    if (!left) this.log('The last tents come down: every family has a roof.', true);
   }
 
   // ---------------------------------------------------------------- jobs
@@ -605,7 +643,7 @@ export class Sim {
       miller: () => {
         const mills = built('mill');
         if (mills.length) for (const b of mills) fill(b, 'miller', b.quota);
-        else fill(s.buildings.find((b) => b.kind === 'house' && b.familyId === 4) ?? null, 'miller', 1); // hand quern at the Harrows'
+        else fill(s.buildings.find((b) => b.kind === 'house' && b.familyId === 4) ?? s.buildings.find((b) => b.kind === 'camp') ?? null, 'miller', 1); // hand quern at the Harrows' (or the camp)
       },
       farmer: () => { if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota); },
       woodcutter: () => { for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota); },
@@ -668,6 +706,13 @@ export class Sim {
       winterWood = Math.min(need, s.stock.wood);
       if (s.stock.wood >= need) s.stock.wood -= need;
       else { cold = true; st.alert = true; s.stock.wood = 0; st.notes.push('There was not enough firewood. Houses went cold.'); this.log('A cold winter: the woodpiles ran out.'); }
+      const tents = people.filter((v) => s.buildings.find((b) => b.id === v.homeId)?.kind === 'camp');
+      if (tents.length) {
+        st.alert = true;
+        st.notes.push(`${tents.length} people wintered in tents at the camp.`);
+        for (const v of tents) if (this.rand() < 0.25) v.sick = 1;
+        this.log(`A hard winter in the tents: ${tents.length} people still have no house.`);
+      }
     }
     if (season === 2) {
       for (const b of s.buildings) {
@@ -704,6 +749,7 @@ export class Sim {
     asksSeason(this); // promises kept or broken; families' requests
     govSeason(this); // influence, the lord's share, proposals, changes of government
     stewardSeason(this);
+    progressCheck(this);
     faithSeason(this); // the festival's glow; the chapel's pride; the harvest festival card
 
     const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
@@ -987,9 +1033,11 @@ export class Sim {
       case 'road': this.addRoad(msg.pts); break;
       case 'undoRoad': {
         const r = this.s.roads[this.s.roads.length - 1];
-        if (r && this.s.roads.length > START_ROADS.length) { this.s.roads.pop(); this.rebuildGrid(); }
+        if (r && this.s.roads.length > 1) { this.s.roads.pop(); this.rebuildGrid(); }
         break;
       }
+      case 'demolish': this.demolish(msg.id); break;
+      case 'eraseRoad': this.eraseRoad(msg.x, msg.z); break;
       case 'decide': this.decide(msg.card, msg.option); break;
       case 'quota': {
         const b = this.bById(msg.id);
@@ -998,7 +1046,7 @@ export class Sim {
       }
       case 'sendBread': this.sendBread(); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
-      case 'gov': if (msg.act === 'calm') calmCommons(this); else if (msg.act === 'assembly') callAssembly(this); else callCouncil(this); break;
+      case 'gov': if (msg.act !== 'calm' && stage(this) < POLITICS_STAGE) break; if (msg.act === 'calm') calmCommons(this); else if (msg.act === 'assembly') callAssembly(this); else callCouncil(this); break;
       case 'trade': tradeOrder(this, msg.good, msg.qty); break;
       case 'jobOrder':
         if (msg.order.length === DEFAULT_JOB_ORDER.length && DEFAULT_JOB_ORDER.every((j) => msg.order.includes(j))) { this.s.jobOrder = [...msg.order]; this.assignJobs(); }
@@ -1013,18 +1061,80 @@ export class Sim {
   }
 
   place(kind: Kind, x: number, z: number, rot: number) {
+    if (kind === 'camp') { this.settle(x, z, rot); return; }
     if (!BUILDABLE.includes(kind)) return;
-    const [w, d] = footprint(kind, rot);
-    if (!this.grid.rectFree(x, z, w, d)) { this.post({ type: 'toast', text: "Can't build there." }); return; }
+    if (!kindUnlocked(this, kind)) { this.toast(`${DEFS[kind].label}: not until the town is a ${STAGES[unlockStage(kind)].label.toLowerCase()}.`); return; }
+    rot = snapRot(rot);
+    const { w, d } = DEFS[kind];
+    if (!this.grid.footFree(x, z, w, d, rot)) { this.post({ type: 'toast', text: "Can't build there." }); return; }
     const cost = DEFS[kind].cost;
     if (this.s.stock.wood < cost) { this.post({ type: 'toast', text: `Needs ${cost} wood.` }); return; }
     this.s.stock.wood -= cost;
     const b = this.makeBuilding(kind, x, z, rot);
     b.status = 'Waiting for builders';
-    this.grid.rect(kind === 'field' ? this.grid.field : this.grid.block, x, z, w, d, 1);
+    this.grid.foot(kind === 'field' ? this.grid.field : this.grid.block, x, z, w, d, rot, 1);
     const low = cost > 0 && this.s.stock.wood < 20;
     this.post({ type: 'toast', text: low ? `${DEFS[kind].label} placed. Only ${Math.floor(this.s.stock.wood)} wood left: the ovens need firewood.` : `${DEFS[kind].label} placed. Builders are on their way.` });
     this.assignJobs();
+  }
+
+  /** Tear a building down: half its timber comes back (all of it if never finished); goods inside go to the store. */
+  demolish(id: number) {
+    const s = this.s;
+    const b = this.bById(id);
+    if (!b) return;
+    const people = this.present();
+    const residents = people.filter((v) => v.homeId === b.id);
+    if (b.kind === 'cemetery' && (b.graves?.length ?? 0) > 0) { this.toast('The dead lie here. The town won\'t dig them up.'); return; }
+    const stores = s.buildings.filter((o) => (o.kind === 'storehouse' || o.kind === 'camp') && o.built >= 1);
+    if ((b.kind === 'storehouse' || b.kind === 'camp') && b.built >= 1 && stores.length <= 1) { this.toast('The town needs somewhere to keep its goods: build a storehouse first.'); return; }
+    if (residents.length) {
+      const fam = s.families.find((f) => f.id === b.familyId);
+      const free = s.buildings.find((o) => o !== b && o.kind === 'house' && o.built >= 1 && o.familyId == null);
+      if (b.kind === 'camp') { this.toast(`${residents.length} people still sleep at the camp. Build them houses first.`); return; }
+      if (!free) { this.toast(`${fam ? `The ${fam.name}s live` : 'A family lives'} here and have nowhere to go. Build an empty house first.`); return; }
+      movePeople(this, residents, free);
+      if (fam) claimHouse(this, free, fam, this.vById(fam.headId) ?? residents[0]);
+      if (fam) this.log(`The ${fam.name}s move out of ${b.name.toLowerCase()} into ${free.name.toLowerCase()}.`);
+    }
+    // Goods inside go back to the town's store.
+    const st = s.stock;
+    st.wheat += b.inp.wheat + 0; st.flour += b.inp.flour + b.out.flour; st.wood += b.inp.wood;
+    st.ore += b.inp.ore ?? 0; st.charcoal += b.inp.charcoal ?? 0; st.iron += b.inp.iron ?? 0;
+    for (let q = 0; q < 3; q++) { st.bread[q] += b.out.bread[q]; st.tools[q] += b.out.tools?.[q] ?? 0; }
+    for (const [g, n] of Object.entries(b.out.goods ?? {})) (st as unknown as Record<string, number>)[g] = ((st as unknown as Record<string, number>)[g] ?? 0) + (n ?? 0);
+    const refund = b.built >= 1 ? Math.floor(DEFS[b.kind].cost / 2) : DEFS[b.kind].cost;
+    st.wood += refund;
+    // Anyone working there or on their way stops and thinks again.
+    for (const v of people) {
+      const touches = v.jobB === b.id || v.plan.some((p) => ('b' in p && p.b === b.id) || ('from' in p && p.from === b.id) || ('to' in p && p.to === b.id));
+      if (!touches) continue;
+      if (v.inside) { const [x, z] = this.door(b); v.x = x; v.z = z; v.inside = false; }
+      if (v.jobB === b.id) v.jobB = null;
+      if (v.carry) { this.depositToStock(v.carry); v.carry = null; }
+      v.plan = []; v.path = []; v.stepT = 0;
+    }
+    s.buildings.splice(s.buildings.indexOf(b), 1);
+    this.rebuildGrid();
+    this.log(`${b.name} is torn down.`);
+    this.toast(`${b.name} torn down.${refund ? ` ${refund} wood back.` : ''}`);
+    this.assignJobs();
+  }
+
+  /** Remove the road nearest a point (the old road east can't be removed: it's how traders come). */
+  eraseRoad(x: number, z: number) {
+    const s = this.s;
+    let best = -1, bd = 3;
+    s.roads.forEach((r, i) => {
+      if (i === 0) return;
+      for (let k = 0; k + 3 < r.pts.length; k += 2) {
+        const d = segPointDist(x, z, r.pts[k], r.pts[k + 1], r.pts[k + 2], r.pts[k + 3]);
+        if (d < bd) { bd = d; best = i; }
+      }
+    });
+    if (best < 0) { if (s.roads.length && segNear(s.roads[0].pts, x, z)) this.toast('The road east stays: traders and envoys come by it.'); return; }
+    s.roads.splice(best, 1);
+    this.rebuildGrid();
   }
 
   addRoad(pts: number[]) {
@@ -1235,10 +1345,18 @@ export class Sim {
       views.push(this.view(v, info));
     }
     return {
-      t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0,
+      t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0, settling: s.flags.settled === false,
+      stage: {
+        n: stage(this), label: STAGES[stage(this)].label,
+        locked: Object.fromEntries(BUILDABLE.filter((k) => !kindUnlocked(this, k)).map((k) => [k, STAGES[unlockStage(k)].label])),
+        lawsLocked: Object.fromEntries((['wages', 'prices', 'tax', 'relief', 'residence', 'inheritance'] as PolicyKey[]).filter((k) => !lawUnlocked(this, k)).map((k) => [k, STAGES[lawStage(k)].label])),
+        tithe: stage(this) >= WEALTH_TITHE_STAGE, politics: stage(this) >= POLITICS_STAGE,
+      },
       money: moneyView(this),
       lastSummary: s.lastSummary ?? null,
-      steward: (() => { const w = this.workRows(); return { issues: stewardIssues(this, w), aim: stewardAim(this) }; })(),
+      steward: s.flags.settled === false
+        ? { issues: [], aim: { text: 'Choose where to settle', why: 'Near the road, with woods for timber and open ground for fields. Move the map and tap Settle here.', progress: 0, n: 1, of: 1 } }
+        : (() => { const w = this.workRows(); return { issues: stewardIssues(this, w), aim: stewardAim(this) }; })(),
       faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,
@@ -1307,7 +1425,7 @@ export class Sim {
     const master = this.vById(v.masterId);
     const job = v.masterId != null && master ? `Apprentice ${v.job === 'child' || v.job === 'gardener' ? '' : ''}to ${master.name}`.replace('  ', ' ')
       : v.job === 'baker' ? (v.name === 'Bren' && v.familyId === 1 ? 'Master baker' : 'Baker')
-        : v.job === 'miller' ? (this.bById(v.jobB)?.kind === 'house' ? 'Miller (hand quern)' : 'Miller')
+        : v.job === 'miller' ? (['house', 'camp'].includes(this.bById(v.jobB)?.kind ?? '') ? 'Miller (hand quern)' : 'Miller')
           : v.job === 'child' ? 'Child' : v.job === 'gardener' && retired(this, v) ? 'Retired (tends the garden)' : v.job === 'envoy' ? 'Traveling' : v.job === 'trader' ? 'Trading in Eastmere' : v.job ? v.job[0].toUpperCase() + v.job.slice(1) : 'Idle';
     const skills = Object.fromEntries(TRADES.map((t) => [t, Math.round(v.skills[t])])) as VillagerView['skills'];
     const roles = info.roles.get(v.id) ?? [];
@@ -1342,7 +1460,7 @@ export class Sim {
     if (v.masterId != null && v.masterId === bren?.id) return v.traits.includes('Clever') ? 'Bren says I learn too fast for my own good.' : v.traits.includes('Strong') ? 'I can knead all day. The rest is harder.' : 'Bren hums when the loaves come out right.';
     if (v.job === 'farmer' && season === 2) return 'Get the wheat in before the frost.';
     if (v.job === 'farmer' && season === 0) return 'Good soil this year, if the rain holds.';
-    if (v.job === 'miller' && this.bById(v.jobB)?.kind === 'house') return 'My arms ache from the quern. We need a mill.';
+    if (v.job === 'miller' && ['house', 'camp'].includes(this.bById(v.jobB)?.kind ?? '')) return 'My arms ache from the quern. We need a mill.';
     const m = this.vById(v.masterId);
     if (m) return pick([`${m.name} says I'm getting the hang of it.`, `One day I'll be as good as ${m.name}.`]);
     if (this.s.families.some((f) => f.headId === v.id) && v.age > 30) return pick(['The family looks to me now.', 'I must see the young ones settled.']);
@@ -1362,4 +1480,14 @@ export class Sim {
 
 export function moodLabel(m: number) {
   return m >= 70 ? 'happy' : m >= 55 ? 'content' : m >= 40 ? 'uneasy' : 'miserable';
+}
+
+function segPointDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
+  const t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+  return Math.hypot(px - (ax + t * dx), pz - (az + t * dz));
+}
+function segNear(pts: number[], x: number, z: number) {
+  for (let k = 0; k + 3 < pts.length; k += 2) if (segPointDist(x, z, pts[k], pts[k + 1], pts[k + 2], pts[k + 3]) < 3) return true;
+  return false;
 }

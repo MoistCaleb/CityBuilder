@@ -1,6 +1,6 @@
 // Main thread: draws the town, handles touch input and the UI. The simulation runs in a worker.
 import * as THREE from 'three';
-import { DAY_SECS, DEFS, MAP_HALF, SEASON_SECS, START_BUILDINGS, START_ROADS, footprint, sunT } from './sim/data';
+import { DAY_SECS, DEFS, MAP_HALF, SEASON_SECS, START_ROADS, ROT_STEP, feetOverlap, front, footprint, insideFoot, isQuarter, snapRot, sunT } from './sim/data';
 import { segDist } from './sim/grid';
 import type { FromSim, Kind, ToSim, UIState } from './sim/types';
 import { createWorld } from './render/world';
@@ -10,10 +10,9 @@ import { UI } from './ui/ui';
 const SAVE_KEY = 'citybuilder-proto-5';
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 
-// Keep trees off the starting buildings and roads.
+// Keep trees off the road east (buildings clear their own ground as they appear).
 const avoid = (x: number, z: number) =>
-  START_BUILDINGS.some((b) => { const [w, d] = footprint(b.kind, b.rot); return Math.abs(x - b.x) < w / 2 + 2 && Math.abs(z - b.z) < d / 2 + 2; }) ||
-  START_ROADS.some((r) => { for (let i = 0; i + 3 < r.length; i += 2) if (segDist(x, z, r[i], r[i + 1], r[i + 2], r[i + 3]) < 3) return true; return false; });
+  START_ROADS.slice(0, 1).some((r) => { for (let i = 0; i + 3 < r.length; i += 2) if (segDist(x, z, r[i], r[i + 1], r[i + 2], r[i + 3]) < 3) return true; return false; });
 const world = createWorld(canvas, avoid);
 const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
 
@@ -51,8 +50,8 @@ const ui = new UI({
     send({ type: 'place', kind: mode.what, x: mode.x, z: mode.z, rot: mode.rot });
     endMode();
   },
-  placeRotate: () => { if (mode.kind === 'place') mode.rot = (mode.rot + 1) % 4; },
-  modeCancel: () => endMode(),
+  placeRotate: (dir) => { if (mode.kind === 'place') { mode.rot = snapRot(mode.rot + dir * ROT_STEP); ui.setRotLabel(Math.round(mode.rot * 90) % 360); } },
+  modeCancel: () => { if (!state?.settling) endMode(); },
   roadUndo: () => send({ type: 'undoRoad' }),
   newGame: () => { localStorage.removeItem(SAVE_KEY); startGame(null); },
   continueGame: () => startGame(localStorage.getItem(SAVE_KEY)),
@@ -62,6 +61,7 @@ const ui = new UI({
   jobOrder: (order) => send({ type: 'jobOrder', order }),
   trade: (good, qty) => send({ type: 'trade', good, qty }),
   selected: (id) => { town.selected = id; },
+  demolish: (id) => send({ type: 'demolish', id }),
   look: (id) => {
     const b = state?.buildings.find((x) => x.id === id);
     if (!b) return;
@@ -74,6 +74,7 @@ const ui = new UI({
 
 function endMode() {
   mode = { kind: 'none' };
+  ui.roadErase = false;
   world.controls.enabled = true;
   town.showGhost(null);
   town.showRoadPreview(null);
@@ -107,6 +108,11 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       town.syncBuildings(state.buildings, state.families, state.t);
       town.syncRoads(state.roads);
       ui.render(state);
+      // A new game: once the intro is read, the player places the camp.
+      if (state.settling && !cardOpen && mode.kind === 'none') {
+        mode = { kind: 'place', what: 'camp', rot: 0, x: 0, z: 0, ok: false };
+        ui.setMode('place', 'Choose where the families settle: move the map, then tap Settle here.', true);
+      } else if (!state.settling && mode.kind === 'place' && mode.what === 'camp') endMode();
       break;
     case 'card':
       cardOpen = !!m.card;
@@ -138,7 +144,8 @@ canvas.addEventListener('pointerdown', (e) => {
   down = pointers === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId } : null;
   if (mode.kind === 'road' && pointers === 1) {
     const p = groundAt(e.clientX, e.clientY);
-    if (p) mode.pts = [p.x, p.z];
+    if (p && ui.roadErase) { send({ type: 'eraseRoad', x: p.x, z: p.z }); return; }
+    if (p) mode.pts = [...snapRoad(p.x, p.z)];
   }
 });
 canvas.addEventListener('pointermove', (e) => {
@@ -155,7 +162,11 @@ canvas.addEventListener('pointermove', (e) => {
 const endPointer = (e: PointerEvent) => {
   pointers = Math.max(0, pointers - 1);
   if (mode.kind === 'road' && mode.pts) {
-    if (mode.pts.length >= 4) send({ type: 'road', pts: simplify(mode.pts) });
+    if (mode.pts.length >= 4) {
+      const n = mode.pts.length, [ex, ez] = snapRoad(mode.pts[n - 2], mode.pts[n - 1]);
+      mode.pts[n - 2] = ex; mode.pts[n - 1] = ez;
+      send({ type: 'road', pts: simplify(mode.pts) });
+    }
     mode.pts = null;
     town.showRoadPreview(null);
   }
@@ -183,10 +194,42 @@ function pick(cx: number, cy: number) {
   if (best != null) { town.selected = best; ui.following = null; ui.selectVillager(best); return; }
   const g = groundAt(cx, cy);
   if (g) {
-    const b = state.buildings.find((b) => { const [w, d] = footprint(b.kind, b.rot); return Math.abs(g.x - b.x) < w / 2 + 0.5 && Math.abs(g.z - b.z) < d / 2 + 0.5; });
+    const b = state.buildings.find((b) => insideFoot(b.kind, b.x, b.z, b.rot, g.x, g.z, 0.5));
     if (b) { town.selected = null; ui.following = null; ui.selectBuilding(b.id); return; }
   }
   closeInfo();
+}
+
+/** Road ends join what's already there: an existing road (its end or the nearest point along it), or a building's door. */
+function snapRoad(x: number, z: number): [number, number] {
+  if (!state) return [x, z];
+  let best: [number, number] = [x, z], bd = 3;
+  for (const r of state.roads) {
+    const p = r.pts;
+    for (let i = 0; i + 1 < p.length; i += 2) { // vertices first: ends and bends are the natural joints
+      const d = Math.hypot(p[i] - x, p[i + 1] - z);
+      if (d < bd) { bd = d; best = [p[i], p[i + 1]]; }
+    }
+  }
+  if (bd < 3) return best;
+  for (const r of state.roads) {
+    const p = r.pts;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz;
+      const t = l2 ? Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l2)) : 0;
+      const qx = p[i] + t * dx, qz = p[i + 1] + t * dz, d = Math.hypot(qx - x, qz - z);
+      if (d < bd) { bd = d; best = [qx, qz]; }
+    }
+  }
+  if (bd < 3) return best;
+  bd = 3.5;
+  for (const b of state.buildings) {
+    if (b.kind === 'field') continue;
+    const [fx, fz] = front(b.rot), dd = DEFS[b.kind].d / 2 + 1;
+    const dx = b.x + fx * dd, dz = b.z + fz * dd, d = Math.hypot(dx - x, dz - z);
+    if (d < bd) { bd = d; best = [dx, dz]; }
+  }
+  return best;
 }
 
 function clampMap(v: number) { return Math.max(-MAP_HALF + 2, Math.min(MAP_HALF - 2, v)); }
@@ -204,10 +247,19 @@ function placementOk(kind: Kind, x: number, z: number, rot: number) {
   const [w, d] = footprint(kind, rot);
   if (Math.abs(x) + w / 2 > MAP_HALF - 2 || Math.abs(z) + d / 2 > MAP_HALF - 2) return false;
   if (state.stock.wood < DEFS[kind].cost) return false;
-  return !state.buildings.some((b) => {
-    const [bw, bd] = footprint(b.kind, b.rot);
-    return Math.abs(b.x - x) < (bw + w) / 2 && Math.abs(b.z - z) < (bd + d) / 2;
-  });
+  // Quarter-turned neighbours fit flush; anything at an angle keeps half a metre clear (the grid rounds diagonals outward).
+  // Not on a road (sampled along each road every metre).
+  for (const r of state.roads) {
+    const p = r.pts;
+    for (let i = 0; i + 3 < p.length; i += 2) {
+      const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+      for (let t = 0; t <= len; t += 1) {
+        const f = len ? t / len : 0;
+        if (insideFoot(kind, x, z, rot, p[i] + (p[i + 2] - p[i]) * f, p[i + 1] + (p[i + 3] - p[i + 1]) * f, 1.4)) return false; // the sim's road cells reach 1.3 m out
+      }
+    }
+  }
+  return !state.buildings.some((b) => feetOverlap(kind, x, z, rot, b.kind, b.x, b.z, b.rot, isQuarter(rot) && isQuarter(b.rot) ? 0 : 1));
 }
 
 // ------------------------------------------------------------------ loop
@@ -236,9 +288,11 @@ function frame(now: number) {
   if (mode.kind === 'place') {
     const g = groundAt(window.innerWidth / 2, window.innerHeight / 2);
     if (g) {
-      const [w, d] = footprint(mode.what, mode.rot);
-      mode.x = Math.round(g.x - w / 2) + w / 2;
-      mode.z = Math.round(g.z - d / 2) + d / 2;
+      if (isQuarter(mode.rot)) {
+        const [w, d] = footprint(mode.what, mode.rot);
+        mode.x = Math.round(g.x - w / 2) + w / 2;
+        mode.z = Math.round(g.z - d / 2) + d / 2;
+      } else { mode.x = Math.round(g.x * 2) / 2; mode.z = Math.round(g.z * 2) / 2; }
       mode.ok = placementOk(mode.what, mode.x, mode.z, mode.rot);
       town.showGhost(mode.what, mode.x, mode.z, mode.rot, mode.ok);
     }

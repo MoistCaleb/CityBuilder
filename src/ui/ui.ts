@@ -38,7 +38,7 @@ export interface UIHandlers {
   follow(id: number | null): void;
   closeInfo(): void;
   placeConfirm(): void;
-  placeRotate(): void;
+  placeRotate(dir: 1 | -1): void;
   modeCancel(): void;
   roadUndo(): void;
   newGame(): void;
@@ -51,6 +51,7 @@ export interface UIHandlers {
   jobOrder(order: WorkJob[]): void;
   /** Move the camera to a building and open its card (the steward points at it). */
   look(id: number): void;
+  demolish(id: number): void;
   /** The UI changed the selected villager itself (People panel, relative links); keep the map in step. */
   selected(id: number | null): void;
 }
@@ -71,6 +72,9 @@ export class UI {
   private eastOpen = false;
   private stewOpen: string | null = null;
   private showSummary = false;
+  private confirmDemolish: number | null = null;
+  /** Road mode: erase instead of draw. */
+  roadErase = false;
   private html = new Map<string, string>();
   private toastTimer = 0;
 
@@ -89,7 +93,7 @@ export class UI {
         case 'follow': h.follow(this.following === Number(v) ? null : Number(v)); break;
         case 'close': h.closeInfo(); break;
         case 'place': h.placeConfirm(); break;
-        case 'rotate': h.placeRotate(); break;
+        case 'rotate': h.placeRotate(v === 'l' ? -1 : 1); break;
         case 'cancel': h.modeCancel(); break;
         case 'undo': h.roadUndo(); break;
         case 'chron': $('side').classList.toggle('collapsed'); break;
@@ -119,11 +123,16 @@ export class UI {
           break;
         }
         case 'pin': h.pin(Number(v)); break;
+        case 'demolish':
+          if (this.confirmDemolish === Number(v)) { this.confirmDemolish = null; h.demolish(Number(v)); h.closeInfo(); }
+          else { this.confirmDemolish = Number(v); this.render(); }
+          break;
+        case 'erase': this.roadErase = !this.roadErase; this.setMode('road'); break;
         case 'east': this.eastOpen = !this.eastOpen; this.render(); break;
         case 'stew': this.stewOpen = this.stewOpen === v ? '' : v; this.render(); break;
         case 'sact': {
           const st = this.state?.steward;
-          const act = v === 'aim' ? st?.aim?.act : st?.issues.find((i) => i.id === v)?.act;
+          const act = v === 'aim' ? st?.aim?.act : v.startsWith('check-') ? st?.aim?.checks?.[Number(v.slice(6))]?.act : st?.issues.find((i) => i.id === v)?.act;
           if (act) this.doAct(act);
           break;
         }
@@ -167,7 +176,7 @@ export class UI {
     el.scrollTop = 0;
   }
 
-  setMode(mode: 'none' | 'place' | 'road', hint = '') {
+  setMode(mode: 'none' | 'place' | 'road', hint = '', settle = false) {
     const el = $('mode');
     $('build').hidden = mode !== 'none';
     $('crosshair').hidden = mode !== 'place';
@@ -175,9 +184,11 @@ export class UI {
     el.hidden = false;
     el.className = 'panel';
     el.innerHTML = mode === 'place'
-      ? `<span class="hint">${hint}</span><button data-act="rotate">↻ Rotate</button><button data-act="place" class="on">✓ Build</button><button data-act="cancel">✕</button>`
-      : `<span class="hint">Drag to draw a road.</span><button data-act="undo">Undo</button><button data-act="cancel" class="on">Done</button>`;
+      ? `<span class="hint">${hint}</span><button data-act="rotate" data-v="l" title="Turn 15° left">↺</button><span class="rotdeg" id="rotdeg">0°</span><button data-act="rotate" data-v="r" title="Turn 15° right">↻</button><button data-act="place" class="on">✓ ${settle ? 'Settle here' : 'Build'}</button>${settle ? '' : '<button data-act="cancel">✕</button>'}`
+      : `<span class="hint">${this.roadErase ? 'Tap a road to remove it.' : 'Drag to draw a road. Ends snap onto roads and doors.'}</span><button data-act="erase" class="${this.roadErase ? 'on' : ''}">Erase</button><button data-act="undo">Undo</button><button data-act="cancel" class="on">Done</button>`;
   }
+
+  setRotLabel(deg: number) { const el = document.getElementById('rotdeg'); if (el) el.textContent = `${deg}°`; }
 
   /** Selection from the map (or clearing it): closes the People panel. */
   private doAct(a: StewardAct) {
@@ -188,7 +199,7 @@ export class UI {
   }
 
   selectVillager(id: number | null) { this.showSummary = false; this.selVillager = id; this.selBuilding = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
-  selectBuilding(id: number | null) { this.showSummary = false; this.selBuilding = id; this.selVillager = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
+  selectBuilding(id: number | null) { this.confirmDemolish = null; this.showSummary = false; this.selBuilding = id; this.selVillager = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
 
   /** Selection made inside the UI (People panel rows, relative links). */
   private pickVillager(id: number, fromPeople: boolean) {
@@ -251,12 +262,14 @@ export class UI {
     const actBtn = (id: string, a: StewardAct | undefined) => (a ? `<button class="sact" data-act="sact" data-v="${id}">${ACT_LABEL(a)} ›</button>` : '');
     // One explanation open at a time: the first issue (or the aim, when all is well) unless the player chose another.
     const openId = this.stewOpen === null ? (st.issues[0]?.id ?? 'aim') : this.stewOpen === 'aim' || st.issues.some((i) => i.id === this.stewOpen) ? this.stewOpen : null;
-    const aim = st.aim ? `<div class="aim"><button class="ahead" data-act="stew" data-v="aim"><small>Aim ${st.aim.n} of ${st.aim.of}</small><b>${st.aim.text}</b></button>
-      <div class="bar"><i style="width:${Math.round(st.aim.progress * 100)}%"></i></div>
-      ${openId === 'aim' ? `<div class="why">${st.aim.why}</div>${actBtn('aim', st.aim.act)}` : ''}</div>` : '<div class="aim"><b>Every aim reached.</b> The town is yours to grow.</div>';
+    const a = st.aim;
+    const checks = a?.checks ? `<ul class="checks">${a.checks.map((c, i) => `<li class="${c.done ? 'done' : ''}">${c.done ? '✓' : '○'} ${c.text}${!c.done && c.act ? ` <button class="sact mini" data-act="sact" data-v="check-${i}">${ACT_LABEL(c.act)} ›</button>` : ''}</li>`).join('')}</ul>` : '';
+    const aim = a ? `<div class="aim"><button class="ahead" data-act="stew" data-v="aim"><small>${s.settling ? 'A new start' : s.stage.label}${a.checks || a.of <= 1 ? '' : ` · aim ${a.n} of ${a.of}`}</small><b>${a.text}</b></button>
+      <div class="bar"><i style="width:${Math.round(a.progress * 100)}%"></i></div>
+      ${openId === 'aim' || (a.checks && !st.issues.some((i) => i.level === 'bad') && this.stewOpen === null) ? `<div class="why">${a.why}</div>${checks || actBtn('aim', a.act)}` : ''}</div>` : `<div class="aim"><small class="stg">${s.stage.label}</small><b>Every aim reached.</b> The town is yours to grow.</div>`;
     const item = (i: StewardIssue) => `<li class="${i.level}${i.id === openId ? ' open' : ''}"><button class="itext" data-act="stew" data-v="${i.id}"><i class="dot"></i>${i.text}</button>
       ${i.id === openId ? `<div class="why">${i.why}</div>${actBtn(i.id, i.act)}` : ''}</li>`;
-    const issues = st.issues.length ? `<ul class="issues">${st.issues.map(item).join('')}</ul>` : '<div class="calm">All is well. Nothing needs you right now.</div>';
+    const issues = st.issues.length ? `<ul class="issues">${st.issues.map(item).join('')}</ul>` : s.settling ? '' : '<div class="calm">All is well. Nothing needs you right now.</div>';
     this.set('steward', `${aim}${issues}${s.lastSummary ? '<button class="lastsum" data-act="lastsum">Last season\'s report</button>' : ''}`);
   }
 
@@ -281,6 +294,8 @@ export class UI {
   private renderBuild(s: UIState) {
     const btn = (k: Kind) => {
       const d = DEFS[k];
+      const lock = s.stage.locked[k];
+      if (lock) return `<button class="locked" disabled title="Unlocks when the settlement becomes a ${lock.toLowerCase()}">${SHORT[k] ?? d.label}<small>🔒 ${lock}</small></button>`;
       return `<button data-act="build" data-v="${k}" ${s.stock.wood < d.cost ? 'disabled' : ''}>${SHORT[k] ?? d.label}<small>${d.cost ? `🪵 ${d.cost}` : 'free'}</small></button>`;
     };
     const groups = BUILD_GROUPS.map((g, i) => `<button data-act="bgroup" data-v="${i}" class="grp${i === this.buildGroup ? ' on' : ''}">${['🏠', '⚒', '✚'][i] ?? '•'}<small>${g.label.split(' ')[0]}</small></button>`).join('');
@@ -414,7 +429,9 @@ export class UI {
     const year = Math.floor(s.season / 4) + 1;
     const locked = p.changedYear === year;
     const group = (key: PolicyKey, title: string) => {
-      const opts = Object.entries(LAWS[key]).map(([id, o]) => {
+      const lockedAt = s.stage.lawsLocked[key];
+      if (lockedAt) return `<div class="lawgroup lockedlaw"><div class="row"><b>${title}</b> <span class="dim">🔒 when the settlement is a ${lockedAt.toLowerCase()}</span></div></div>`;
+      const opts = Object.entries(LAWS[key]).filter(([id]) => id !== 'wealth' || s.stage.tithe || p[key] === id).map(([id, o]) => {
         const on = p[key] === id;
         const react = on ? '' : (s.lawReactions[key]?.[id] ?? []).filter(([, d]) => d).map(([fid, d]) => {
           if (fid === -1) return `<span class="react ${d > 0 ? 'pro' : 'con'}">✊ Commons ${d > 0 ? '▲' : '▼'}</span>`;
@@ -441,7 +458,7 @@ export class UI {
     const govHtml = `<div class="lawgroup"><div class="row"><b>Government: ${g.label}</b> <span class="dim">since Year ${g.since || 1}</span></div>
       <div class="dim">${g.desc}</div>
       <div>The town's voice: <b>✦ ${g.influence}</b> <span class="dim">influence, earned by a content, fed town and kept promises</span></div>
-      <div class="govacts">${s.unrest.level > 0 ? `<button data-act="gov" data-v="calm" ${g.influence < g.calmCost ? 'disabled' : ''}>Calm the commons (${g.calmCost} ✦)</button>` : ''}${['chieftain', 'lord', 'tyrant', 'oligarchy', 'elected', 'theocracy'].includes(g.type) ? `<button data-act="gov" data-v="council" ${g.influence < g.reformCost ? 'disabled' : ''}>Call a council of elders (${g.reformCost} ✦)</button>` : ''}${g.type !== 'assembly' && g.type !== 'tyrant' ? `<button data-act="gov" data-v="assembly" ${g.influence < g.assemblyCost ? 'disabled' : ''}>Call a town assembly (${g.assemblyCost} ✦)</button>` : ''}</div>
+      <div class="govacts">${!s.stage.politics ? '<span class="dim">The families will argue about how the town is ruled once it is a village.</span>' : ''}${s.unrest.level > 0 ? `<button data-act="gov" data-v="calm" ${g.influence < g.calmCost ? 'disabled' : ''}>Calm the commons (${g.calmCost} ✦)</button>` : ''}${s.stage.politics && ['chieftain', 'lord', 'tyrant', 'oligarchy', 'elected', 'theocracy'].includes(g.type) ? `<button data-act="gov" data-v="council" ${g.influence < g.reformCost ? 'disabled' : ''}>Call a council of elders (${g.reformCost} ✦)</button>` : ''}${s.stage.politics && g.type !== 'assembly' && g.type !== 'tyrant' ? `<button data-act="gov" data-v="assembly" ${g.influence < g.assemblyCost ? 'disabled' : ''}>Call a town assembly (${g.assemblyCost} ✦)</button>` : ''}</div>
       ${g.pending ? `<div class="note">The assembly is debating <b>${g.pending}</b>; it passes at the end of the season.</div>` : ''}</div>`;
     return `${govHtml}${councilHtml}${group('wages', 'Wages')}${group('prices', 'Prices at the town store')}${group('tax', 'Taxes')}${group('relief', 'Families who cannot pay for food')}${group('residence', 'Marriage: whose family?')}${group('inheritance', 'When a head of family dies')}
       <div class="note">${locked ? 'The laws were changed this year. They can change again next year.' : 'Laws can change once a year.'}</div>`;
@@ -509,6 +526,8 @@ export class UI {
          <div class="row quota">Wanted: <button data-act="quota" data-id="${b.id}" data-v="-1">−</button> ${b.quota} / ${def.slots} <button data-act="quota" data-id="${b.id}" data-v="1">+</button></div>`
       : '';
     return `<h3>${b.name}</h3><div class="hist">${b.history || def.desc}</div>${lines.map((l) => `<div class="row">${l}</div>`).join('')}${slots}
-      <div class="btns"><button data-act="close">Close</button></div>`;
+      <div class="btns">${this.confirmDemolish === b.id
+        ? `<button data-act="demolish" data-v="${b.id}" class="danger">Tap again: tear down${b.built >= 1 ? ` (+${Math.floor(def.cost / 2)} wood)` : ''}</button>`
+        : `<button data-act="demolish" data-v="${b.id}">Tear down</button>`}<button data-act="close">Close</button></div>`;
   }
 }

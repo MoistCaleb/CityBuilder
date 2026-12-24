@@ -32,12 +32,33 @@ export class Grid {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) arr[j * N + i] = v;
   }
 
+  /** Mark a building's rotated footprint (unrotated size w × d; rot in quarter turns, may be fractional). */
+  foot(arr: Uint8Array, cx: number, cz: number, w: number, d: number, rot: number, v: number) {
+    if (Math.abs(rot - Math.round(rot)) < 1e-6) { const odd = Math.round(rot) % 2 !== 0; this.rect(arr, cx, cz, odd ? d : w, odd ? w : d, v); return; }
+    this.eachFootCell(cx, cz, w, d, rot, (k) => { arr[k] = v; return true; });
+  }
+  footFree(cx: number, cz: number, w: number, d: number, rot: number) {
+    if (Math.abs(rot - Math.round(rot)) < 1e-6) { const odd = Math.round(rot) % 2 !== 0; return this.rectFree(cx, cz, odd ? d : w, odd ? w : d); }
+    const r = Math.hypot(w, d) / 2;
+    if (Math.abs(cx) + r > MAP_HALF - 2 || Math.abs(cz) + r > MAP_HALF - 2) return false;
+    return this.eachFootCell(cx, cz, w, d, rot, (k) => !this.block[k] && !this.field[k] && !this.road[k]);
+  }
+  /** Visit cells whose centre lies in the rotated rectangle (grown a little so diagonal walls stay solid); stops if fn returns false. */
+  private eachFootCell(cx: number, cz: number, w: number, d: number, rot: number, fn: (k: number) => boolean) {
+    const a = (rot * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a), r = Math.hypot(w, d) / 2 + 1, hw = w / 2 + 0.2, hd = d / 2 + 0.2;
+    for (let j = this.cell(cz - r); j <= this.cell(cz + r); j++) for (let i = this.cell(cx - r); i <= this.cell(cx + r); i++) {
+      const dx = this.center(i) - cx, dz = this.center(j) - cz;
+      if (Math.abs(dx * c - dz * s) <= hw && Math.abs(dx * s + dz * c) <= hd && !fn(j * N + i)) return false;
+    }
+    return true;
+  }
+
   rectFree(cx: number, cz: number, w: number, d: number) {
     if (Math.abs(cx) + w / 2 > MAP_HALF - 2 || Math.abs(cz) + d / 2 > MAP_HALF - 2) return false;
     const i0 = this.cell(cx - w / 2 + 0.01), i1 = this.cell(cx + w / 2 - 0.01);
     const j0 = this.cell(cz - d / 2 + 0.01), j1 = this.cell(cz + d / 2 - 0.01);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      if (this.block[j * N + i] || this.field[j * N + i]) return false;
+      if (this.block[j * N + i] || this.field[j * N + i] || this.road[j * N + i]) return false;
     }
     return true;
   }

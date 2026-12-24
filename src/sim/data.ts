@@ -50,6 +50,7 @@ export const DEFS: Record<Kind, Def> = {
   shrine: { label: 'Shrine', w: 2, d: 2, cost: 5, work: 8, slots: 0, desc: 'A wayside shrine: houses within 24 m have somewhere to pray. The devout are unhappy without one.' },
   chapel: { label: 'Chapel', w: 6, d: 8, cost: 40, work: 60, slots: 1, desc: 'A priest holds services and visits the faithful: the whole town is comforted, the devout most of all. The town takes pride in it (✦), and the priest blesses festivals.' },
   green: { label: 'Festival green', w: 8, d: 8, cost: 8, work: 10, slots: 0, desc: 'Where the town holds its harvest festival each autumn. Each year it is kept, the tradition means more.' },
+  camp: { label: 'Camp', w: 8, d: 6, cost: 0, work: 1, slots: 0, desc: 'The cart and tents the families came with. Goods are kept here; families sleep here until they have houses. Tents are cold and crowded in winter.' },
   healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'A healer cares for the sick and helps at births for houses within 40 m. A skilled healer saves more lives.' },
 };
 
@@ -187,17 +188,58 @@ export const START_ROADS: number[][] = [
   [16, 0, 18, 7, 20, 13],
 ];
 
-export const START_STOCK = { wheat: 110, flour: 25, wood: 80, veg: 50, ore: 0, charcoal: 0, iron: 0, bread: [25, 80, 0] as [number, number, number], tools: [4, 0, 0] as [number, number, number] };
+export const START_STOCK = { wheat: 110, flour: 25, wood: 120, veg: 50, ore: 0, charcoal: 0, iron: 0, bread: [25, 80, 0] as [number, number, number], tools: [4, 0, 0] as [number, number, number] };
 export const EAST_REQUESTS = [40, 55, 55];
 export const ALLIANCE_WHEAT = 55;
 
-/** Front direction for a quarter-turn rotation. */
+// Rotation: rot counts quarter turns and may be fractional in steps of 1/6 (15°). Front faces +z at rot 0.
+export const ROT_STEP = 1 / 6;
+const tidy = (v: number) => (Math.abs(v) < 1e-9 ? 0 : Math.abs(v - Math.round(v)) < 1e-9 ? Math.round(v) : v);
+export const isQuarter = (rot: number) => Math.abs(rot - Math.round(rot)) < 1e-6;
+/** Snap a rotation to the nearest 15° step, in [0, 4). */
+export function snapRot(rot: number) { const r = Math.round(rot / ROT_STEP) * ROT_STEP; return tidy(((r % 4) + 4) % 4); }
+
+/** Front direction (unit vector) for a rotation. */
 export function front(rot: number): [number, number] {
-  return [[0, 1], [1, 0], [0, -1], [-1, 0]][((rot % 4) + 4) % 4] as [number, number];
+  if (isQuarter(rot)) return [[0, 1], [1, 0], [0, -1], [-1, 0]][((Math.round(rot) % 4) + 4) % 4] as [number, number];
+  const a = (rot * Math.PI) / 2;
+  return [tidy(Math.sin(a)), tidy(Math.cos(a))];
 }
 
-/** Footprint size after rotation. */
+/** Axis-aligned bounding box of the footprint after rotation (exact for quarter turns). */
 export function footprint(kind: Kind, rot: number): [number, number] {
   const d = DEFS[kind];
-  return rot % 2 === 0 ? [d.w, d.d] : [d.d, d.w];
+  if (isQuarter(rot)) return Math.round(rot) % 2 === 0 ? [d.w, d.d] : [d.d, d.w];
+  const a = (rot * Math.PI) / 2, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  return [d.w * c + d.d * s, d.w * s + d.d * c];
+}
+
+/** A building-local point (lx along its width, lz toward its front) in world coordinates. */
+export function toWorldAt(x: number, z: number, rot: number, lx: number, lz: number): [number, number] {
+  const a = (rot * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a);
+  return [x + lx * c + lz * s, z - lx * s + lz * c];
+}
+/** A world point in building-local coordinates. */
+export function toLocalAt(x: number, z: number, rot: number, wx: number, wz: number): [number, number] {
+  const a = (rot * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a), dx = wx - x, dz = wz - z;
+  return [dx * c - dz * s, dx * s + dz * c];
+}
+/** Is a world point inside a rotated footprint (grown by pad on every side)? */
+export function insideFoot(kind: Kind, x: number, z: number, rot: number, px: number, pz: number, pad = 0) {
+  const [lx, lz] = toLocalAt(x, z, rot, px, pz), d = DEFS[kind];
+  return Math.abs(lx) <= d.w / 2 + pad && Math.abs(lz) <= d.d / 2 + pad;
+}
+/** Do two rotated footprints overlap (separating-axis test)? */
+export function feetOverlap(ka: Kind, xa: number, za: number, ra: number, kb: Kind, xb: number, zb: number, rb: number, gap = 0) {
+  const corners = (k: Kind, x: number, z: number, r: number) => { const d = DEFS[k], w = d.w / 2 + gap / 2, h = d.d / 2 + gap / 2;
+    return [[-w, -h], [w, -h], [w, h], [-w, h]].map(([lx, lz]) => toWorldAt(x, z, r, lx, lz)); };
+  const A = corners(ka, xa, za, ra), B = corners(kb, xb, zb, rb);
+  for (const r of [ra, rb]) {
+    const a = (r * Math.PI) / 2;
+    for (const [ax, az] of [[Math.cos(a), -Math.sin(a)], [Math.sin(a), Math.cos(a)]]) {
+      const pa = A.map(([x, z]) => x * ax + z * az), pb = B.map(([x, z]) => x * ax + z * az);
+      if (Math.max(...pa) <= Math.min(...pb) + 1e-6 || Math.max(...pb) <= Math.min(...pa) + 1e-6) return false;
+    }
+  }
+  return true;
 }

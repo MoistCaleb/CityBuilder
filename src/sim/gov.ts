@@ -1,4 +1,5 @@
 // Government and influence: who rules and how; the player's political voice (influence, ✦) and what it costs to use it.
+import { POLITICS_STAGE, stage } from './progress';
 import type { Sim } from './sim';
 import type { Family, GovType, PolicyKey } from './types';
 import { council, influence as familyInfluence, onLawChange, stance } from './power';
@@ -197,9 +198,10 @@ export function govSeason(sim: Sim) {
   }
 
   if (s.season % 4 !== 0 || s.cards.some((c) => c.id.startsWith('gov-'))) return;
-  if (transitionCard(sim)) return;
+  const politics = stage(sim) >= POLITICS_STAGE; // a camp or hamlet doesn't change its government yet
+  if (politics && transitionCard(sim)) return;
   // Spring: a mighty chieftain family claims a hereditary title.
-  if (t === 'chieftain' && ruler && sim.year - (s.power?.since ?? 0) >= 5) {
+  if (politics && t === 'chieftain' && ruler && sim.year - (s.power?.since ?? 0) >= 5) {
     const others = s.families.filter((f) => f !== ruler && members(sim, f).length).map((f) => familyInfluence(sim, f)).sort((a, b) => b - a);
     if (familyInfluence(sim, ruler) >= 1.6 * (others[0] ?? 0) && sim.rand() < 0.5) { lordCard(sim, ruler); return; }
   }

@@ -5,6 +5,7 @@ import type { Kind, StewardAct, StewardAim, StewardIssue, WorkRow } from './type
 import { EAT, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
 import { wagesDue } from './economy';
 import { priestOf } from './faith';
+import { kindUnlocked, stageAim } from './progress';
 
 const plural = (name: string) => (/(s|sh|ch|x)$/.test(name) ? name + 'es' : name + 's');
 const JOB_NAME: Record<string, string> = {
@@ -35,7 +36,7 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
   let foodWhy = '', foodAct: StewardAct | undefined;
   const bakers = row('baker'), millers = row('miller');
   if (flourLow && !wheatLow && millers && millers.workers < Math.max(1, millers.places)) { foodWhy = 'There is wheat but no flour: the mill needs millers. Move Millers up the Work list.'; foodAct = { kind: 'tab', tab: 'work' }; }
-  else if (flourLow && !wheatLow && !built('mill').length) { foodWhy = 'Wheat is ground by hand, far too slowly. Build a mill.'; foodAct = { kind: 'build', what: 'mill' }; }
+  else if (flourLow && !wheatLow && !built('mill').length) { foodWhy = kindUnlocked(sim, 'mill') ? 'Wheat is ground by hand, far too slowly. Build a mill.' : 'Wheat is ground by hand at the camp, slowly. Grow into a hamlet to build a mill; until then keep the quern busy.'; foodAct = { kind: 'build', what: 'mill' }; }
   else if (wheatLow && season !== 2) { foodWhy = 'The wheat is nearly gone and the harvest is in autumn. Buy wheat or bread from Eastmere, or plant more fields.'; foodAct = { kind: 'trade' }; }
   else if (bakers && bakers.workers < bakers.places) { foodWhy = 'The bakehouse is short of bakers. Move Bakers up the Work list.'; foodAct = { kind: 'tab', tab: 'work' }; }
   else if (!flourLow && built('bakehouse').length < Math.ceil(people.length / 20)) { foodWhy = 'There is flour, but not enough ovens for this many mouths. Build another bakehouse.'; foodAct = { kind: 'build', what: 'bakehouse' }; }
@@ -114,30 +115,25 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
   if (surplus) add('tip', 'sell', `You have ${surplus} to spare`, `Eastmere pays silver for it${s.trade.orders.length ? '' : ': set a sell order on the Eastmere panel'}. Silver from outside is how the town grows richer.`, { kind: 'trade' });
   if ((s.influence ?? 0) >= 60) add('tip', 'influence', `The town's voice is strong (✦ ${Math.floor(s.influence ?? 0)})`, 'Influence fades above 40. Spend it on a law, or calming the commons.', { kind: 'tab', tab: 'laws' });
 
+  // Never point at a building the settlement can't build yet.
+  for (const i of out) if (i.act?.kind === 'build' && !kindUnlocked(sim, i.act.what)) i.act = undefined;
   const rank = { bad: 0, warn: 1, tip: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level]).slice(0, 5);
 }
 
 interface AimDef { id: string; text: string; why: string; act?: StewardAct; progress: (sim: Sim) => number }
+/** Once the settlement is a town, open-ended aims follow. */
 const AIMS: AimDef[] = [
-  { id: 'winter', text: 'See everyone through the first winter', why: 'Winter has no farming: keep the ovens baking and put firewood by before it comes.', progress: (sim) => Math.min(1, sim.s.season / 4) },
-  { id: 'mill', text: 'Build a mill', why: 'Alda grinds flour by hand at the Harrows\': far too slow for a growing town.', act: { kind: 'build', what: 'mill' }, progress: (sim) => (sim.s.buildings.some((b) => b.kind === 'mill' && b.built >= 1) ? 1 : 0) },
-  { id: 'pop25', text: 'Grow to 25 people', why: 'Well-fed families have children; newcomers come to empty houses when the town is content and well paid.', progress: (sim) => sim.present().length / 25 },
-  { id: 'store', text: 'Go into winter with a season of food in store', why: 'Bread goes stale, so keep the mill and ovens busy through autumn. Vegetables count too.', progress: (sim) => {
-    if (sim.s.season % 4 !== 3) return Math.min(0.99, (sim.s.stock.bread[0] + sim.s.stock.bread[1] + sim.s.stock.bread[2] + sim.s.stock.veg) / Math.max(1, seasonNeed(sim)));
-    return (sim.s.stock.bread[0] + sim.s.stock.bread[1] + sim.s.stock.bread[2] + sim.s.stock.veg) >= seasonNeed(sim) ? 1 : 0.9;
-  } },
-  { id: 'tools', text: 'Make your own iron tools', why: 'Tools wear out and working without one is slow. Ore diggings and a charcoal pile feed a bloomery; a smithy forges the tools.', act: { kind: 'build', what: 'diggings' },
-    progress: (sim) => (['diggings', 'charcoal', 'bloomery', 'smithy'] as Kind[]).filter((k) => sim.s.buildings.some((b) => b.kind === k && b.built >= 1)).length / 4 },
-  { id: 'silver', text: 'Bring 100 ◎ of new silver into town', why: 'Silver leaks out on goods from away. Sell your surplus to Eastmere (look for "short there"), or build a silver mine.', act: { kind: 'trade' },
-    progress: (sim) => ((sim.s.flags.outsideSilver as number) ?? 0) / 100 },
-  { id: 'festival', text: 'Hold a harvest festival', why: 'Build a festival green; when the harvest is in, the town gathers. Each year it\'s kept, it means more.', act: { kind: 'build', what: 'green' }, progress: (sim) => ((sim.s.festival?.kept ?? 0) > 0 || (sim.s.festival?.tradition ?? 0) > 0 ? 1 : 0) },
   { id: 'chapel', text: 'Build a chapel and find a priest', why: 'The devout need somewhere to pray; a priest comforts the whole town.', act: { kind: 'build', what: 'chapel' }, progress: (sim) => (priestOf(sim) ? 1 : sim.s.buildings.some((b) => b.kind === 'chapel') ? 0.5 : 0) },
   { id: 'pop50', text: 'Grow to 50 people', why: 'More houses, more fields, more trades: and keep them fed, paid and calm.', progress: (sim) => sim.present().length / 50 },
+  { id: 'mine', text: 'Open a silver mine', why: 'Silver from the ground pays wages without trade. Miners need charcoal to refine it.', act: { kind: 'build', what: 'silvermine' }, progress: (sim) => (sim.s.buildings.some((b) => b.kind === 'silvermine' && b.built >= 1) ? 1 : 0) },
+  { id: 'pop75', text: 'Grow to 75 people', why: 'A market town of the east road.', progress: (sim) => sim.present().length / 75 },
 ];
 
-/** The current aim: the first one not yet done. Once done, an aim stays done. */
+/** The current aim: the stage checklist while the settlement grows, then open-ended aims. Once done, an aim stays done. */
 export function stewardAim(sim: Sim): StewardAim | null {
+  const sa = stageAim(sim);
+  if (sa) return sa;
   const s = sim.s;
   const done = new Set(String(s.flags.aimsDone ?? '').split(',').filter(Boolean));
   for (const a of AIMS) {

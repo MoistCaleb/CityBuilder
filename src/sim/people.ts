@@ -1,5 +1,6 @@
 // Life across generations: learning, apprenticeships, marriages, households, heads of families,
 // births, deaths and who counts as a key person. Functions take the Sim and change its state.
+import { WEALTH_TITHE_STAGE, lawUnlocked, stage } from './progress';
 import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS, BOY_NAMES, GIRL_NAMES, EAST_EDGE } from './data';
 import type { Sim } from './sim';
 import { familyTier } from './economy';
@@ -75,7 +76,7 @@ export function moveTo(sim: Sim, people: Villager[], house: Building) {
   }
 }
 
-function claimHouse(sim: Sim, house: Building, fam: Family, founder: Villager) {
+export function claimHouse(sim: Sim, house: Building, fam: Family, founder: Villager) {
   const hasOne = sim.s.buildings.some((b) => b !== house && b.kind === 'house' && b.familyId === fam.id);
   house.familyId = fam.id;
   house.name = hasOne ? `${fam.name} house (${founder.name})` : `${fam.name} house`;
@@ -139,6 +140,7 @@ export function setPolicy(sim: Sim, key: PolicyKey, value: string) {
   const p = sim.s.policies;
   const laws = LAWS[key] as Record<string, { label: string }>;
   if (!laws[value] || p[key] === value) return;
+  if (!lawUnlocked(sim, key) || (value === 'wealth' && stage(sim) < WEALTH_TITHE_STAGE)) { sim.toast('That law waits until the town has grown.'); return; }
   if (p.changedYear === sim.year) { sim.toast('The laws were already changed this year.'); return; }
   if (!payForLaw(sim, key, value)) return;
   onLawChange(sim, key, value);

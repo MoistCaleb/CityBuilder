@@ -1,6 +1,6 @@
 // Draws what the simulation describes: buildings, fields, roads and villagers.
 import * as THREE from 'three';
-import { DEFS, footprint, SEASON_SECS } from '../sim/data';
+import { DEFS, MAP_HALF, footprint, SEASON_SECS } from '../sim/data';
 import type { Building, Family, Kind, Road } from '../sim/types';
 import { FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from '../sim/types';
 import { withSnow } from './world';
@@ -67,6 +67,8 @@ export class TownView {
   private views = new Map<number, BView>();
   private roofMats = new Map<string, THREE.MeshStandardMaterial>();
   private roadsGroup = new THREE.Group();
+  private roadCanvas: HTMLCanvasElement | null = null;
+  private roadTex: THREE.CanvasTexture | null = null;
   private roadKey = '';
   private preview: THREE.Mesh | null = null;
   private ghost: THREE.Group | null = null;
@@ -287,12 +289,31 @@ export class TownView {
     const key = roads.map((r) => r.id).join(',');
     if (key === this.roadKey) return;
     this.roadKey = key;
-    for (const c of [...this.roadsGroup.children]) { this.roadsGroup.remove(c); (c as THREE.Mesh).geometry.dispose(); }
-    for (const r of roads) {
-      const m = new THREE.Mesh(ribbon(r.pts, 2.4, 0.03), roadMat);
-      m.receiveShadow = true;
-      this.roadsGroup.add(m);
+    // All roads are painted into one ground texture with round joins and caps: crossings and corners merge
+    // into a single surface instead of strips stacked on top of each other.
+    if (!this.roadCanvas) {
+      this.roadCanvas = document.createElement('canvas');
+      this.roadCanvas.width = this.roadCanvas.height = MAP_HALF * 2 * ROAD_PX;
+      this.roadTex = new THREE.CanvasTexture(this.roadCanvas);
+      this.roadTex.colorSpace = THREE.SRGBColorSpace;
+      this.roadTex.anisotropy = 4;
+      const mat = new THREE.MeshStandardMaterial({ map: this.roadTex, alphaTest: 0.5, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const plane = new THREE.Mesh(new THREE.PlaneGeometry(MAP_HALF * 2, MAP_HALF * 2), mat);
+      plane.rotation.x = -Math.PI / 2; plane.position.y = 0.03; plane.receiveShadow = true;
+      this.roadsGroup.add(plane);
     }
+    const c = this.roadCanvas.getContext('2d')!;
+    c.clearRect(0, 0, this.roadCanvas.width, this.roadCanvas.height);
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    const lines = roads.map((r) => smoothRoad(r.pts).map(([x, z]) => [(x + MAP_HALF) * ROAD_PX, (z + MAP_HALF) * ROAD_PX]));
+    const stroke = (w: number, color: string) => {
+      c.strokeStyle = color; c.lineWidth = w * ROAD_PX;
+      for (const l of lines) { c.beginPath(); l.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
+    };
+    stroke(2.9, '#6f5a42'); // worn edges first, under every road
+    stroke(2.3, '#8a7255');
+    stroke(0.9, '#937b5d'); // the trodden middle
+    this.roadTex!.needsUpdate = true;
   }
 
   showRoadPreview(pts: number[] | null) {
@@ -380,6 +401,17 @@ export class TownView {
 }
 
 /** Flat ribbon along a smoothed polyline. */
+const ROAD_PX = 10; // road texture pixels per metre
+/** A road's drawn line: the same centripetal curve the preview ribbon uses. */
+function smoothRoad(pts: number[]): [number, number][] {
+  const v3: THREE.Vector3[] = [];
+  for (let i = 0; i + 1 < pts.length; i += 2) v3.push(new THREE.Vector3(pts[i], 0, pts[i + 1]));
+  if (v3.length < 3) return v3.map((p) => [p.x, p.z]);
+  let len = 0;
+  for (let i = 1; i < v3.length; i++) len += v3[i].distanceTo(v3[i - 1]);
+  return new THREE.CatmullRomCurve3(v3, false, 'centripetal').getSpacedPoints(Math.max(2, Math.ceil(len / 0.8))).map((p) => [p.x, p.z]);
+}
+
 function ribbon(pts: number[], width: number, y: number) {
   const v3: THREE.Vector3[] = [];
   for (let i = 0; i + 1 < pts.length; i += 2) v3.push(new THREE.Vector3(pts[i], y, pts[i + 1]));
