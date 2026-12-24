@@ -133,6 +133,7 @@ export interface Building {
   graves?: Grave[]; // cemeteries
   /** Woodcutters: the stand of trees they fell and replant (woodland.ts). */
   stand?: StandTree[];
+  yard?: import('./yards').Yard; // houses: the family's backyard (yards.ts)
   rich?: number; // mines: how rich the ground under it is, 0..1 (geology.ts; set when placed)
   tally?: import('./production').GoodCount; // made this season (production.ts)
   lastTally?: import('./production').GoodCount; // made last season
@@ -309,6 +310,8 @@ export interface SimState {
   stage?: number; // 0 camp, 1 hamlet, 2 village, 3 town (progress.ts); old saves: 3
   lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
   market?: MarketState;
+  homeOwed?: Record<number, number>; // silver the store owes families for goods from their yards (yards.ts)
+  forgeWork?: Record<number, number>; // cottage forges: progress toward the next tool
   marketLast?: MarketReport;
   festival?: { tradition: number; mood: number; kept: number; until?: number }; // until: game time the town is gathered on the green // harvest festival: years kept running, mood glow (faith.ts)
   loans?: Loan[]; // debts between families (finance.ts)

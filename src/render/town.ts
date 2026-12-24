@@ -71,6 +71,7 @@ const fieldBankMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x4a3a28, 
 export interface BView {
   group: THREE.Group;
   body: THREE.Group;
+  yard?: string | null; // houses: the family's backyard, drawn behind the house (rebuilt when it changes)
   scaffold: THREE.LineSegments;
   sails?: THREE.Object3D;
   smoke?: THREE.Mesh[];
@@ -185,7 +186,7 @@ export class TownView {
       let v = this.views.get(b.id);
       const famColor = fams.find((f) => f.id === b.familyId)?.color ?? null;
       const owner = b.kind === 'house' && b.ownerId != null && b.ownerId !== b.familyId ? b.ownerId : null;
-      if (v && v.kind === 'house' && (v.fam !== b.familyId || (v.owner ?? null) !== owner)) { this.root.remove(v.group); this.views.delete(b.id); v = undefined; }
+      if (v && v.kind === 'house' && (v.fam !== b.familyId || (v.owner ?? null) !== owner || (v.yard ?? null) !== (b.yard ?? null))) { this.root.remove(v.group); this.views.delete(b.id); v = undefined; }
       if (!v) {
         v = this.makeBuilding(b, famColor);
         this.views.set(b.id, v);
@@ -288,7 +289,7 @@ export class TownView {
     const def = DEFS[b.kind];
     const w = def.w, d = def.d; // local (unrotated) size
     const owner = b.kind === 'house' && b.ownerId != null && b.ownerId !== b.familyId ? b.ownerId : null;
-    const view: BView = { group, body, scaffold: null!, kind: b.kind, fam: b.familyId, owner };
+    const view: BView = { group, body, scaffold: null!, kind: b.kind, fam: b.familyId, owner, yard: b.yard ?? null };
     const box = (sx: number, sy: number, sz: number, mat: THREE.Material, x = 0, y = sy / 2, z = 0) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
       m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; body.add(m); return m;

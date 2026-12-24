@@ -5,6 +5,7 @@
 // Every payment goes through pay(), rounded to 0.1 ◎, and is booked in s.ledger from the treasury's side,
 // so the ledger always adds up to the change in the treasury.
 import { propertySeason } from './property';
+import { payYards } from './yards';
 import { marketBuilt, marketDay, soldFine, soldVeg } from './market';
 import { financeSeason } from './finance';
 import { careSeason } from './care';
@@ -359,7 +360,8 @@ export function economySeason(sim: Sim, winterWood: number) {
     spendBy.set(f.id, household + comfort);
   }
   // With a market, families buy home wares at each other's stalls first; what's left buys goods from away as before.
-  const rest = market ? marketDay(sim, spendBy, budget, notes) : spendBy;
+  const yardPaid = payYards(sim, budget, notes);
+  const rest = market ? marketDay(sim, spendBy, Math.max(0, budget - yardPaid), notes) : spendBy;
   for (const f of s.families) f.garden = 0;
   for (const [id, spend] of rest) {
     const f = s.families.find((x) => x.id === id);

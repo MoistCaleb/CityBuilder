@@ -53,10 +53,10 @@ export function noteMade(sim: Sim, v: Villager, what: Made, n: number) {
 }
 
 /** A garden job: vegetables (as ever) and, from the gardener's craft, home wares. */
-export function noteGarden(sim: Sim, v: Villager) {
+export function noteGarden(sim: Sim, v: Villager, mult = 1) {
   const best = Math.max(0, ...Object.values(v.skills));
   const w = state(sim).wares;
-  w[v.familyId] = Math.min(12, (w[v.familyId] ?? 0) + WARES_PER_JOB * (0.5 + best / 100)); // a family can store only so much
+  w[v.familyId] = Math.min(12, (w[v.familyId] ?? 0) + WARES_PER_JOB * mult * (0.5 + best / 100)); // a family can store only so much
 }
 
 /** The ware a family's stall sells: from its best maker's trade. */

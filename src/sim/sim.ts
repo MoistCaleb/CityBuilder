@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { eveningChore, updateYards, workYard } from './yards';
 import { marketMorning, marketView, noteGarden, noteMade, planMarket } from './market';
 import { keepList, noteDay, woodShort } from './staffing';
 import { chopTree, growStands, pickTree, treeWorkSpot } from './woodland';
@@ -155,6 +156,7 @@ export class Sim {
     housingLoad(this);
     this.rebuildGrid();
     pathsLoad(this);
+    updateYards(this);
   }
 
   /** Post the whole state for the main thread to keep in localStorage. */
@@ -287,7 +289,7 @@ export class Sim {
     }
     // Each morning, people move to where work is needed (the Work list and idle workplaces).
     const day = Math.floor(s.t / DAY_SECS);
-    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
+    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); updateYards(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
@@ -379,6 +381,7 @@ export class Sim {
     if (v.job === 'envoy') { v.job = null; this.assignJobs(); return; }
     if (fireDuty(this, v)) return; // fire beats sleep, sickness aside
     if (v.sick > 0 || !this.isWorkHours() || striking(this, v) || commonsStriking(this, v)) {
+      if (!v.inside && home && !v.sick && eveningChore(this, v, home)) return; // a chore in the family's yard on the way in
       if (!v.inside && home) v.plan = [this.walkB(home), { t: 'enter' }];
       else v.plan = [{ t: 'wait', secs: 3 }];
       return;
@@ -554,7 +557,7 @@ export class Sim {
         s.flags.gardenWork = (s.flags.gardenWork as number) + 6;
         const fam = s.families.find((f) => f.id === v.familyId);
         if (fam) fam.garden += 6 / 25; // the family's own vegetables, sold on market day
-        noteGarden(this, v); // and home wares from their craft
+        { const home = this.bById(v.homeId); noteGarden(this, v, home && home.kind === 'house' ? workYard(this, v, home) : 1); } // the family's backyard, and home wares from their craft
         break;
       }
         break;
@@ -774,6 +777,7 @@ export class Sim {
       st.notes.push(`Gardens gave ${veg} vegetables.`);
     }
     s.flags.gardenWork = 0;
+    updateYards(this);
     let cold = false, winterWood = 0;
     if (season === 3) {
       const need = houses.length * WINTER_WOOD_PER_HOUSE;

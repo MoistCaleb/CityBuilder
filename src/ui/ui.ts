@@ -5,6 +5,11 @@ import { BUILD_GROUPS, DEFS, DAY_SECS, DAYS_PER_SEASON, FIELD, SEASON_SECS, SEAS
 import { moodLabel } from '../sim/sim';
 import { industryBuildingLines, industryTopItem, toolLine } from './industryUi';
 import { serviceBuildingLines } from './serviceUi';
+import { YARD_LABEL } from '../sim/yards';
+const YARD_HINT: Record<string, string> = {
+  garden: 'more vegetables', pen: 'eggs and cheese for the table', oven: 'bakes the town\'s flour into bread at home', forge: 'makes tools from the town\'s iron',
+  brew: 'ale and malt to sell', herbs: 'salves and simples to sell', joinery: 'stools and pails to sell', woodpile: 'splits firewood for the store',
+};
 import type { StewardAct, StewardIssue, Building, Card, Kind, PersonRef, PolicyKey, Trade, TradeGood, UIState, VillagerView, WorkJob, Zone } from '../sim/types';
 import { economyBuildingLines, economyTopItem, wageLine } from './economyUi';
 import { glyphs, icon, kindIcon, TITLE_ART } from './icons';
@@ -476,6 +481,12 @@ export class UI {
       const owner = b.ownerId != null ? s.families.find((f) => f.id === b.ownerId) : undefined;
       lines.push(`<span class="dim">Owned by ${owner ? `the ${owner.name}s` : 'the town'}${b.familyId != null && b.familyId !== b.ownerId ? ' · rent 2 ◎ a season' : ''}</span>`);
       if (people.length) lines.push(people.map(name).join(', '));
+      if (b.yard && fam) {
+        const yd = YARD_HINT[b.yard];
+        const tenders = people.filter((v) => v.job === 'gardener' && v.age >= 14).map((v) => v.name.split(' ')[0]);
+        lines.push(`Backyard: <b>${YARD_LABEL[b.yard]}</b> <span class="dim">— ${yd}</span>`);
+        lines.push(tenders.length ? `<span class="dim">Kept by ${tenders.join(', ')}</span>` : '<span class="dim">Nobody at home to keep it: everyone has a job</span>');
+      }
       if (workers.length) lines.push('Grinding by hand: ' + workers.map((v) => v.name.split(' ')[0]).join(', '));
     }
     if (b.kind === 'bakehouse') lines.push(`Flour ${b.inp.flour} · Wood ${b.inp.wood} → Bread ${b.out.bread[0]}·${b.out.bread[1]}·${b.out.bread[2]}`);

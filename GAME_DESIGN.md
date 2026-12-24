@@ -352,6 +352,11 @@ Trade-only goods give diplomacy a reason to exist: some things the town can neve
 - **Big, dangerous or shared work is player-built only**: mining, smelting, brick and lime kilns, mills beyond the hand quern, tanning, dyeing, glass, the scriptorium.
 - Early game runs mostly on backyards; player buildings take over volume later (11.7). Families who run a key player building gain political weight.
 
+**Built: backyards [DECIDED 2026-12-24]** (src/sim/yards.ts)
+- Every house keeps its kitchen garden; the far end of it becomes the family's **yard**, by the trade most of its adults are skilled in (the family's trade if none): farming → **pen** (hens, a pig: eggs and cheese eaten like vegetables), baking → **home oven** (the town's flour → bread at the bakehouse's rate, the family's quality), smithing → **cottage forge** (a tool every four jobs from the town's iron), milling → **brewing shed**, healing → **herb plot**, building → **joiner's bench** (these three make more and better home wares), woodcutting → **chopping block** (firewood), anyone else → a bigger vegetable garden. Drawn behind the house; the house panel says what it is and who keeps it.
+- **Who works it:** the family's gardeners (the old, adults without a job) all day, and every adult does **one chore on the way home at dusk**. So a busy town still runs its yards, a little.
+- **Pay:** the store pays the family about a third of the plain price for the bread, tools and firewood its yard puts in (net of flour and iron), from silver it can spare, at the season's end. Fine bread and good tools from a yard are sold at the family's market stall like any others: this is how a master's skill becomes the family's wealth ("the Ashford forge").
+
 #### 11.9.2 Quality rules
 - Raw goods have no quality. Crafted goods are crude, fine or masterwork.
 - **Output quality = the worker's skill, capped at one tier above the worst input** (raw inputs count as fine). Crude flour can't make masterwork bread, so quality runs through the whole chain.
