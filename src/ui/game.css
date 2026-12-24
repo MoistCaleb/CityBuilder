@@ -483,3 +483,5 @@ body.ledgeropen #herald { visibility: hidden; }
 #checkin .ci-report[open] summary::after { content: '▴'; }
 #checkin .ci-report summary h2 { margin: 0; }
 #ledger .keepcopy .btns { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+
+#top .menu { flex-shrink: 0; min-height: 30px; min-width: 32px; padding: 0 5px; border: 1px solid var(--rule); border-radius: 3px; background: transparent; margin-right: 2px; }

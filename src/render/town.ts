@@ -137,7 +137,10 @@ export class TownView {
   private villagerFam = new Map<number, number>();
   /** Current interpolated positions by villager id (for picking and following). */
   readonly positions = new Map<number, THREE.Vector3>();
-  selected: number | null = null;
+  private sel: number | null = null;
+  /** The villager with the selection ring (null: none; the ring hides at once, not at the next frame). */
+  get selected() { return this.sel; }
+  set selected(id: number | null) { this.sel = id; if (id == null) this.ring.visible = false; }
 
   constructor(scene: THREE.Scene, private onNewBuilding: (b: Building) => void) {
     scene.add(this.root, this.roadsGroup);
@@ -618,7 +621,7 @@ export class TownView {
       n++;
     }
     for (const id of [...this.positions.keys()]) if (!seen.has(id)) this.positions.delete(id);
-    if (this.selected != null && !seen.has(this.selected)) this.ring.visible = false;
+    if (this.selected == null || !seen.has(this.selected)) this.ring.visible = false;
     this.carts.count = carts; this.carts.instanceMatrix.needsUpdate = true;
     this.loads.forEach((m, i) => { m.count = loadN[i]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
     this.people.end();

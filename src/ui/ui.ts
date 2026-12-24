@@ -258,7 +258,7 @@ export class UI {
   private doAct(a: StewardAct) {
     if (a.kind === 'build') { this.buildGroup = -1; this.h.build(a.what); }
     else if (a.kind === 'tab') this.openLedger(a.tab);
-    else if (a.kind === 'trade') this.openLedger('east');
+    else if (a.kind === 'trade' || a.kind === 'region') this.openLedger('east');
     else if (a.kind === 'building') this.h.look(a.id);
     else if (a.kind === 'zone') { this.buildGroup = -1; this.h.zone(); }
     else if (a.kind === 'keep') this.h.keepOne(a.job, true);
@@ -319,7 +319,7 @@ export class UI {
       `<button class="stk${n < lowAt ? ' low' : ''}" data-act="tip" data-tip="${tip}">${icon(ic)}${Math.floor(n)}</button>`;
     const face = s.mood >= 55 ? 'happy' : s.mood >= 40 ? 'content' : 'sad';
     const unrest = s.unrest.stage >= 1 ? `<span class="alarm" title="The commons">${icon('unrest')}</span>` : '';
-    this.set('top', `<div class="date">${icon(night ? 'moon' : 'sun')}<span class="when">${SEASONS[s.season % 4]}</span><span class="yr">Year ${Math.floor(s.season / 4) + 1}</span><span class="pips" title="Day ${day} of ${DAYS_PER_SEASON}">${pips}</span></div>
+    this.set('top', `<button class="menu" data-act="totitle" title="Menu: save and go to the title (continue, new town, save or load a file)" aria-label="Menu"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="date">${icon(night ? 'moon' : 'sun')}<span class="when">${SEASONS[s.season % 4]}</span><span class="yr">Year ${Math.floor(s.season / 4) + 1}</span><span class="pips" title="Day ${day} of ${DAYS_PER_SEASON}">${pips}</span></div>
       <div class="seg">${sp(0, icon('pause'), 'Pause')}${sp(1, '1×', 'Normal speed')}${sp(2, '2×', 'Fast')}${sp(4, '4×', 'Faster')}${sp(8, '8×', 'Fastest')}<button data-act="skip" class="${s.skipping ? 'on' : ''}" title="Skip ahead to the next event">${icon('skip')}</button></div>
       <div class="stocks">
         ${stk('wheat', st.wheat, 10, `Wheat: ${Math.floor(st.wheat)}. Milled into flour.`)}
@@ -337,7 +337,7 @@ export class UI {
     const st = s.steward;
     // The fix button: an icon for what it opens and one short word, so the line of text keeps the room.
     const ACT: (a: StewardAct) => [string, string] = (a) => a.kind === 'zone' ? [icon('zone', 'sm'), 'Zone'] : a.kind === 'build' ? [kindIcon(a.what, 'sm'), 'Build']
-      : a.kind === 'trade' ? [icon('east', 'sm'), 'Trade'] : a.kind === 'building' ? [icon('eye', 'sm'), 'Show']
+      : a.kind === 'trade' ? [icon('east', 'sm'), 'Trade'] : a.kind === 'region' ? [icon('east', 'sm'), 'Region'] : a.kind === 'building' ? [icon('eye', 'sm'), 'Show']
       : a.kind === 'keep' ? [icon('work', 'sm'), 'Keep 1'] : a.kind === 'jobtop' ? [icon('up', 'sm'), 'To top']
       : ({ work: [icon('work', 'sm'), 'Work'], laws: [icon('laws', 'sm'), 'Laws'], money: [icon('coins', 'sm'), 'Money'], fam: [icon('family', 'sm'), 'Families'] } as const)[a.tab] as [string, string];
     const fix = (id: string, a: StewardAct | undefined) => {

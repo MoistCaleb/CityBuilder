@@ -389,6 +389,7 @@ function frame(now: number) {
   }
   layers.update(now);
   town.cullGrass(world.camera, world.controls.target);
+  if (town.selected != null && ui.selVillager !== town.selected) town.selected = null; // the card closed some other way
   // Zones show on their layer, while drawing or editing one, while placing a house, or while one is selected.
   zones.group.visible = layersUi.shown === 'zones' || mode.kind === 'zone' || (mode.kind === 'place' && mode.what === 'house') || zones.selected != null;
   if (!checkin.open) world.renderer.render(world.scene, world.camera); // folded: the check-in covers the map, save the battery

@@ -259,6 +259,31 @@ export interface Loan { lender: number; borrower: number; owed: number; late: nu
 
 export type GovType = 'chieftain' | 'lord' | 'council' | 'commune' | 'tyrant' | 'guild' | 'oligarchy' | 'assembly' | 'elected' | 'theocracy';
 
+// ---- the region (region.ts): neighbouring towns, envoys, pacts
+export type TownId = 'eastmere' | 'wulfstead' | 'brackwater' | 'coldridge';
+export type EnvoyAim = 'gift' | 'trade' | 'marriage' | 'defence' | 'tribute';
+export interface Ruler { name: string; female: boolean; age: number; traits: string[]; since: number }
+export interface Neighbour {
+  id: TownId; name: string; dir: string; x: number; y: number; days: number;
+  gov: GovType; leader: Ruler; heir: Ruler | null; families: string[];
+  pop: number; food: number; wealth: number; unrest: number;
+  opinion: number; grudge: number;
+  /** Pacts: the season each runs to (marriage: while it holds); tribute: ◎ a season, + paid to us, − paid by us. */
+  pacts: { trade?: number; marriage?: boolean; defence?: number; tribute?: number; tributeTo?: number };
+  plan: { kind: 'war' | 'demand'; due: number } | null;
+  news: string[];
+}
+export interface Envoy { town: TownId; aim: EnvoyAim; who: number; phase: 'out' | 'held' | 'back'; result?: string; heldSince?: number }
+export interface RegionState { towns: Neighbour[]; envoys: Envoy[]; lastGift?: Partial<Record<TownId, number>> }
+export interface AimView { aim: EnvoyAim; label: string; ok: boolean; why: string; odds?: string }
+export interface NeighbourView {
+  id: TownId; name: string; dir: string; x: number; y: number; days: number;
+  gov: string; title: string; leader: Ruler; heir: Ruler | null; families: string[];
+  pop: number; soldiers: number; food: string; mood: string; opinion: number; attitude: string;
+  pacts: string[]; plan: string | null; envoy: string | null; news: string[]; aims: AimView[];
+}
+export interface RegionView { towns: NeighbourView[]; levy: number; envoys: { id: number; name: string; traits: string[]; score: number }[] }
+
 export interface Request {
   need: number;
   reward: 'tools' | 'seed' | 'family';
@@ -303,6 +328,7 @@ export interface SimState {
   stock: Stock;
   chronicle: Entry[];
   east: { opinion: number; request: Request | null; married: string | null };
+  region?: RegionState;
   flags: Record<string, number | boolean | string>;
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
   gov?: { type: GovType; since: number; pending?: { key: PolicyKey; value: string; season: number }; lordHead?: number }; // government (gov.ts)
@@ -369,6 +395,7 @@ export type ToSim =
   | { type: 'trade'; good: TradeGood; qty: number } // adds to (or with qty 0 clears) the standing order for a good
   | { type: 'policy'; key: PolicyKey; value: string }
   | { type: 'gov'; act: 'calm' | 'council' | 'assembly' }
+  | { type: 'envoy'; town: TownId; aim: EnvoyAim; who: number }
   | { type: 'newGame' };
 
 export interface VillagerView {
@@ -460,6 +487,7 @@ export interface UIState {
   roads: Road[];
   chronicle: Entry[];
   east: SimState['east'];
+  region?: RegionView;
   workers: Record<number, number[]>; // building id -> villager ids
   progress: Record<number, number>; // building id -> current work step progress 0..1
   canSend: boolean;
@@ -510,6 +538,7 @@ export type StewardAct =
   | { kind: 'build'; what: Kind }
   | { kind: 'tab'; tab: 'work' | 'laws' | 'money' | 'fam' }
   | { kind: 'trade' }
+  | { kind: 'region'; town?: TownId }
   | { kind: 'building'; id: number }
   | { kind: 'zone' } // open the housing-zone tool (UI team handles it)
   | { kind: 'keep'; job: WorkJob } // always keep one worker in this job
