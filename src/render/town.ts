@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 const mergeGeos = (g: THREE.BufferGeometry[]) => mergeGeometries(g.map((x) => x.toNonIndexed()))!;
 import { PATH_OFF_BYTE, PATH_ON_BYTE, ROAD_BYTE } from '../sim/paths';
 import { makeIndustryMesh, updateIndustryMesh } from './industryMeshes';
+import { makeHouse } from './houses';
 import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
 
 const MAX_VILLAGERS = 400;
@@ -295,25 +296,19 @@ export class TownView {
 
     switch (b.kind) {
       case 'house': {
-        box(w - 1.2, 2.5, d - 1.6, wallMat);
-        roof(w - 0.9, d - 1.3, 2.2, 2.5, famColor ? this.roofMat(famColor) : thatchMat);
-        doorAt(1.5);
-        const garden = new THREE.Mesh(new THREE.PlaneGeometry(w - 1, 1.6), gardenMat);
-        garden.rotation.x = -Math.PI / 2; garden.position.set(0, 0.03, -d / 2 + 0.6); garden.receiveShadow = true;
-        body.add(garden);
-        // A chimney, and its smoke (lit in syncBuildings).
-        const cx = (w - 1.2) / 2 - 0.55;
-        box(0.5, 1.6, 0.5, wallDarkMat, cx, 3.5, -0.5);
-        view.smoke = []; view.smokeY = 4.4;
+        // The kit-built cottage (houses.ts): varies by id; the family shows on its door, shutters, wash and ridge.
+        const out = makeHouse(b, body, famColor);
+        const [cx, cy, cz] = out.smoke;
+        view.smoke = []; view.smokeY = cy;
         for (let i = 0; i < 3; i++) {
           const s = new THREE.Mesh(new THREE.SphereGeometry(0.3, 6, 5), smokeMat.clone());
-          s.position.set(cx, 4.4, -0.5); s.visible = false; body.add(s); view.smoke.push(s);
+          s.position.set(cx, cy, cz); s.visible = false; body.add(s); view.smoke.push(s);
         }
-        // Let to tenants: the landlord's pennant by the door.
+        // Let to tenants: the landlord's pennant at the front corner of the plot.
         if (owner != null && this.famHex.has(owner)) {
-          box(0.08, 2.6, 0.08, woodMat, -(w - 1.2) / 2 - 0.25, 1.3, d / 2 - 0.5);
+          box(0.08, 2.6, 0.08, woodMat, -w / 2 + 0.3, 1.3, d / 2 - 0.3);
           const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.5), new THREE.MeshStandardMaterial({ color: this.famHex.get(owner)!, side: THREE.DoubleSide, roughness: 0.9 }));
-          flag.position.set(-(w - 1.2) / 2 - 0.25 + 0.4, 2.3, d / 2 - 0.5); flag.castShadow = true; body.add(flag);
+          flag.position.set(-w / 2 + 0.7, 2.3, d / 2 - 0.3); flag.castShadow = true; body.add(flag);
         }
         break;
       }

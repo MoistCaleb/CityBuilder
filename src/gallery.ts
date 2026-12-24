@@ -16,10 +16,10 @@ const COLS = 6, GAP = 20;
 const pos = (i: number): [number, number] => [((i % COLS) - (COLS - 1) / 2) * GAP, (Math.floor(i / COLS) - 1) * GAP];
 const rows = Math.ceil(KINDS.length / COLS);
 const span = (COLS + 1) * GAP / 2;
-const world = createWorld(canvas, (x, z) => Math.abs(x) < span && z > -2 * GAP && z < (rows - 0.5) * GAP);
+const world = createWorld(canvas, (x, z) => Math.abs(x) < span && z > -2 * GAP && z < (rows + 0.5) * GAP);
 const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
 
-const fams: Family[] = [{ id: 1, name: 'Cobb', color: '#b04a32' } as Family, { id: 2, name: 'Fenwick', color: '#3a5f9a' } as Family];
+const fams: Family[] = [['Cobb', '#b04a32'], ['Fenwick', '#3a5f9a'], ['Harrow', '#c9a227'], ['Thorne', '#4f7a3a'], ['Ashford', '#8a4f8f'], ['Webb', '#3f8f8a']].map(([name, color], i) => ({ id: i + 1, name, color }) as Family);
 const blds: Building[] = KINDS.map((kind, i) => {
   const [x, z] = pos(i);
   return {
@@ -29,14 +29,22 @@ const blds: Building[] = KINDS.map((kind, i) => {
   } as unknown as Building;
 });
 
-const opt = { season: 1, time: 0.45, building: false, working: true, fire: false, families: true };
+// A row of houses, to see how they vary (each id gives a different cottage) and how family colours read.
+const HOUSE_ROW = rows * GAP - GAP + 4;
+for (let i = 0; i < 6; i++) {
+  const b = structuredClone(blds[0]);
+  b.id = 100 + i * 13; b.x = (i - 2.5) * 8; b.z = HOUSE_ROW; b.name = `House ${i + 1}`;
+  (b as unknown as { famIdx: number }).famIdx = i + 1;
+  blds.push(b);
+}
+const opt = { close: false, season: 1, time: 0.45, building: false, working: true, fire: false, families: true };
 const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 const TIMES: [string, number][] = [['Morning', 0.3], ['Noon', 0.45], ['Dusk', 0.72], ['Night', 0.9]];
 const bar = document.getElementById('gbar')!;
 function drawBar() {
   const btn = (label: string, on: boolean, act: string) => `<button class="${on ? 'on' : ''}" data-a="${act}">${label}</button>`;
   bar.innerHTML = `<b>Buildings</b>${SEASONS.map((s, i) => btn(s, opt.season === i, `s${i}`)).join('')}<span style="width:8px"></span>${TIMES.map(([n, t]) => btn(n, opt.time === t, `t${t}`)).join('')}<span style="width:8px"></span>`
-    + btn('Going up', opt.building, 'building') + btn('Working', opt.working, 'working') + btn('On fire', opt.fire, 'fire') + btn('Family roofs', opt.families, 'families');
+    + btn('Close up', opt.close, 'close') + btn('Going up', opt.building, 'building') + btn('Working', opt.working, 'working') + btn('On fire', opt.fire, 'fire') + btn('Family roofs', opt.families, 'families');
 }
 bar.addEventListener('click', (e) => {
   const a = (e.target as HTMLElement).closest('button')?.dataset.a;
@@ -44,6 +52,10 @@ bar.addEventListener('click', (e) => {
   if (a[0] === 's') opt.season = Number(a.slice(1));
   else if (a[0] === 't') opt.time = Number(a.slice(1));
   else (opt as unknown as Record<string, boolean>)[a] = !(opt as unknown as Record<string, boolean>)[a];
+  if (a === 'close') {
+    if (opt.close) { world.controls.target.set(0, 1.5, HOUSE_ROW); world.camera.position.set(10, 16, HOUSE_ROW + 24); }
+    else { world.controls.target.set(0, 0, midZ); world.camera.position.set(0, 105, midZ + 78); }
+  }
   drawBar();
 });
 drawBar();
@@ -72,8 +84,9 @@ function frame(now: number) {
   for (const b of blds) {
     b.built = opt.building ? 0.45 : 1;
     b.lastWork = opt.working ? t : -99;
-    b.familyId = opt.families && (b.kind === 'house' || b.kind === 'bakehouse') ? 1 : null;
-    b.ownerId = opt.families && b.kind === 'house' ? 2 : null;
+    const fi = (b as unknown as { famIdx?: number }).famIdx;
+    b.familyId = opt.families && (b.kind === 'house' || b.kind === 'bakehouse') ? (fi ?? 1) : null;
+    b.ownerId = opt.families && b.kind === 'house' && !fi ? 2 : null;
   }
   town.hearths = { lived: new Set(blds.map((b) => b.id)), cold: false };
   town.fires = new Map(opt.fire ? blds.filter((b) => !['field', 'well', 'cemetery', 'green', 'camp', 'diggings', 'silvermine'].includes(b.kind)).map((b) => [b.id, 0.6]) : []);

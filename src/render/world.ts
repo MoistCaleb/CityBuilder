@@ -4,8 +4,10 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 
 export const snowUniform = { value: 0 };
 
-/** Adds snow that settles on upward-facing surfaces (shared uniform). */
-export function withSnow<T extends THREE.MeshStandardMaterial>(m: T): T {
+/** Adds snow that settles on upward-facing surfaces (shared uniform). `bias` lets it lie on steeper slopes (thatch). */
+export function withSnow<T extends THREE.MeshStandardMaterial>(m: T, bias = 0): T {
+  const b = bias.toFixed(2);
+  m.customProgramCacheKey = () => `snow${b}`; // the shader text differs by bias, so programs must not be shared across it
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uSnow = snowUniform;
     shader.vertexShader = 'varying float vSnowUp;\nvarying vec2 vSnowXZ;\n' +
@@ -16,7 +18,7 @@ export function withSnow<T extends THREE.MeshStandardMaterial>(m: T): T {
           snowN = mat3(instanceMatrix) * snowN;
           snowWP = instanceMatrix * snowWP;
         #endif
-        vSnowUp = normalize(mat3(modelMatrix) * snowN).y;
+        vSnowUp = normalize(mat3(modelMatrix) * snowN).y + ${b};
         vSnowXZ = (modelMatrix * snowWP).xz;`);
     shader.fragmentShader = `uniform float uSnow;
       varying float vSnowUp;
