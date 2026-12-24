@@ -86,7 +86,7 @@ export function pathsStep(sim: Sim, v: Villager, x0: number, z0: number) {
 }
 const SIDE = 0.25;
 function wearCell(g: Sim['grid'], k: number, d: number) {
-  if (k < 0 || k >= N * N || g.block[k] || g.field[k] || g.road[k]) return;
+  if (k < 0 || k >= N * N || g.block[k] || g.field[k] || g.road[k] || (g.water[k] && g.water[k] !== 4)) return; // no path is worn across the river (but along its bank, yes)
   const w = g.wear[k] + d;
   g.wear[k] = w > WEAR.WMAX ? WEAR.WMAX : w;
 }

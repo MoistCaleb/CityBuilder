@@ -9,6 +9,7 @@ import '@fontsource/alegreya-sans/latin-500.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import { DAY_SECS, DEFS, MAP_HALF, SEASON_SECS, START_ROADS, ROT_STEP, feetOverlap, footprint, insideFoot, isQuarter, snapRot, sunT, toLocalAt, toWorldAt } from './sim/data';
 import { segDist } from './sim/grid';
+import { footOnWater } from './sim/terrain';
 import type { FromSim, Kind, ToSim, UIState } from './sim/types';
 import { createWorld } from './render/world';
 import { TownView } from './render/town';
@@ -310,6 +311,7 @@ function placementOk(kind: Kind, x: number, z: number, rot: number) {
   const [w, d] = footprint(kind, rot);
   if (Math.abs(x) + w / 2 > MAP_HALF - 2 || Math.abs(z) + d / 2 > MAP_HALF - 2) return false;
   if (state.stock.wood < DEFS[kind].cost) return false;
+  if (footOnWater(x, z, DEFS[kind].w, DEFS[kind].d, rot)) return false; // not in the river or on its bank
   // Quarter-turned neighbours fit flush; anything at an angle keeps half a metre clear (the grid rounds diagonals outward).
   // Not on a road (sampled along each road every metre).
   for (const r of state.roads.slice(0, 1)) { // only the road east blocks building; paths and worn roads reroute instead

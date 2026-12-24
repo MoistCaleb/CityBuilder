@@ -1,6 +1,7 @@
 // 1 m navigation grid with A*. Roads are fast, fields are slow, buildings block.
 // Desire paths (paths.ts) add a wear layer: trodden cells are a little faster, heavily worn ones walk like a road.
 import { MAP_HALF, WALK } from './data';
+import { waterMask } from './terrain';
 
 export const N = MAP_HALF * 2;
 const ROAD_HALF_WIDTH = 1.3;
@@ -15,6 +16,8 @@ export class Grid {
   wear = new Float32Array(N * N);
   /** Desire-path level per cell (paths.ts, with hysteresis): 0 grass, 1 trodden path, 2 worn road. */
   trail = new Uint8Array(N * N);
+  /** The river (terrain.ts waterCode, fixed): 0 dry, 1 water (nobody walks there), 2 the ford (slow), 3 a bridge, 4 the bank. Nothing is built on any of it. */
+  readonly water = waterMask();
   private g = new Float32Array(N * N);
   private stamp = new Uint32Array(N * N);
   private closed = new Uint32Array(N * N);
@@ -52,7 +55,7 @@ export class Grid {
     if (Math.abs(rot - Math.round(rot)) < 1e-6) { const odd = Math.round(rot) % 2 !== 0; return this.rectFree(cx, cz, odd ? d : w, odd ? w : d); }
     const r = Math.hypot(w, d) / 2;
     if (Math.abs(cx) + r > MAP_HALF - 2 || Math.abs(cz) + r > MAP_HALF - 2) return false;
-    return this.eachFootCell(cx, cz, w, d, rot, (k) => !this.block[k] && !this.field[k] && !this.fixed[k]);
+    return this.eachFootCell(cx, cz, w, d, rot, (k) => !this.block[k] && !this.field[k] && !this.fixed[k] && !this.water[k]);
   }
   /** Visit cells whose centre lies in the rotated rectangle (grown a little so diagonal walls stay solid); stops if fn returns false. */
   private eachFootCell(cx: number, cz: number, w: number, d: number, rot: number, fn: (k: number) => boolean) {
@@ -69,7 +72,7 @@ export class Grid {
     const i0 = this.cell(cx - w / 2 + 0.01), i1 = this.cell(cx + w / 2 - 0.01);
     const j0 = this.cell(cz - d / 2 + 0.01), j1 = this.cell(cz + d / 2 - 0.01);
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      if (this.block[j * N + i] || this.field[j * N + i] || this.fixed[j * N + i]) return false;
+      if (this.block[j * N + i] || this.field[j * N + i] || this.fixed[j * N + i] || this.water[j * N + i]) return false;
     }
     return true;
   }
@@ -88,7 +91,16 @@ export class Grid {
 
   /** A* from (sx,sz) to (tx,tz). Returns flat x,z waypoints ending at the target. */
   findPath(sx: number, sz: number, tx: number, tz: number): number[] {
-    const si = this.cell(sx), sj = this.cell(sz), ti = this.cell(tx), tj = this.cell(tz);
+    let ti = this.cell(tx), tj = this.cell(tz);
+    if (this.water[tj * N + ti] === 1) { // a spot picked in the river (a stroll, a wander): stop on the nearest dry bank
+      const dry = this.nearestDry(ti, tj);
+      if (dry >= 0) { ti = dry % N; tj = (dry / N) | 0; tx = this.center(ti); tz = this.center(tj); }
+    }
+    const si = this.cell(sx), sj = this.cell(sz);
+    if (this.water[sj * N + si] === 1) { // somehow in the river (an old save's house, a push): wade out to the nearest bank first
+      const dry = this.nearestDry(si, sj);
+      if (dry >= 0) { const bx = this.center(dry % N), bz = this.center((dry / N) | 0); return [bx, bz, ...this.findPath(bx, bz, tx, tz)]; }
+    }
     const start = sj * N + si, goal = tj * N + ti;
     if (start === goal) return [tx, tz];
     const gen = ++this.gen;
@@ -113,8 +125,8 @@ export class Grid {
         const ni = ci + di, nj = cj + dj;
         if (ni < 0 || nj < 0 || ni >= N || nj >= N) continue;
         const nk = nj * N + ni;
-        if (this.block[nk] && nk !== goal) continue;
-        if (di && dj && ((this.block[cj * N + ni] && cj * N + ni !== goal) || (this.block[nj * N + ci] && nj * N + ci !== goal))) continue;
+        if ((this.block[nk] && nk !== goal) || this.water[nk] === 1) continue;
+        if (di && dj && ((this.block[cj * N + ni] && cj * N + ni !== goal) || (this.block[nj * N + ci] && nj * N + ci !== goal) || this.water[cj * N + ni] === 1 || this.water[nj * N + ci] === 1)) continue;
         const dist = di && dj ? Math.SQRT2 : 1;
         const ng = this.g[cur] + dist * 2 / (cs + this.cellSpeed(nk));
         if (this.stamp[nk] !== gen || ng < this.g[nk]) {
@@ -127,7 +139,7 @@ export class Grid {
         }
       }
     }
-    if (!found) return [tx, tz];
+    if (!found) return this.crossesWater(sx, sz, tx, tz) ? [sx, sz] : [tx, tz]; // no way round: never straight through the river
     const cells: number[] = [];
     for (let k = this.came[goal]; k !== -1 && k !== start; k = this.came[k]) cells.push(k);
     cells.reverse();
@@ -145,7 +157,25 @@ export class Grid {
     return out;
   }
 
+  /** Does the straight line from a to b cross river cells? */
+  crossesWater(ax: number, az: number, bx: number, bz: number) {
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) * 2);
+    for (let i = 0; i <= n; i++) { const t = n ? i / n : 0; if (this.water[this.cell(az + (bz - az) * t) * N + this.cell(ax + (bx - ax) * t)] === 1) return true; }
+    return false;
+  }
+  /** The nearest cell that isn't river, searching outward in rings (−1 if none within 12 m). */
+  nearestDry(ci: number, cj: number) {
+    for (let r = 1; r <= 12; r++) for (let dj = -r; dj <= r; dj++) for (let di = -r; di <= r; di++) {
+      if (Math.max(Math.abs(di), Math.abs(dj)) !== r) continue;
+      const i = ci + di, j = cj + dj;
+      if (i >= 0 && j >= 0 && i < N && j < N && this.water[j * N + i] !== 1) return j * N + i;
+    }
+    return -1;
+  }
+
   cellSpeed(k: number) {
+    const w = this.water[k];
+    if (w && w !== 4) return w === 3 ? WALK.road : WALK.field * 0.6; // the bridge; wading the ford (or out of the river)
     if (this.road[k]) return WALK.road;
     if (this.field[k]) return WALK.field;
     const t = this.trail[k];
