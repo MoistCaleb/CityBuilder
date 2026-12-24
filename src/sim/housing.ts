@@ -50,7 +50,7 @@ const SMOKE_TRADES = ['smith', 'smelter', 'burner'];
 /** Buildings a family's trade wants to be near. */
 const TRADE_KINDS: Record<string, Kind[]> = {
   baker: ['bakehouse', 'mill'], miller: ['mill', 'field'], farmer: ['field'], woodcutter: ['woodcutter'], builder: [],
-  smith: ['smithy', 'bloomery'], smelter: ['bloomery', 'charcoal'], burner: ['charcoal'], digger: ['diggings'],
+  smith: ['smithy', 'bloomery'], smelter: ['bloomery', 'charcoal'], burner: ['charcoal'], digger: ['diggings'], brewer: ['brewhouse'], taverner: ['tavern'],
   miner: ['silvermine'], healer: ['healer'], priest: ['chapel'], gravedigger: ['cemetery'],
 };
 const KIND_WORDS: Partial<Record<Kind, string>> = {

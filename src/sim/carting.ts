@@ -4,6 +4,7 @@
 // waiting too long for a delivery fetches for itself, so carters only ever speed things up.
 //
 // Also here: the time book for the Goods page (how a workshop's workers spent their time: working, fetching, waiting).
+import { BREW } from './tavern';
 import { BAKE, CARRY_MAX, MILL } from './data';
 import { BURN, FORGE, REFINE, SMELT, woodKeep } from './industry';
 import type { Sim } from './sim';
@@ -28,8 +29,9 @@ const inputs = (): Partial<Record<Kind, [InGood, number][]>> => ({ // a function
   bloomery: [['ore', SMELT.ore], ['charcoal', SMELT.charcoal]],
   smithy: [['iron', FORGE.iron], ['wood', FORGE.wood]],
   silvermine: [['charcoal', REFINE.charcoal]],
+  brewhouse: [['wheat', BREW.wheat]],
 });
-export const CARTED: Kind[] = ['mill', 'bakehouse', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'diggings'];
+export const CARTED: Kind[] = ['mill', 'bakehouse', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'diggings', 'brewhouse'];
 const BATCHES = 8; // a carter tops a workshop up to eight batches of each input (a cart's worth)
 
 const sum3 = (a?: number[]) => (a ? a[0] + a[1] + a[2] : 0);

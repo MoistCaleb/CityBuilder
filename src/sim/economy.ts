@@ -33,10 +33,10 @@ export const APPRENTICE_SHARE = 1 / 3;
 /** Skill used for jobs without a trade (diggers, burners, gravediggers). */
 const PLAIN_SKILL = 40;
 /** Jobs the treasury pays for (gardeners, children, envoys and traders earn nothing here). */
-const PAID_JOBS: Job[] = ['baker', 'miller', 'farmer', 'woodcutter', 'builder', 'digger', 'burner', 'smelter', 'smith', 'gravedigger', 'healer', 'miner']; // the priest lives on offerings (faith.ts)
+const PAID_JOBS: Job[] = ['baker', 'miller', 'farmer', 'woodcutter', 'builder', 'digger', 'burner', 'smelter', 'smith', 'gravedigger', 'healer', 'miner', 'brewer', 'taverner']; // the priest lives on offerings (faith.ts)
 const JOB_PLURAL: Partial<Record<Job, string>> = {
   baker: 'bakers', miller: 'millers', farmer: 'farmers', woodcutter: 'woodcutters', builder: 'builders', digger: 'ore diggers',
-  burner: 'charcoal burners', smelter: 'smelters', smith: 'smiths', gravedigger: 'gravediggers', healer: 'healers', miner: 'silver miners',
+  burner: 'charcoal burners', smelter: 'smelters', smith: 'smiths', gravedigger: 'gravediggers', healer: 'healers', miner: 'silver miners', brewer: 'brewers', taverner: 'taverners',
 };
 /** Poor relief: silver alms per member of a poor family, each season (the law's real cost). */
 const ALMS_PER_HEAD = 1.5;
@@ -88,7 +88,7 @@ const setIds = (s: Sim['s'], k: string, set: Iterable<number>) => { s.flags[k] =
  * Moves silver between a family and the treasury. amount > 0: the family pays the treasury; < 0: the treasury pays the family.
  * Never more than the payer has. Returns what actually moved (signed like amount).
  */
-function pay(sim: Sim, f: Family, amount: number, line: keyof Ledger): number {
+export function pay(sim: Sim, f: Family, amount: number, line: keyof Ledger): number {
   const s = sim.s;
   let a = r1(amount);
   if (a > 0) a = Math.min(a, Math.max(0, r1(f.purse)));

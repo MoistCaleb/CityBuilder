@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { eveningTavern, tavernView, brewhouseIdle, tavernSeason, drink, eveningAle, planTavern, tavernMood, tavernWork } from './tavern';
 import { eveningChore, updateYards, workYard } from './yards';
 import { marketMorning, marketView, noteGarden, noteMade, planMarket } from './market';
 import { keepList, noteDay, woodShort } from './staffing';
@@ -144,6 +145,11 @@ export class Sim {
     const s = JSON.parse(json) as SimState;
     if (s.version !== 5) throw new Error('old save');
     if (!Array.isArray(s.jobOrder)) s.jobOrder = [...DEFAULT_JOB_ORDER];
+    DEFAULT_JOB_ORDER.forEach((j, i) => { // jobs added since the save go in after the job they follow by default
+      if (s.jobOrder.includes(j)) return;
+      const after = i > 0 ? s.jobOrder.indexOf(DEFAULT_JOB_ORDER[i - 1]) : -1;
+      s.jobOrder.splice(after + 1, 0, j);
+    });
     s.policies.prices ??= 'fair';
     s.policies.toll ??= 'low';
     s.stage ??= STAGES.length - 1; // saves from before progression keep everything
@@ -380,8 +386,9 @@ export class Sim {
     const home = this.bById(v.homeId);
     if (v.job === 'envoy') { v.job = null; this.assignJobs(); return; }
     if (fireDuty(this, v)) return; // fire beats sleep, sickness aside
+    if (eveningTavern(this, v)) return; // the taverner opens up as the town comes home
     if (v.sick > 0 || !this.isWorkHours() || striking(this, v) || commonsStriking(this, v)) {
-      if (!v.inside && home && !v.sick && eveningChore(this, v, home)) return; // a chore in the family's yard on the way in
+      if (!v.inside && home && !v.sick && (eveningAle(this, v, home) || eveningChore(this, v, home))) return; // a chore in the family's yard on the way in
       if (!v.inside && home) v.plan = [this.walkB(home), { t: 'enter' }];
       else v.plan = [{ t: 'wait', secs: 3 }];
       return;
@@ -437,7 +444,7 @@ export class Sim {
         }
         break;
       default:
-        if (planIndustry(this, v, b) || planService(this, v, b) || planPriest(this, v, b)) return;
+        if (planIndustry(this, v, b) || planService(this, v, b) || planPriest(this, v, b) || planTavern(this, v, b)) return;
     }
     this.planGarden(v);
   }
@@ -562,7 +569,8 @@ export class Sim {
       }
         break;
       default:
-        industryWork(this, v, op, b) || serviceWork(this, v, op, b);
+        if (op === 'drink') { drink(this, v); break; }
+        industryWork(this, v, op, b) || serviceWork(this, v, op, b) || tavernWork(this, v, op, b);
     }
   }
 
@@ -731,6 +739,8 @@ export class Sim {
       digger: () => { for (const b of built('diggings')) fill(b, 'digger', b.quota); },
       miner: () => { for (const b of built('silvermine')) fill(b, 'miner', b.quota); },
       carter: () => { const st = this.nearestStore(0, 0); if (st) fill(st, 'carter', carterPlaces(this)); },
+      brewer: () => { for (const b of built('brewhouse')) fill(b, 'brewer', b.quota); },
+      taverner: () => { for (const b of built('tavern')) fill(b, 'taverner', 1); },
     };
     // Shortages first: when bread or firewood runs low, each working bakehouse (and mill) and woodcutter gets one worker
     // before the list, so a town can't starve with flour in store because the fields took everyone.
@@ -832,6 +842,7 @@ export class Sim {
     const variety = breadEaten > 0 && vegEaten > 0 ? 5 : 0;
     const fedShare = people.length ? 1 - hungry.size / people.length : 1;
     if (hungry.size) this.log(`${hungry.size} went hungry this ${SEASONS[season].toLowerCase()}.`);
+    tavernSeason(this, st.notes); // the tavern's book closes before the season's money
     economySeason(this, winterWood); // wages, firewood, taxes, market day, prices
     powerSeason(this); // standing, feasts and gifts, the ruling family
     unrestSeason(this); // the commons: grumbling, petitions, strikes, uprisings
@@ -846,7 +857,7 @@ export class Sim {
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v) + govMood(this, v.familyId) + faithMood(this, v) + housingMood(this, v);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v) + govMood(this, v.familyId) + faithMood(this, v) + housingMood(this, v) + tavernMood(this, v);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
@@ -1427,7 +1438,7 @@ export class Sim {
     if (b.kind === 'bakehouse' && st.flour < BAKE.flour && b.inp.flour < BAKE.flour) return 'Waiting for flour';
     if (b.kind === 'bakehouse' && st.wood < BAKE.wood && b.inp.wood < BAKE.wood) return 'Waiting for firewood';
     if (b.kind === 'woodcutter' && st.wood >= this.woodEnough()) return 'Enough wood in store';
-    return industryIdle(this, b);
+    return industryIdle(this, b) ?? brewhouseIdle(this, b);
   }
   private woodEnough() {
     const houses = this.s.buildings.filter((b) => b.kind === 'house' && b.familyId != null).length;
@@ -1445,13 +1456,13 @@ export class Sim {
       builder: Math.min(MAX_BUILDERS, s.buildings.filter((b) => b.built < 1).length * 2),
       gravedigger: built('cemetery').length && s.burials.length ? 1 : 0,
       smith: quota('smithy'), smelter: quota('bloomery'), burner: quota('charcoal'), digger: quota('diggings'), miner: quota('silvermine'),
-      carter: carterPlaces(this),
+      carter: carterPlaces(this), brewer: quota('brewhouse'), taverner: built('tavern').length,
     };
     // A job shows in the list only once the town has its kind of work (builders and millers, who can grind by hand, always).
     const has = (k: Kind) => built(k).length > 0;
     const shown: Record<WorkJob, boolean> = {
       priest: has('chapel'), healer: has('healer'), gravedigger: has('cemetery'), builder: true, farmer: has('field'), baker: has('bakehouse'), miller: true,
-      woodcutter: has('woodcutter'), smith: has('smithy'), smelter: has('bloomery'), burner: has('charcoal'), digger: has('diggings'), miner: has('silvermine'), carter: hasWorkshops(this),
+      woodcutter: has('woodcutter'), smith: has('smithy'), smelter: has('bloomery'), burner: has('charcoal'), digger: has('diggings'), miner: has('silvermine'), carter: hasWorkshops(this), brewer: has('brewhouse'), taverner: has('tavern'),
     };
     const count: Record<string, number> = {};
     for (const v of this.present()) if (v.job && v.masterId == null) count[v.job] = (count[v.job] ?? 0) + 1;
@@ -1487,7 +1498,7 @@ export class Sim {
       steward: s.flags.settled === false
         ? { issues: [], aim: { text: 'Choose where to settle', why: 'Near the road, with woods for timber and open ground for fields. Move the map and tap Settle here.', progress: 0, n: 1, of: 1 } }
         : (() => { const w = this.workRows(); return { issues: stewardIssues(this, w), aim: stewardAim(this) }; })(),
-      market: marketView(this),
+      market: marketView(this), tavern: tavernView(this),
       faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,

@@ -42,6 +42,21 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
       lines.push(`<span class="dim">${s.faith.devout} devout ${s.faith.devout === 1 ? 'soul' : 'souls'} in town; the whole town is comforted while a priest serves</span>`);
       break;
     }
+    case 'tavern': {
+      if (b.built < 1) break;
+      const t = s.tavern, keeper = s.villagers.find((v) => (s.workers[b.id] ?? []).includes(v.id));
+      lines.push(keeper ? `Taverner: ${keeper.name.split(' ')[0]}` : '<span class="bad">Closed: no taverner</span> <span class="dim">— put Taverner higher in the Work list</span>');
+      lines.push(t.ale ? `Ale in store: <b>${t.ale}</b> <span class="dim">· a cup ${t.price} ◎, paid by the drinker's family</span>` : '<span class="bad">No ale</span> <span class="dim">— build a brewhouse, or brewing families brew a little at home</span>');
+      lines.push(`Cups poured this season: <b>${t.now}</b>${t.last ? ` <span class="dim">· last season ${t.last.served} (${Math.round(t.last.takings)} ◎), ${t.last.regulars} regulars</span>` : ''}`);
+      lines.push(`<span class="dim">${t.talk}</span>`);
+      break;
+    }
+    case 'brewhouse': {
+      if (b.built < 1) break;
+      lines.push(`Wheat ${b.inp.wheat} → ale <span class="dim">(4 wheat brews 6 ale)</span> · <b>${s.tavern.ale}</b> ale in store`);
+      lines.push(`<span class="dim">Leaves ${s.tavern.keep} wheat in store for bread (4 a head); stops at 40 ale</span>`);
+      break;
+    }
     case 'market': {
       if (b.built < 1) break;
       const m = s.market, L = m.last;

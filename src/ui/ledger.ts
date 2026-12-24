@@ -18,11 +18,11 @@ export interface LedgerView { famOpen: Set<number>; lawOpen: string | null; foll
 
 const JOB_LABEL: Record<WorkJob, string> = {
   priest: 'Priest', healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
-  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers', miner: 'Silver miners', carter: 'Carters',
+  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers', miner: 'Silver miners', carter: 'Carters', brewer: 'Brewers', taverner: 'Taverner',
 };
 const JOB_ICON: Record<WorkJob, string> = {
   priest: 'chapel', healer: 'healer', baker: 'bakehouse', miller: 'mill', farmer: 'field', woodcutter: 'woodcutter', builder: 'tools',
-  gravedigger: 'cemetery', smith: 'smithy', smelter: 'bloomery', burner: 'charcoal', digger: 'diggings', miner: 'silvermine', carter: 'storehouse',
+  gravedigger: 'cemetery', smith: 'smithy', smelter: 'bloomery', burner: 'charcoal', digger: 'diggings', miner: 'silvermine', carter: 'storehouse', brewer: 'brewhouse', taverner: 'tavern',
 };
 const LAW_TITLE: Record<PolicyKey, string> = {
   wages: 'Wages', prices: 'Prices at the town store', toll: 'Market toll', tax: 'Taxes', relief: 'Families who cannot pay for food',
@@ -210,7 +210,7 @@ function moneyHtml(s: UIState) {
     ['Wages', L.wages, 'Wages law'], ['Food and firewood sold', (L.food ?? 0) + (L.firewood ?? 0), 'Prices law'], ['Tools sold', L.tools, ''],
     ['Market day', L.market, 'garden veg, stall takings'], ['Taxes', L.tax, 'Taxes law'], ['Poor relief', L.relief, 'Relief law'],
     ['Trade with Eastmere', L.trade, ''], ['Silver mined', L.mined, ''], ['Gifts and feasts', L.gifts, ''],
-    ['Rent', L.rent, ''], ['Houses sold', L.houses, ''], ['Harvest festival', L.festival, ''],
+    ['Rent', L.rent, ''], ['The tavern', L.tavern, 'ale, by the Prices law'], ['Houses sold', L.houses, ''], ['Harvest festival', L.festival, ''],
   ];
   const rows = lines.filter(([, x]) => Math.abs(x ?? 0) >= 0.5)
     .map(([label, x, hint]) => `<div class="mrow"><span>${label}${hint ? ` <small>${hint}</small>` : ''}</span><b class="${(x ?? 0) < 0 ? 'bad' : ''}">${sign(x ?? 0)}</b></div>`).join('');

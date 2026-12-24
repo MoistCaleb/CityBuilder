@@ -63,7 +63,7 @@ export class CheckIn {
     // The decision waiting: answered right here.
     const c = this.card;
     const decision = c ? `<section class="ci-card"><h3>${c.title}</h3><div class="cbody">${glyphs(c.body)}</div><div class="opts">${c.options.map((o) =>
-      `<button data-act="opt" data-card="${c.id}" data-v="${o.id}">${glyphs(o.label)}${o.hint ? `<small>${glyphs(o.hint)}</small>` : ''}</button>`).join('')}</div></section>` : '';
+      `<button data-act="opt" data-card="${c.id}" data-v="${o.id}"><span>${glyphs(o.label)}</span>${o.hint ? `<small>${glyphs(o.hint)}</small>` : ''}</button>`).join('')}</div></section>` : '';
 
     // What needs you (the steward's list, without the map buttons: those wait for landscape).
     const issues = s.steward.issues.filter((i) => i.level !== 'tip');

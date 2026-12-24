@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import type { Building } from '../../sim/types';
 import type { BView, MeshCtx } from '../town';
 import { KIT, paint, rng, std, wash } from '../kit';
+import { DAY_SECS, WORK_END, WORK_START } from '../../sim/data';
 import type { KitBuilders, KitUpdaters } from './registry';
 import { FKit, FOOD, barrel, boardedBox, crate, gableThatch, hipThatch, ladder, sack, staddle } from './foodParts';
 
@@ -338,5 +339,117 @@ function granary(b: Building, ctx: MeshCtx) {
   finish(k, ctx.body);
 }
 
-export const build: KitBuilders = { mill, bakehouse, storehouse, granary };
-export const update: KitUpdaters = { mill: millUpdate, bakehouse: bakehouseUpdate };
+
+// ================================================================== brewhouse (5 × 4)
+// A low timber-framed brewhouse with a louvred vent on its ridge for the steam, a copper under a lean-to at the
+// end, casks stacked by the door and sacks of grain.
+const BREW_COPPER = std(0xb06a3a, 0.45, false, 0.05);
+function brewhouse(b: Building, ctx: MeshCtx) {
+  const r = rng(b.id * 23 + 5);
+  const k = new FKit();
+  const infill = wash(null), pnt = paint(null);
+  const w = 3.2, d = 2.6, cx = -0.6, z0 = -0.2, wallH = 2.0;
+  let ridgeY = 0;
+  k.at(cx, 0, z0, 0, () => {
+    const base = k.footing(w, d);
+    const top = k.framedWalls(w, d, base, wallH, infill);
+    ridgeY = gableThatch(k, w, d, top, 1.6, infill, straw(r), { strips: 3 });
+    // The louvred vent on the ridge, with its own little roof.
+    k.box(KIT.timber, 0.7, 0.45, 0.6, 0, ridgeY + 0.25, 0);
+    for (let i = 0; i < 3; i++) k.box(KIT.timberLight, 0.74, 0.04, 0.64, 0, ridgeY + 0.1 + i * 0.13, 0);
+    k.gable(KIT.thatchDark, 0.9, 0.3, 0.8, 0, ridgeY + 0.5, 0);
+    k.door(-w / 2 + 0.8, d / 2, base, pnt);
+    k.window(0.6, base + wallH * 0.6, d / 2, pnt, true);
+    k.sideWindow(-w / 2, base + wallH * 0.6, 0, pnt, r() < 0.5, -1);
+  });
+  // The copper: a squat vessel on a brick hearth under a lean-to at the east end.
+  const ox = cx + w / 2 + 0.85;
+  for (const sz of [-0.8, 0.8]) k.box(KIT.timber, 0.09, 1.9, 0.09, ox + 0.65, 0.95, z0 + sz);
+  k.box(KIT.thatchDark, 1.6, 0.08, 2.0, ox + 0.05, 1.95, z0, 0, 0, -0.28);
+  k.box(KIT.stoneDark, 1.0, 0.45, 1.0, ox, 0.22, z0);
+  k.cyl(BREW_COPPER, 0.42, 0.38, 0.5, ox, 0.7, z0, 10);
+  k.cyl(BREW_COPPER, 0.32, 0.42, 0.12, ox, 1.0, z0, 10);
+  // Casks by the door, sacks of grain.
+  const dx = cx - w / 2 + 0.8;
+  barrel(k, dx + 1.0, 0, z0 + d / 2 + 0.55); barrel(k, dx + 1.5, 0, z0 + d / 2 + 0.45);
+  k.cyl(KIT.timberLight, 0.26, 0.26, 0.62, dx + 1.25, 1.0, z0 + d / 2 + 0.5, 8, Math.PI / 2);
+  sack(k, dx - 0.65, 0, z0 + d / 2 + 0.3, 0.3, FOOD.flour);
+  sack(k, dx - 0.65, 0, z0 + d / 2 + 0.8, -0.4, FOOD.flour);
+  finish(k, ctx.body);
+  ctx.view.smoke = []; ctx.view.smokeY = 1.2;
+  for (let i = 0; i < 4; i++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 5), ctx.mats.smoke.clone());
+    s.position.set(ox, 1.2, z0); ctx.body.add(s); ctx.view.smoke.push(s);
+  }
+}
+
+// ================================================================== tavern (6 × 5)
+// A tall timber-framed alehouse with a jettied upper storey, a big chimney, an ale-stake (a pole with a green bush
+// on it, the old sign that ale is for sale) and a painted sign with a tankard; benches and a trestle out front,
+// casks by the wall. Its windows glow from dusk while the taverner keeps it open.
+const TAV_BUSH = std(0x4f6e2e, 1, true, 0.12);
+const TAV_PEWTER = std(0x9a9a92, 0.4, false, 0.04);
+function tavern(b: Building, ctx: MeshCtx) {
+  const r = rng(b.id * 29 + 3);
+  const k = new FKit();
+  const infill = wash(null), pnt = paint('#8a3a2a');
+  const w = 4.4, d = 3.2, cx = -0.45, z0 = -0.35, h1 = 2.2, h2 = 1.9, jut = 0.3;
+  const lit: [number, number, number, number][] = []; // window glows: x, y, z, facing
+  k.at(cx, 0, z0, 0, () => {
+    const base = k.footing(w, d);
+    const top1 = k.framedWalls(w, d, base, h1, infill);
+    // The jettied upper storey overhangs the front.
+    k.box(KIT.timber, w + 0.1, 0.18, d + jut + 0.1, 0, top1 + 0.09, jut / 2);
+    k.at(0, 0, jut, 0, () => {
+      const top2 = k.framedWalls(w, d, top1 + 0.18, h2, infill);
+      const ridge = gableThatch(k, w, d, top2, 2.0, infill, straw(r), { strips: 3, eave: 0.5 });
+      const chx = -w / 2 - 0.3, ch = ridge + 0.7;
+      k.box(KIT.stone, 0.7, ch, 0.9, chx, ch / 2, -0.2);
+      k.box(KIT.stoneDark, 0.82, 0.16, 1.0, chx, ch + 0.08, -0.2);
+      for (const x of [-1.2, 0.2, 1.4]) { k.window(x, top1 + 0.18 + h2 * 0.55, d / 2, pnt, false); lit.push([cx + x, top1 + 0.18 + h2 * 0.55, z0 + jut + d / 2 + 0.04, 1]); }
+    });
+    k.door(0.3, d / 2, base, pnt, 1.75, 0.95);
+    for (const x of [-1.3, 1.5]) { k.window(x, base + h1 * 0.55, d / 2, pnt, true); lit.push([cx + x, base + h1 * 0.55, z0 + d / 2 + 0.04, 1]); }
+    k.sideWindow(w / 2, base + h1 * 0.55, 0, pnt, true, 1);
+    // The sign: a bracket from the corner and a board with a tankard.
+    const sxp = w / 2 + 0.05;
+    k.beam(FOOD.iron, [sxp, base + 2.3, d / 2 + 0.1], [sxp, base + 2.3, d / 2 + 1.1], 0.05);
+    k.box(signMat('#8a3a2a'), 0.06, 0.62, 0.7, sxp, base + 1.9, d / 2 + 0.85);
+    k.cyl(TAV_PEWTER, 0.12, 0.13, 0.28, sxp + 0.06, base + 1.9, d / 2 + 0.85, 8);
+  });
+  // The ale-stake: a pole leaning out over the door with a bush tied on the end.
+  const ax = cx + 0.3 + 0.9, az = z0 + 3.2 / 2 + 0.05;
+  k.beam(KIT.timber, [ax, 2.6, az], [ax + 0.2, 3.0, az + 1.3], 0.06);
+  k.add(TAV_BUSH, new THREE.IcosahedronGeometry(0.32, 0).translate(ax + 0.22, 2.8, az + 1.4));
+  // Benches and a trestle table out front, casks along the side.
+  const tx = cx - 1.2, tz = z0 + 3.2 / 2 + 1.0;
+  k.box(KIT.timberLight, 1.6, 0.07, 0.55, tx, 0.75, tz);
+  for (const s of [-0.65, 0.65]) k.box(KIT.timber, 0.08, 0.72, 0.45, tx + s, 0.36, tz);
+  for (const s of [-1, 1]) { k.box(KIT.timberLight, 1.5, 0.06, 0.25, tx, 0.44, tz + s * 0.55); for (const e of [-0.6, 0.6]) k.box(KIT.timber, 0.06, 0.42, 0.2, tx + e, 0.21, tz + s * 0.55); }
+  for (let i = 0; i < 2; i++) k.cyl(TAV_PEWTER, 0.05, 0.045, 0.12, tx - 0.3 + i * 0.5, 0.85, tz + (r() - 0.5) * 0.2, 6);
+  barrel(k, cx + 4.4 / 2 + 0.45, 0, z0 - 0.7); barrel(k, cx + 4.4 / 2 + 0.5, 0, z0 - 0.05);
+  k.cyl(KIT.timberLight, 0.26, 0.26, 0.62, cx + 4.4 / 2 + 0.47, 1.0, z0 - 0.38, 8, Math.PI / 2);
+  finish(k, ctx.body);
+  // Window glows (update): warm panes from dusk while the tavern is open.
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0x40280c, emissive: 0xffa040, emissiveIntensity: 1.1 });
+  const glows = new THREE.Group();
+  for (const [x, y, z] of lit) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.38), glowMat); m.position.set(x, y, z + 0.02); glows.add(m); }
+  glows.visible = false;
+  ctx.body.add(glows);
+  ctx.view.extra = { ...ctx.view.extra, tavGlow: glows };
+  ctx.view.smoke = []; ctx.view.smokeY = 6.5;
+  for (let i = 0; i < 4; i++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 5), ctx.mats.smoke.clone());
+    s.position.set(cx - 4.4 / 2 - 0.3, 6.5, z0 + 0.3 - 0.2); ctx.body.add(s); ctx.view.smoke.push(s);
+  }
+}
+function tavernUpdate(b: Building, v: BView, t: number) {
+  const g = (v.extra as { tavGlow?: THREE.Object3D } | undefined)?.tavGlow;
+  if (!g) return;
+  const d = (t % DAY_SECS) / DAY_SECS;
+  g.visible = b.built >= 1 && t - b.lastWork < 20 && (d > WORK_END - 0.04 || d < 0.12);
+  void WORK_START;
+}
+
+export const build: KitBuilders = { mill, bakehouse, storehouse, granary, brewhouse, tavern };
+export const update: KitUpdaters = { mill: millUpdate, bakehouse: bakehouseUpdate, tavern: tavernUpdate };

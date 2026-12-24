@@ -16,7 +16,7 @@ import { glyphs, icon, kindIcon, TITLE_ART } from './icons';
 import { LEDGER_TABS, type LedgerTab, type LedgerView, ledgerBody, ledgerTitle } from './ledger';
 
 /** Short build-bar labels so a group fits in one row on the phone. */
-const SHORT: Partial<Record<Kind, string>> = { silvermine: 'Silver mine', field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer', green: 'Green', market: 'Market', storehouse: 'Store', bakehouse: 'Bakehouse' };
+const SHORT: Partial<Record<Kind, string>> = { silvermine: 'Silver mine', field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer', green: 'Green', market: 'Market', brewhouse: 'Brewhouse', tavern: 'Tavern', storehouse: 'Store', bakehouse: 'Bakehouse' };
 const $ = (id: string) => document.getElementById(id)!;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Quality word for a skill level: bread quality for baking, a rank for other trades. */
@@ -215,7 +215,7 @@ export class UI {
     el.className = `panel kind-${card.kind}`;
     const [label, ic] = CARD_CAP[card.kind] ?? ['', 'quill'];
     el.innerHTML = `<div class="cap">${icon(ic)}${label}</div><h2>${card.title}</h2><div class="cbody">${glyphs(card.body)}</div><div class="opts">${card.options.map((o) =>
-      `<button data-act="opt" data-card="${card.id}" data-v="${o.id}">${glyphs(o.label)}${o.hint ? `<small>${glyphs(o.hint)}</small>` : ''}</button>`).join('')}</div>`;
+      `<button data-act="opt" data-card="${card.id}" data-v="${o.id}"><span>${glyphs(o.label)}</span>${o.hint ? `<small>${glyphs(o.hint)}</small>` : ''}</button>`).join('')}</div>`;
     el.scrollTop = 0;
   }
 
@@ -472,7 +472,7 @@ export class UI {
     const lines: string[] = [];
     const bar = (label: string, f: number) => `<div style="display:flex;justify-content:space-between"><span>${label}</span><b class="num">${Math.round(f * 100)}%</b></div><div class="bar"><i style="width:${Math.round(f * 100)}%"></i></div>`;
     if (b.built < 1) lines.push(bar(workers.length ? 'Being built' : 'Waiting for builders', b.built));
-    else if (s.progress[b.id] != null) lines.push(bar(b.kind === 'bakehouse' ? 'This batch of bread' : b.kind === 'woodcutter' ? 'Chopping' : 'This batch', s.progress[b.id]));
+    else if (s.progress[b.id] != null && b.kind !== 'tavern') lines.push(bar(b.kind === 'bakehouse' ? 'This batch of bread' : b.kind === 'woodcutter' ? 'Chopping' : 'This batch', s.progress[b.id]));
     const name = (v: VillagerView) => `<a class="lnk" data-act="pick" data-v="${v.id}">${v.name.split(' ')[0]}</a>`;
     if (b.kind === 'house') {
       const fam = s.families.find((f) => f.id === b.familyId);

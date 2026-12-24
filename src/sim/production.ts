@@ -4,7 +4,7 @@
 import type { Sim } from './sim';
 import type { Building, SimState } from './types';
 
-export const PROD_GOODS = ['wheat', 'flour', 'bread', 'veg', 'wood', 'charcoal', 'ore', 'iron', 'tools', 'silver'] as const;
+export const PROD_GOODS = ['wheat', 'flour', 'bread', 'veg', 'wood', 'charcoal', 'ore', 'iron', 'tools', 'silver', 'ale'] as const;
 export type ProdGood = (typeof PROD_GOODS)[number];
 export type GoodCount = Partial<Record<ProdGood, number>>;
 export interface ProdSeason { q: number; made: GoodCount; start: GoodCount; end: GoodCount }
@@ -22,7 +22,7 @@ export function tally(s: SimState, b: Building | null, good: ProdGood, n: number
 /** Everything the town holds of each good: the stores plus what waits at the buildings. */
 export function held(s: SimState): GoodCount {
   const st = s.stock;
-  const h: GoodCount = { wheat: st.wheat, flour: st.flour, bread: n3(st.bread), veg: st.veg, wood: st.wood, charcoal: st.charcoal, ore: st.ore, iron: st.iron, tools: n3(st.tools) };
+  const h: GoodCount = { wheat: st.wheat, flour: st.flour, bread: n3(st.bread), veg: st.veg, wood: st.wood, charcoal: st.charcoal, ore: st.ore, iron: st.iron, tools: n3(st.tools), ale: st.ale ?? 0 };
   const add = (g: ProdGood, v?: number) => { if (v) h[g] = (h[g] ?? 0) + v; };
   for (const b of s.buildings) {
     if (b.kind === 'house') continue; // a house's own flour and bread are the family's

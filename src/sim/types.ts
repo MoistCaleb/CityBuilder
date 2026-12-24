@@ -11,6 +11,7 @@ export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'wo
   | 'well' | 'cemetery' | 'healer' // services (src/sim/services.ts)
   | 'shrine' | 'chapel' | 'green' // faith and festivals (src/sim/faith.ts)
   | 'market' // market day: families' stalls (src/sim/market.ts)
+  | 'brewhouse' | 'tavern' // ale and the tavern (src/sim/tavern.ts)
   | 'granary' | 'firepost' // food keeping and fire (granary: sim.ts spoilage; firepost: src/sim/fire.ts)
   | 'camp'; // where the settlers live and keep their goods until houses and a storehouse go up
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
@@ -19,7 +20,8 @@ export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'ga
   | 'trader' // carries goods to and from Eastmere (trade.ts)
   | 'miner' // silver mine
   | 'priest' // chapel (faith.ts)
-  | 'carter'; // moves goods between the stores and the workshops (carting.ts)
+  | 'carter' // moves goods between the stores and the workshops (carting.ts)
+  | 'brewer' | 'taverner'; // ale and the tavern (tavern.ts)
 /** Skills grow with work and are taught master → apprentice. */
 export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building' | 'smithing' | 'healing';
 export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building', 'smithing', 'healing'];
@@ -34,6 +36,7 @@ export interface Stock {
   iron: number;
   bread: BreadQ;
   tools: BreadQ; // spare tools in store by quality [crude, fine, masterwork]
+  ale?: number; // casks of ale (tavern.ts)
 }
 
 export interface Carry {
@@ -64,10 +67,10 @@ export interface Grave {
 
 /** Laws the player sets (6: policies run the masses). */
 /** Jobs the player can rank (everyone else gardens, plays or follows a master). */
-export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner' | 'carter';
+export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner' | 'carter' | 'brewer' | 'taverner';
 // Every workplace stands idle when it has nothing to do (enough in store, or nothing to work with),
 // so its workers drop down the list; whoever is left tends their gardens.
-export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'carter', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
+export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'taverner', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'brewer', 'carter', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
 /** One row of the Work list: workers now and places that want workers. */
 export interface WorkRow { job: WorkJob; workers: number; places: number; shown: boolean; keep: boolean } // shown: the town has this kind of work at all
 
@@ -87,7 +90,7 @@ export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'prices' | 'tax'
 /** Goods with a market price, in silver (◎) per unit. bread0..2 = crude/fine/masterwork; tool0..2 likewise. */
 export type PriceGood = 'wheat' | 'flour' | 'veg' | 'wood' | 'ore' | 'charcoal' | 'iron' | 'bread0' | 'bread1' | 'bread2' | 'tool0' | 'tool1' | 'tool2';
 /** Treasury money flows last season, signed from the treasury's side (+ in, − out). */
-export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number; gifts?: number; rent?: number; houses?: number; festival?: number }
+export interface Ledger { wages: number; food: number; firewood: number; tools: number; tax: number; relief: number; market: number; trade: number; mined: number; gifts?: number; rent?: number; houses?: number; festival?: number; tavern?: number }
 /** Goods that can be traded with Eastmere. */
 export type TradeGood = 'wheat' | 'flour' | 'bread' | 'veg' | 'wood' | 'ore' | 'iron' | 'tools';
 /** A standing order: qty > 0 buy from Eastmere, < 0 sell to Eastmere. A trader carries it on the next trip. */
@@ -157,7 +160,7 @@ export type WorkOp = 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' |
   | 'dig' | 'digpile' | 'burn' | 'smelt' | 'forge' // tools chain (digpile: onto the diggings' pile, for the carters)
   | 'mine' | 'refine' // silver
   | 'bury' | 'heal' | 'tend-graves' // services
-  | 'pray'; // faith
+  | 'pray' | 'brew' | 'serve' | 'drink'; // faith
 /** Work done indoors: the worker is hidden while doing it. */
 export const INDOOR_OPS: WorkOp[] = ['batch', 'smelt', 'forge', 'heal', 'refine', 'pray'];
 
@@ -310,6 +313,8 @@ export interface SimState {
   stage?: number; // 0 camp, 1 hamlet, 2 village, 3 town (progress.ts); old saves: 3
   lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
   market?: MarketState;
+  tavern?: { served: number; takings: number; visits: Record<number, number> };
+  tavernLast?: { served: number; takings: number; regulars: number };
   homeOwed?: Record<number, number>; // silver the store owes families for goods from their yards (yards.ts)
   forgeWork?: Record<number, number>; // cottage forges: progress toward the next tool
   marketLast?: MarketReport;
@@ -436,6 +441,7 @@ export interface UIState {
   stage: { n: number; label: string; locked: Partial<Record<Kind, string>>; lawsLocked: Partial<Record<PolicyKey, string>>; tithe: boolean; politics: boolean }; // a new game: waiting for the player to choose where the camp goes
   lastSummary: Card | null;
   fires: { b: number; heat: number }[]; // what is burning, heat 0..1 (1: burned down)
+  tavern: { ale: number; now: number; last: { served: number; takings: number; regulars: number } | null; talk: string; keep: number; price: number };
   market: { last: MarketReport | null; toll: number; built: boolean; nextIn: number; today: boolean; ready: { name: string; goods: string }[] };
   faith: { priest: string | null; festivalYears: number; festivalMood: number; devout: number };
   mood: number;

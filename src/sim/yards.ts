@@ -10,6 +10,7 @@ import { BAKE, DAY_SECS, WORK_END, front } from './data';
 import { FORGE } from './industry';
 import { noteMade } from './market';
 import { tally } from './production';
+import { yardBrew } from './tavern';
 
 export type Yard = 'garden' | 'pen' | 'oven' | 'forge' | 'brew' | 'herbs' | 'joinery' | 'woodpile';
 export const YARD_LABEL: Record<Yard, string> = {
@@ -95,8 +96,13 @@ export function workYard(sim: Sim, v: Villager, home: Building): number {
       s.stock.wood += YARD.woodpile; tally(s, null, 'wood', YARD.woodpile);
       owe(sim, f, YARD.woodpile * (s.prices.wood ?? 0.5) * HOME_PAY);
       return 1;
+    case 'brew': {
+      const owed = yardBrew(sim); // a little of the town's wheat into ale, if bread can spare it
+      if (owed > 0) owe(sim, f, owed * HOME_PAY);
+      return 1 + YARD.waresBonus;
+    }
     default:
-      return 1 + YARD.waresBonus; // brewing, herbs, joinery: more and better home wares
+      return 1 + YARD.waresBonus; // herbs, joinery: more and better home wares
   }
 }
 

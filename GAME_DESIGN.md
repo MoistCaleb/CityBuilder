@@ -689,6 +689,12 @@ Buildings that don't produce goods. They **cover an area** (walking distance, so
 | Tavern | 2 | 1–2 | Leisure | Serves ale; where grumbling and plots start (9.2) |
 | Festival green | 1 | None | Festivals, traditions | Traditions grow stronger the longer they run (11A.3) |
 
+**Built: ale and the tavern [DECIDED 2026-12-24]** (src/sim/tavern.ts; both unlock at **Village**)
+- **Brewhouse** (5×4, 15 wood, 2 brewers, Food & stores): 4 wheat → 6 ale; the casks go straight to the store. Bread comes first: the brewer leaves 4 wheat a head in store, and stops at 40 ale. Carters bring the wheat when there are carters. Families with a **brewing shed** yard brew a little at home (1 wheat → 1.5 ale per chore, same wheat rule).
+- **Tavern** (6×5, 25 wood, 1 taverner, Services): a jettied timber alehouse with an ale-stake, a sign and benches out front; its windows glow while it's open. The taverner keeps it in the day and **through the evening**. At dusk each adult has a 45% chance to drop in on the way home for a cup: one ale, 0.4 ◎ by the Prices law, paid by their family (the Money tab's "The tavern" line).
+- **Effects:** while a tavern is open, mood +2 for everyone, +5 for regulars (2+ cups a season). Unrest: in a calm town (below 25) it lets off steam (−3 a season); once the commons grumble, **tavern talk** spreads it (+3, more the busier it is). The panel shows what the town is talking about: their grievances, or idle talk of the harvest and the richest family's silver.
+- Work list: Taverner after the healer, Brewers after the millers (old saves get them in the same places).
+
 #### 11.11.7 Government & law
 | Building | Era | Workers | Provides | Notes |
 |---|---|---|---|---|
