@@ -74,7 +74,7 @@ function figureGeometry(near: boolean): THREE.BufferGeometry {
     const plane = (w: number, h: number, y: number, z: number, back = false) => { const g = new THREE.PlaneGeometry(w, h); if (back) g.rotateY(Math.PI); return g.translate(0, y, z); };
     for (const [side, part] of [[1, P.legL], [-1, P.legR]] as const) add(ocyl(0.075, 0.075, 0.71, 4, side * 0.085, 0.355, 0), part, S.legs);
     add(ocyl(0.185, 0.24, 0.33, 6, 0, 0.58, 0).scale(1, 1, 0.92), P.hips, S.body, G.tunic);
-    add(ocyl(0.18, 0.28, 0.72, 6, 0, 0.40, 0).scale(1, 1, 0.92), P.gown, S.body, G.gown);
+    add(ocyl(0.17, 0.35, 0.74, 7, 0, 0.39, 0).scale(1, 1, 0.92), P.gown, S.body, G.gown);
     add(box(0.4, 0.55, 0.29, 0, 1.0, 0), P.chest, S.body);
     add(plane(0.27, 0.44, 0.52, 0.245), P.hips, S.apron, G.apron);
     add(plane(0.22, 0.3, 1.0, 0.148), P.chest, S.apron, G.bib);
@@ -103,7 +103,7 @@ function figureGeometry(near: boolean): THREE.BufferGeometry {
     }
     // a man's tunic skirt, a woman's (or a priest's) long gown
     add(cyl(0.185, 0.24, 0.33, seg, 0, 0.58, 0, 0.92), P.hips, S.body, G.tunic);
-    add(cyl(0.18, 0.28, 0.72, near ? 10 : 7, 0, 0.40, 0, 0.92), P.gown, S.body, G.gown);
+    add(cyl(0.17, 0.35, 0.74, near ? 12 : 8, 0, 0.39, 0, 0.92), P.gown, S.body, G.gown); // a full gown, belled to the ground
     // chest, shoulders, belt, neck
     add(cyl(0.2, 0.175, 0.52, seg, 0, 0.99, 0, 0.78), P.chest, S.body);
     add(sph(0.2, seg, 3, 0, 0, 0, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.12, 0.42, 0.8).translate(0, 1.24, 0), P.chest, S.body);
@@ -135,7 +135,7 @@ function figureGeometry(near: boolean): THREE.BufferGeometry {
     // hair: a cap over the crown and the back of the head
     add(sph(0.178, seg, 3, 0, HY + 0.005, -0.008, 0, Math.PI * 2, 0, 1.15), P.head, S.hair, G.hair, undefined, 0.08);
     add(sph(0.18, seg, 4, 0, HY, -0.012, Math.PI * 0.92, Math.PI * 1.16, 0.6, 1.5), P.head, S.hair, G.hair, undefined, 0.08);
-    add(box(0.2, 0.34, 0.07, 0, HY - 0.2, -0.13), P.head, S.hair, G.plait); // long hair down the back
+    add(box(0.13, 0.46, 0.07, 0, HY - 0.26, -0.14), P.head, S.hair, G.plait); // long hair or a braid down the back
     add(sph(0.12, 6, 4, 0, 0, 0).scale(1, 0.85, 0.72).translate(0, HY - 0.1, 0.085), P.head, S.hair, G.beard);
     // headwear
     const open = (w: number) => [Math.PI / 2 + w, Math.PI * 2 - 2 * w] as const; // a sphere segment open at the front
@@ -352,7 +352,11 @@ function lookOf(id: number, p: PersonInfo | undefined, flags: number): Look {
   m |= bit(gown ? G.gown : G.tunic);
   if (head) m |= bit(head);
   if (head === G.hood) m |= bit(G.cape);
-  if (head === G.hood || head === G.veil || head === G.coif) m &= ~bit(G.plait);
+  if (head === G.hood || head === G.veil) m &= ~bit(G.plait);
+  // Linen coifs and veils sit close over the head: the hair under them is hidden (it poked through), but a woman's
+  // braid still hangs below a coif.
+  if (head === G.veil || head === G.coif) m &= ~bit(G.hair);
+  if (head === G.coif && !male && !child) m |= bit(G.plait);
   // Winter: a straw hat, a cap or a bare head give way to a woollen hood and cape; veils and coifs stay, with a cape.
   let w = m, cape = hat;
   if (head === G.hood) winterHat = hat;

@@ -103,8 +103,8 @@ export class LayersControl {
     }
     if (id === 'ore') {
       const mines = s.buildings.filter((b) => b.kind === 'diggings' || b.kind === 'silvermine');
-      return `<div>${disc(C.bog)}Bog iron: wet ground by the river <span class="sp"></span>${disc(C.silver)}Silver: veins in the rock</div>
-        <div><span class="dim">Paler is poorer.</span> A mine on rich ground works up to 3× as fast as on poor${mines.length ? `; ${mines.length} mine${mines.length > 1 ? 's' : ''} marked by how rich` : ''}.</div>`;
+      return `<div>${disc(C.bog)}Bog iron: by the river <span class="sp"></span>${disc(C.silver)}Silver: in the rock</div>
+        <div><span class="dim">Paler is poorer:</span>&nbsp;rich ground digs up to 3× faster${mines.length ? ` <span class="sp"></span>${mines.length} mine${mines.length > 1 ? 's' : ''} marked` : ''}</div>`;
     }
     const wait = s.buildings.filter((b) => prodTrouble(s, b) === 'wait').length, idle = s.buildings.filter((b) => prodTrouble(s, b) === 'idle').length;
     return `<div>${line(C.food)}Food <span class="sp"></span>${line(C.iron)}Wood &amp; iron <span class="sp"></span><span class="dim">all through the store</span></div>
