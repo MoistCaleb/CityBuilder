@@ -292,7 +292,7 @@ function placementOk(kind: Kind, x: number, z: number, rot: number) {
   if (state.stock.wood < DEFS[kind].cost) return false;
   // Quarter-turned neighbours fit flush; anything at an angle keeps half a metre clear (the grid rounds diagonals outward).
   // Not on a road (sampled along each road every metre).
-  for (const r of state.roads) {
+  for (const r of state.roads.slice(0, 1)) { // only the road east blocks building; paths and worn roads reroute instead
     const p = r.pts;
     for (let i = 0; i + 3 < p.length; i += 2) {
       const len = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
