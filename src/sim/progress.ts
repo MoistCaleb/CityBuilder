@@ -19,11 +19,11 @@ const outsideSilver = (sim: Sim) => (sim.s.flags.outsideSilver as number) ?? 0;
 export const STAGES: StageDef[] = [
   {
     id: 'camp', label: 'Camp', desc: 'Tents by a cart.',
-    kinds: ['house', 'field', 'woodcutter', 'bakehouse', 'well'], laws: ['wages', 'relief'],
+    kinds: ['field', 'woodcutter', 'bakehouse', 'well'], laws: ['wages', 'relief'], // and housing zones, always
     next: {
-      label: 'Become a hamlet', why: 'Get every family under a roof, bread baking and a harvest in. Then the place has a name.',
+      label: 'Become a hamlet', why: 'Get every family under a roof (mark a housing zone: families build their own houses there), bread baking and a harvest in. Then the place has a name.',
       checks: (sim) => [
-        { text: `A house for every family (${inCamp(sim) ? `${inCamp(sim)} still in tents` : 'done'})`, done: !inCamp(sim), act: { kind: 'build', what: 'house' } },
+        { text: `A house for every family (${inCamp(sim) ? `${inCamp(sim)} still in tents` : 'done'})`, done: !inCamp(sim), act: { kind: 'zone' } },
         { text: 'A woodcutter cutting timber', done: built(sim, 'woodcutter'), act: { kind: 'build', what: 'woodcutter' } },
         { text: 'A bakehouse for Bren\'s ovens', done: built(sim, 'bakehouse'), act: { kind: 'build', what: 'bakehouse' } },
         { text: 'Bring in a harvest (plant a field in spring)', done: !!sim.s.flags.harvested, act: { kind: 'build', what: 'field' } },
@@ -36,7 +36,7 @@ export const STAGES: StageDef[] = [
     next: {
       label: 'Become a village', why: 'A mill and a storehouse, and enough people to need them.',
       checks: (sim) => [
-        { text: `20 people (${people(sim)})`, done: people(sim) >= 20, act: { kind: 'build', what: 'house' } },
+        { text: `20 people (${people(sim)})`, done: people(sim) >= 20, act: { kind: 'zone' } },
         { text: 'A mill grinding flour', done: built(sim, 'mill'), act: { kind: 'build', what: 'mill' } },
         { text: 'A storehouse', done: built(sim, 'storehouse'), act: { kind: 'build', what: 'storehouse' } },
         { text: 'Bury the dead properly (a cemetery)', done: built(sim, 'cemetery'), act: { kind: 'build', what: 'cemetery' } },
@@ -49,7 +49,7 @@ export const STAGES: StageDef[] = [
     next: {
       label: 'Become a town', why: 'A real town trades with the world, makes its own tools and keeps its festivals.',
       checks: (sim) => [
-        { text: `35 people (${people(sim)})`, done: people(sim) >= 35, act: { kind: 'build', what: 'house' } },
+        { text: `35 people (${people(sim)})`, done: people(sim) >= 35, act: { kind: 'zone' } },
         { text: `Bring in 100 ◎ of silver from outside (${Math.floor(outsideSilver(sim))})`, done: outsideSilver(sim) >= 100, act: { kind: 'trade' } },
         { text: 'A smithy making tools', done: built(sim, 'smithy'), act: { kind: 'build', what: 'smithy' } },
         { text: 'Keep a harvest festival', done: (sim.s.festival?.tradition ?? 0) > 0 || (sim.s.festival?.kept ?? 0) > 0, act: { kind: 'build', what: 'green' } },

@@ -2,6 +2,7 @@
 import type { Sim } from './sim';
 import type { Family, Loan } from './types';
 import { addTie } from './kinship';
+import { foreclose } from './housing';
 
 /** Fee a family pays each season to the family of the master teaching one of its children. */
 export const APPRENTICE_FEE = 2;
@@ -71,11 +72,16 @@ export function financeSeason(sim: Sim, notes: string[]) {
 function callIn(sim: Sim, l: Loan, lender: Family, debtor: Family) {
   const s = sim.s;
   s.loans!.splice(s.loans!.indexOf(l), 1);
-  const house = s.buildings.find((b) => b.kind === 'house' && b.ownerId === debtor.id);
+  const owned = s.buildings.filter((b) => b.kind === 'house' && b.built >= 1 && b.ownerId === debtor.id);
+  // A house the debtors don't live in goes first (they keep their roof); else their home.
+  const house = owned.find((b) => b.familyId !== debtor.id) ?? owned[0];
   if (house) {
-    house.ownerId = lender.id;
-    house.history += ` In Year ${sim.year} the ${plural(lender.name)} took it from the ${plural(debtor.name)} for an unpaid debt.`;
-    sim.log(`The ${plural(lender.name)} take the ${house.name} from the ${plural(debtor.name)} for an unpaid debt of ${Math.round(l.owed)} ◎.`, true);
+    // If the creditors need room themselves, the debtors are turned out; else they stay on as tenants and pay rent.
+    if (!foreclose(sim, lender, debtor, house)) {
+      house.ownerId = lender.id;
+      house.history += ` In Year ${sim.year} the ${plural(lender.name)} took it from the ${plural(debtor.name)} for an unpaid debt.`;
+      sim.log(`The ${plural(lender.name)} take the ${house.name} from the ${plural(debtor.name)} for an unpaid debt of ${Math.round(l.owed)} ◎${house.familyId === debtor.id ? '; the ' + plural(debtor.name) + ' stay on and pay them rent' : ''}.`, true);
+    }
   } else {
     sim.log(`The ${plural(debtor.name)} cannot pay the ${plural(lender.name)} ${Math.round(l.owed)} ◎. The debt is written off in bitterness.`, true);
   }

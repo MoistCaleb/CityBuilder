@@ -2,7 +2,8 @@
 // each with where to fix it, and one aim at a time to work toward. Computed in the worker, shown in the side panel.
 import type { Sim } from './sim';
 import type { Kind, StewardAct, StewardAim, StewardIssue, WorkRow } from './types';
-import { EAT, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
+import { DEFS, EAT, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
+import { housingNeeds } from './housing';
 import { wagesDue } from './economy';
 import { priestOf } from './faith';
 import { kindUnlocked, stageAim } from './progress';
@@ -72,7 +73,7 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
     if (left > 2) continue;
     const f = s.families.find((x) => x.id === a.familyId);
     const act: StewardAct | undefined = a.kind === 'build' ? { kind: 'build', what: a.target as Kind } : a.kind === 'well' ? { kind: 'build', what: 'well' }
-      : a.kind === 'house' ? { kind: 'build', what: 'house' } : a.kind === 'law' ? { kind: 'tab', tab: 'laws' } : undefined;
+      : a.kind === 'house' ? { kind: 'zone' } : a.kind === 'law' ? { kind: 'tab', tab: 'laws' } : undefined;
     add('warn', `ask-${a.id}`, `You promised the ${f ? plural(f.name) : 'family'} ${a.label}`, `${left <= 0 ? 'Due now' : `${left} season${left > 1 ? 's' : ''} left`}. A broken promise costs their favor and your influence.`, act);
   }
   // Eastmere's request.
@@ -106,9 +107,22 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
       : `There are more jobs than hands: every job above it takes its people first. Move ${JOB_NAME[job]} up if it matters more, or grow the town.`, { kind: 'tab', tab: 'work' });
   }
   if (free >= 3) add('tip', 'free', `${free} people have no work`, 'They tend gardens for a little food. New workplaces (fields, a woodcutter\'s camp, a mine) would put them to work.', { kind: 'build', what: 'field' });
-  // Crowded houses.
+  // Homes: families build their own, but only on land the player zones for housing.
+  const hn = housingNeeds(sim);
+  const camp = s.buildings.find((b) => b.kind === 'camp');
+  const tents = camp ? people.filter((v) => v.homeId === camp.id).length : 0;
+  const fams = (n: number) => (n === 1 ? '1 family wants' : `${n} families want`);
+  if (hn.seekers.length && !hn.free) {
+    const why = hn.zones ? 'Your housing zones are full. Mark another zone near work and water: families choose their own plots and build.'
+      : 'Families build their own houses, but only inside a housing zone. Mark one near work and water: they choose plots near their trade and their kin.';
+    add(tents && season >= 2 ? 'bad' : hn.needy ? 'warn' : 'tip', 'land', `${fams(hn.seekers.length)} land to build on`, `${why}${tents ? ` ${tents} people still sleep in tents.` : ''}`, { kind: 'zone' });
+  } else if (hn.needy && hn.noTimber) {
+    const wc = row('woodcutter');
+    add('warn', 'timber', `${fams(hn.needy)} to build, but there is no timber`, `Each house takes ${DEFS.house.cost} wood from the store, and the ovens and winter fires come first. ${wc && wc.workers < wc.places ? 'Move Woodcutters up the Work list.' : 'Build another woodcutter\'s camp.'}`,
+      wc && wc.workers < wc.places ? { kind: 'tab', tab: 'work' } : { kind: 'build', what: 'woodcutter' });
+  }
   const crowded = s.buildings.filter((b) => b.kind === 'house' && people.filter((v) => v.homeId === b.id).length > 6).length;
-  if (crowded && !s.buildings.some((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null)) add('tip', 'crowded', `${crowded} house${crowded > 1 ? 's are' : ' is'} crowded`, 'Crowded families are unhappy and can\'t grow. Build a house; newcomers also need empty ones.', { kind: 'build', what: 'house' });
+  if (crowded && !hn.free && !hn.seekers.length && !s.buildings.some((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null)) add('tip', 'crowded', `${crowded} house${crowded > 1 ? 's are' : ' is'} crowded`, 'Crowded families are unhappy and can\'t grow. Mark a housing zone so the young can build homes of their own; newcomers need land too.', { kind: 'zone' });
 
   // --- Chances.
   const surplus = st.wheat > need * 3 ? 'wheat' : bread > need * 1.5 ? 'bread' : null;

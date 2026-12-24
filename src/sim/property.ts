@@ -1,7 +1,7 @@
 // Houses and rent: houses belong to the town or to a family; tenants pay rent; families with spare silver buy houses.
 import type { Sim } from './sim';
 import type { Building, Family } from './types';
-import { giveToTreasury } from './economy';
+import { familyTier, giveToTreasury } from './economy';
 import { ambitionOf } from './ambitions';
 
 /** Rent a tenant family pays its landlord (a family or the town) each season, per house. */
@@ -86,6 +86,42 @@ function buyHouses(sim: Sim) {
       : `The ${plural(f.name)} buy ${target.name.toLowerCase().startsWith('empty') ? 'an empty house' : `the ${target.name}`} from the town to let${tenant ? `: the ${plural(tenant.name)} now pay them rent` : ''} (${HOUSE_PRICE} ◎).`, !home);
     return;
   }
+}
+
+/** Can this family pay this much and still keep a reserve (base + per member)? */
+export function canSpare(sim: Sim, f: Family, amount: number, heads = members(sim, f).length) {
+  return f.purse - amount >= KEEP_BASE + KEEP_PER_HEAD * Math.max(1, heads);
+}
+
+/**
+ * A family moves into a house that isn't theirs (it stood empty): it buys it if it can spare the silver, else rents.
+ * Town houses are bought from the treasury; a family landlord that isn't rich may sell (half the time), else lets it.
+ * Returns a few words for the chronicle ("bought from the town", "renting from the Cobbs"), or '' for their own house.
+ */
+export function takeHouse(sim: Sim, f: Family, house: Building): string {
+  const s = sim.s;
+  if (house.ownerId === f.id) return '';
+  if (s.gov?.type === 'commune') return 'the commune shares it';
+  const owner = ownerOf(sim, house);
+  if (!owner) {
+    if (canSpare(sim, f, HOUSE_PRICE)) {
+      giveToTreasury(sim, f, HOUSE_PRICE);
+      s.ledger.gifts = r1((s.ledger.gifts ?? 0) - HOUSE_PRICE); // a house sale, not a gift
+      s.ledger.houses = r1((s.ledger.houses ?? 0) + HOUSE_PRICE);
+      house.ownerId = f.id;
+      house.history += ` In Year ${sim.year} the ${plural(f.name)} bought it from the town.`;
+      return `bought from the town for ${HOUSE_PRICE} ◎`;
+    }
+    return `renting from the town, ${RENT} ◎ a season`;
+  }
+  if (familyTier(sim, owner) !== 'rich' && canSpare(sim, f, HOUSE_PRICE) && sim.rand() < 0.5) {
+    f.purse = r1(f.purse - HOUSE_PRICE); f.spent = r1(f.spent + HOUSE_PRICE);
+    owner.purse = r1(owner.purse + HOUSE_PRICE); owner.earned = r1(owner.earned + HOUSE_PRICE);
+    house.ownerId = f.id;
+    house.history += ` In Year ${sim.year} the ${plural(f.name)} bought it from the ${plural(owner.name)}.`;
+    return `bought from the ${plural(owner.name)} for ${HOUSE_PRICE} ◎`;
+  }
+  return `renting from the ${plural(owner.name)}, ${RENT} ◎ a season`;
 }
 
 /** Grievance: commons families paying rent to council families. */

@@ -32,7 +32,7 @@ export interface Def {
 }
 
 export const DEFS: Record<Kind, Def> = {
-  house: { label: 'House', w: 5, d: 5, cost: 20, work: 40, slots: 0, desc: 'A family home with a garden. Newlyweds move out of crowded houses into empty ones.' },
+  house: { label: 'House', w: 5, d: 5, cost: 20, work: 40, slots: 0, desc: 'A family home with a garden. Families build their own in housing zones, choosing plots near their work, kin and water.' },
   storehouse: { label: 'Storehouse', w: 7, d: 5, cost: 15, work: 25, slots: 0, desc: 'Goods are carried here. A storehouse near work saves long walks.' },
   field: { label: 'Wheat field', w: 12, d: 10, cost: 0, work: 12, slots: 2, desc: 'Plant in spring, harvest in autumn. Unharvested wheat rots in winter.' },
   mill: { label: 'Mill', w: 5, d: 5, cost: 15, work: 30, slots: 2, desc: 'Grinds wheat into flour, much faster than a hand quern.' },
@@ -54,10 +54,11 @@ export const DEFS: Record<Kind, Def> = {
   healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'A healer cares for the sick and helps at births for houses within 40 m. A skilled healer saves more lives.' },
 };
 
-export const BUILDABLE: Kind[] = ['house', 'field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green'];
+/** What the player can place. Houses aren't here: families build them in housing zones (housing.ts). */
+export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green'];
 /** Build menu groups. */
 export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
-  { label: 'Homes & food', kinds: ['house', 'field', 'mill', 'bakehouse', 'storehouse'] },
+  { label: 'Food & stores', kinds: ['field', 'mill', 'bakehouse', 'storehouse'] },
   { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
   { label: 'Services', kinds: ['well', 'cemetery', 'healer', 'shrine', 'chapel', 'green'] },
 ];
