@@ -25,6 +25,7 @@ setInterval(() => {
     for (let i = 0; i < sim.speed; i++) sim.tick(STEP);
   }
   sim.frame();
+  if (sim.moments.length) { if (!sim.skip) post({ type: 'moments', list: sim.moments }); sim.moments = []; }
   sendCard();
   if (++ticks % 5 === 0) post({ type: 'state', state: sim.uiState() });
   if (ticks % 400 === 0) sim.save(); // every 20 s as well as each season: closing the app loses little

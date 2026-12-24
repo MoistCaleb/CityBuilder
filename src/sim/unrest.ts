@@ -87,6 +87,7 @@ export function unrestSeason(sim: Sim) {
     u.nextStrike = s.season + 4;
     u.strike = s.season + 1;
     sim.log(`The commons down tools for a season${why}.`, true);
+    for (const v of sim.present().filter((p) => p.age >= 16).slice(0, 3)) sim.moment({ v: v.id }, 'We down tools!', 'unrest', 'sad');
     s.stats.notes.push('The commons are on strike next season.');
     return;
   }

@@ -1,9 +1,11 @@
 // Draws what the simulation describes: buildings, fields, roads and villagers.
 import * as THREE from 'three';
-import { DEFS, MAP_HALF, footprint, SEASON_SECS } from '../sim/data';
+import { DAY_SECS, DEFS, MAP_HALF, footprint, SEASON_SECS } from '../sim/data';
 import type { Building, Family, Kind, Road } from '../sim/types';
-import { FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from '../sim/types';
+import { FLAG_CART, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from '../sim/types';
 import { withSnow } from './world';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+const mergeGeos = (g: THREE.BufferGeometry[]) => mergeGeometries(g.map((x) => x.toNonIndexed()))!;
 import { PATH_OFF_BYTE, PATH_ON_BYTE, ROAD_BYTE } from '../sim/paths';
 import { makeIndustryMesh, updateIndustryMesh } from './industryMeshes';
 import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
@@ -43,9 +45,11 @@ export interface BView {
   scaffold: THREE.LineSegments;
   sails?: THREE.Object3D;
   smoke?: THREE.Mesh[];
+  smokeY?: number; // where the smoke starts (default: the bakehouse chimney)
   fieldMat?: THREE.MeshStandardMaterial;
   kind: Kind;
   fam: number | null;
+  owner?: number | null; // houses: the landlord family, when it isn't the family living there (a pennant in its colour)
   extra?: Record<string, unknown>; // state for extra building modules (e.g. grave meshes)
 }
 
@@ -83,6 +87,9 @@ export class TownView {
   private heads: THREE.InstancedMesh;
   private loads: THREE.InstancedMesh;
   private marks: THREE.InstancedMesh;
+  private carts: THREE.InstancedMesh;
+  /** Houses with someone living in them, and whether the town is out of firewood (set from each state). */
+  hearths: { lived: Set<number>; cold: boolean } = { lived: new Set(), cold: false };
   private ring: THREE.Mesh;
   private prev: Float32Array | null = null;
   private curr: Float32Array | null = null;
@@ -105,7 +112,13 @@ export class TownView {
     this.heads = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xe0b48e, roughness: 0.8 }), MAX_VILLAGERS);
     this.loads = new THREE.InstancedMesh(loadGeo, new THREE.MeshStandardMaterial({ roughness: 0.9 }), MAX_VILLAGERS);
     this.marks = new THREE.InstancedMesh(markGeo, new THREE.MeshStandardMaterial({ color: 0xffd25a, emissive: 0x8a6400, emissiveIntensity: 0.6 }), MAX_VILLAGERS);
-    for (const m of [this.bodies, this.heads, this.loads, this.marks]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
+    // A trader's handcart: a box bed on two wheels with shafts forward, drawn behind the trader.
+    const cartParts = [new THREE.BoxGeometry(1.1, 0.45, 1.3).translate(0, 0.75, -1.35), new THREE.BoxGeometry(0.9, 0.35, 1.0).translate(0, 1.1, -1.35),
+      new THREE.CylinderGeometry(0.42, 0.42, 0.12, 10).rotateZ(Math.PI / 2).translate(0.62, 0.42, -1.35), new THREE.CylinderGeometry(0.42, 0.42, 0.12, 10).rotateZ(Math.PI / 2).translate(-0.62, 0.42, -1.35),
+      new THREE.BoxGeometry(0.07, 0.07, 1.0).translate(0.35, 0.8, -0.3), new THREE.BoxGeometry(0.07, 0.07, 1.0).translate(-0.35, 0.8, -0.3)];
+    this.carts = new THREE.InstancedMesh(mergeGeos(cartParts), new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 }), 8);
+    this.carts.castShadow = true;
+    for (const m of [this.bodies, this.heads, this.loads, this.marks, this.carts]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
     this.bodies.castShadow = this.heads.castShadow = this.loads.castShadow = true;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.85, 24), new THREE.MeshBasicMaterial({ color: 0xffe08a, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -113,7 +126,9 @@ export class TownView {
     scene.add(this.ring);
   }
 
+  private famHex = new Map<number, string>();
   setFamilies(fams: Family[]) {
+    for (const f of fams) this.famHex.set(f.id, f.color);
     for (const f of fams) if (!this.famColor.has(f.id)) this.famColor.set(f.id, new THREE.Color(f.color));
   }
   setVillagerFamilies(list: { id: number; familyId: number }[]) {
@@ -135,7 +150,8 @@ export class TownView {
     for (const b of list) {
       let v = this.views.get(b.id);
       const famColor = fams.find((f) => f.id === b.familyId)?.color ?? null;
-      if (v && v.kind === 'house' && v.fam !== b.familyId) { this.root.remove(v.group); this.views.delete(b.id); v = undefined; }
+      const owner = b.kind === 'house' && b.ownerId != null && b.ownerId !== b.familyId ? b.ownerId : null;
+      if (v && v.kind === 'house' && (v.fam !== b.familyId || (v.owner ?? null) !== owner)) { this.root.remove(v.group); this.views.delete(b.id); v = undefined; }
       if (!v) {
         v = this.makeBuilding(b, famColor);
         this.views.set(b.id, v);
@@ -147,10 +163,16 @@ export class TownView {
       v.body.scale.y = built ? 1 : 0.12 + 0.88 * b.built;
       const working = t - b.lastWork < 1.5;
       if (v.sails && working) v.sails.rotation.z -= 0.04;
+      // Houses: a lived-in hearth smokes all winter and at mealtimes otherwise; a cold one doesn't, when firewood runs out.
+      let lit = working || (t - b.lastWork < 6);
+      if (b.kind === 'house') {
+        const dayT = (t % DAY_SECS) / DAY_SECS, winter = Math.floor(t / SEASON_SECS) % 4 === 3;
+        lit = built && this.hearths.lived.has(b.id) && !(winter && this.hearths.cold) && (winter || (dayT > 0.22 && dayT < 0.3) || (dayT > 0.68 && dayT < 0.78));
+      }
       if (v.smoke) v.smoke.forEach((m, i) => {
         const p = ((t * 0.35 + i / v!.smoke!.length) % 1);
-        m.visible = working || (t - b.lastWork < 6);
-        m.position.y = 5.2 + p * 3.5;
+        m.visible = lit;
+        m.position.y = (v!.smokeY ?? 5.2) + p * 3.5;
         m.scale.setScalar(0.4 + p * 0.9);
         (m.material as THREE.MeshStandardMaterial).opacity = 0.5 * (1 - p);
       });
@@ -199,7 +221,8 @@ export class TownView {
     group.rotation.y = (b.rot * Math.PI) / 2;
     const def = DEFS[b.kind];
     const w = def.w, d = def.d; // local (unrotated) size
-    const view: BView = { group, body, scaffold: null!, kind: b.kind, fam: b.familyId };
+    const owner = b.kind === 'house' && b.ownerId != null && b.ownerId !== b.familyId ? b.ownerId : null;
+    const view: BView = { group, body, scaffold: null!, kind: b.kind, fam: b.familyId, owner };
     const box = (sx: number, sy: number, sz: number, mat: THREE.Material, x = 0, y = sy / 2, z = 0) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
       m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; body.add(m); return m;
@@ -220,6 +243,20 @@ export class TownView {
         const garden = new THREE.Mesh(new THREE.PlaneGeometry(w - 1, 1.6), gardenMat);
         garden.rotation.x = -Math.PI / 2; garden.position.set(0, 0.03, -d / 2 + 0.6); garden.receiveShadow = true;
         body.add(garden);
+        // A chimney, and its smoke (lit in syncBuildings).
+        const cx = (w - 1.2) / 2 - 0.55;
+        box(0.5, 1.6, 0.5, wallDarkMat, cx, 3.5, -0.5);
+        view.smoke = []; view.smokeY = 4.4;
+        for (let i = 0; i < 3; i++) {
+          const s = new THREE.Mesh(new THREE.SphereGeometry(0.3, 6, 5), smokeMat.clone());
+          s.position.set(cx, 4.4, -0.5); s.visible = false; body.add(s); view.smoke.push(s);
+        }
+        // Let to tenants: the landlord's pennant by the door.
+        if (owner != null && this.famHex.has(owner)) {
+          box(0.08, 2.6, 0.08, woodMat, -(w - 1.2) / 2 - 0.25, 1.3, d / 2 - 0.5);
+          const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.5), new THREE.MeshStandardMaterial({ color: this.famHex.get(owner)!, side: THREE.DoubleSide, roughness: 0.9 }));
+          flag.position.set(-(w - 1.2) / 2 - 0.25 + 0.4, 2.3, d / 2 - 0.5); flag.castShadow = true; body.add(flag);
+        }
         break;
       }
       case 'storehouse':
@@ -448,7 +485,7 @@ export class TownView {
     const tmp = new THREE.Object3D();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     const bob = Math.sin(now / 300) * 0.12;
-    let n = 0;
+    let n = 0, carts = 0;
     const seen = new Set<number>();
     const col = new THREE.Color();
     for (let i = 0; i < ids.length && n < MAX_VILLAGERS; i++) {
@@ -469,7 +506,9 @@ export class TownView {
       this.heads.setMatrixAt(n, visible ? tmp.matrix : zero);
       this.bodies.setColorAt(n, this.famColor.get(this.villagerFam.get(id) ?? 0) ?? col.set(0x777777));
       const carry = (flags >> 2) & 15;
-      this.loads.setMatrixAt(n, visible && carry ? tmp.matrix : zero);
+      const cart = visible && (flags & FLAG_CART) !== 0;
+      if (cart && carts < 8) this.carts.setMatrixAt(carts++, tmp.matrix); // goods ride in the cart, not on the head
+      this.loads.setMatrixAt(n, visible && carry && !cart ? tmp.matrix : zero);
       if (carry) this.loads.setColorAt(n, col.set(CARRY_COLORS[carry]));
       tmp.position.y = bob; tmp.updateMatrix();
       this.marks.setMatrixAt(n, visible && flags & FLAG_NOTABLE ? tmp.matrix : zero);
@@ -478,6 +517,7 @@ export class TownView {
     }
     for (const id of [...this.positions.keys()]) if (!seen.has(id)) this.positions.delete(id);
     if (this.selected != null && !seen.has(this.selected)) this.ring.visible = false;
+    this.carts.count = carts; this.carts.instanceMatrix.needsUpdate = true;
     for (const m of [this.bodies, this.heads, this.loads, this.marks]) {
       m.count = n;
       m.instanceMatrix.needsUpdate = true;

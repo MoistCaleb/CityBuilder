@@ -241,6 +241,7 @@ export function settleCouples(sim: Sim) {
       moveTo(sim, movers, free);
       const terms = takeHouse(sim, fam, free);
       sim.log(`${young.name} and ${wife.name} ${fam.name} move into ${free.name.startsWith(fam.name) ? 'a house of their own' : free.name}${terms ? ` (${terms})` : ''}.`);
+      sim.moment({ b: free.id }, `${young.name} and ${wife.name} move in`, 'house', 'joy');
       moved = true;
       break;
     }
@@ -283,7 +284,7 @@ function raise(sim: Sim, v: Villager, t: Trade, gain: number, cap: number) {
   if (before >= cap) return;
   v.skills[t] = Math.min(cap, before + gain);
   if (t === 'baking' && before < 40 && v.skills[t] >= 40) sim.log(`${v.name} can now bake fine bread.`);
-  if (before < MASTER_SKILL && v.skills[t] >= MASTER_SKILL) sim.log(`${sim.fullName(v)} is now a master ${TRADE_NOUN[t]}.`, t === 'baking');
+  if (before < MASTER_SKILL && v.skills[t] >= MASTER_SKILL) { sim.log(`${sim.fullName(v)} is now a master ${TRADE_NOUN[t]}.`, t === 'baking'); sim.moment({ v: v.id }, `Master ${TRADE_NOUN[t]}!`, 'star', 'joy'); }
 }
 
 // ------------------------------------------------------------------ spring: apprentices, marriages
@@ -437,6 +438,7 @@ export function decidePeople(sim: Sim, id: string, option: string) {
     if (option === 'later' || !m?.alive || !c?.alive || c.gone) { if (m) sim.log(`${m.name} works alone for now.`); return true; }
     c.masterId = m.id;
     sim.log(`${sim.fullName(m)} takes ${sim.fullName(c)} as ${his(m)} apprentice.`, true);
+    sim.moment({ v: c.id }, `Apprentice to ${m.name}`, 'work', 'joy');
     sim.assignJobs();
     return true;
   }
@@ -477,6 +479,7 @@ export function wed(sim: Sim, a: Villager, b: Villager) {
   const text = (joins === bride ? `${groomName} marries ${brideName}.` : `${groomName} marries ${brideName} and joins the ${plural(famName(sim, stays.familyId))}.`)
     + (dowry > 0 ? ` The ${plural(famName(sim, fromFam))} send a dowry of ${dowry} ◎.` : '');
   sim.log(text, rolesOf(sim, groom).length > 0 || rolesOf(sim, bride).length > 0);
+  sim.moment({ v: groom.id }, `${groom.name} and ${bride.name} are married`, 'heart', 'joy');
   sim.s.stats.notes.push(text);
   sim.assignJobs();
 }
@@ -498,10 +501,12 @@ function marryOutside(sim: Sim, v: Villager) {
     v.mood = Math.min(100, v.mood + 10);
     const text = `${sim.fullName(v)} marries ${name}, ${v.male ? 'a girl' : 'a young man'} from Eastmere, who comes to live in town.`;
     sim.log(text); s.stats.notes.push(text);
+    sim.moment({ v: v.id }, `${v.name} marries ${name} of Eastmere`, 'heart', 'joy');
   } else {
     const t = mainTrade(v);
     const text = `${sim.fullName(v)} marries ${v.male ? 'a woman' : 'a man'} from Eastmere and leaves town.`;
     sim.log(text, v.skills[t] >= 40); s.stats.notes.push(text);
+    sim.moment({ x: v.x, z: v.z }, `${v.name} leaves to marry in Eastmere`, 'east', 'news');
     for (const a of sim.present()) if (a.masterId === v.id) a.masterId = null;
     sim.sendAway(v);
   }

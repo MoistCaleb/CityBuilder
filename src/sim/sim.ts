@@ -35,7 +35,8 @@ import {
 
 /** Staffs a building: (building or null for home-based work, job, how many, people who must be included). */
 export type Fill = (b: Building | null, job: Job, n: number, forced?: Villager[]) => void;
-import { CARRY_CODES, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from './types';
+import { CARRY_CODES, FLAG_CART, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from './types';
+import type { Moment } from './types';
 
 const QUALITY = ['crude', 'fine', 'masterwork'];
 const qName = (skill: number) => QUALITY[skill >= 75 ? 2 : skill >= 40 ? 1 : 0];
@@ -202,6 +203,13 @@ export class Sim {
   get year() { return Math.floor(this.s.season / 4) + 1; }
   dateLabel(season = this.s.season) { return `${SEASONS[season % 4]}, Year ${Math.floor(season / 4) + 1}`; }
   toast(text: string) { this.post({ type: 'toast', text }); }
+  /** Moments since the worker last posted them (bubbles over people in the town; not saved). */
+  moments: Moment[] = [];
+  /** Show a moment in someone's life over them in the town. Skipped while fast-forwarding a long way. */
+  moment(at: Moment['at'], text: string, icon: string, tone: Moment['tone'] = 'news') {
+    if (this.moments.length < 40) this.moments.push({ at, text, icon, tone });
+  }
+
   log(text: string, big = false) {
     this.s.chronicle.push({ date: this.dateLabel(), text, big });
     if (this.s.chronicle.length > 200) this.s.chronicle.shift();
@@ -950,6 +958,7 @@ export class Sim {
     s.pins = s.pins.filter((id) => id !== v.id);
     const text = cause === 'old age' ? `${this.fullName(v)} died at ${v.age}.` : `${this.fullName(v)} died of ${cause}, aged ${v.age}.`;
     this.log(text, roles.length > 0 || pinned || v.age < 40);
+    this.moment({ x: v.x, z: v.z }, `${v.name} ${famName(this, v.familyId)} has died`, 'grave', 'sad');
     s.stats.notes.push(text);
     for (const o of this.present()) if (o.familyId === v.familyId || o.id === v.spouseId || v.parents.includes(o.id)) o.grief += 25;
     onDeathServices(this, v);
@@ -1007,6 +1016,7 @@ export class Sim {
     const after = namesake ? `, named for ${male ? 'his' : 'her'} grandparent ${namesake.name}` : '';
     const text = `A ${male ? 'son' : 'daughter'}, ${name}, was born to ${father.name} and ${mother.name} ${famName(this, father.familyId)}${after}.`;
     this.log(text);
+    this.moment({ v: mother.id }, `A ${male ? 'son' : 'daughter'}: ${name}!`, 'baby', 'joy');
     s.stats.notes.push(text);
   }
 
@@ -1324,6 +1334,7 @@ export class Sim {
       const code = !c ? 0 : c.bread ? CARRY_CODES.bread : c.tools ? CARRY_CODES.tools : c.iron ? CARRY_CODES.iron : c.ore ? CARRY_CODES.ore : c.charcoal ? CARRY_CODES.charcoal
         : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : 0;
       flags |= code << 2;
+      if (v.job === 'trader' && (this.s.trade as { trip?: { traderId: number } | null } | undefined)?.trip?.traderId === v.id) flags |= FLAG_CART;
       pos[o + 3] = flags;
     });
     this.post({ type: 'frame', t: this.s.t, ids, pos }, [ids.buffer, pos.buffer]);

@@ -478,6 +478,7 @@ function maybeLeave(sim: Sim) {
   if (!f) return;
   s.flags.leftYear = sim.year;
   const vs = members(sim, f);
+  if (vs[0]) sim.moment({ x: vs[0].x, z: vs[0].z }, `The ${plural(f.name)} leave town`, 'sad', 'sad');
   for (const v of vs) sim.sendAway(v);
   sim.log(`Tired of unpaid wages, the ${plural(f.name)} pack up and leave town, taking their ${Math.round(f.purse)} ◎ with them.`, true);
   s.stats.notes.push(`The ${plural(f.name)} left town.`);

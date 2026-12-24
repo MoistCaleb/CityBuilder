@@ -195,6 +195,7 @@ export function housingBuilt(sim: Sim, b: Building): boolean {
   const who = p.key.startsWith('v') && movers.length >= 2 ? `${movers[0].name} and ${movers[1].name} ${fam.name}` : `The ${plural(fam.name)}`;
   sim.log(`${who} move into ${own ? 'the house they built' : 'a house the town raised for them'} ${p.where}${own ? '' : ` (they rent it, ${RENT} ◎ a season)`}.`);
   s.stats.notes.push(`${who} have a new house ${p.where}.`);
+  sim.moment({ b: b.id }, `${who} move in`, 'house', 'joy');
   h.displaced = h.displaced.filter((id) => id !== fam.id || !housed(sim, fam));
   if (fromCamp && camp && !sim.present().some((v) => v.homeId === camp.id)) sim.log('The last tents come down: every family has a roof.', true);
   return true;
@@ -412,6 +413,7 @@ function step(sim: Sim, c: Cache) {
       const terms = takeHouse(sim, sk.fam, empty);
       const who = sk.movers ? `${sk.movers[0].name} and ${sk.movers[1]?.name ?? ''} ${sk.fam.name}`.replace('  ', ' ') : `The ${plural(sk.fam.name)}`;
       sim.log(`${who} move into ${was}${terms ? ` (${terms})` : ''}.`);
+      sim.moment({ b: empty.id }, `${who} move in`, 'house', 'joy');
       h.displaced = h.displaced.filter((id) => id !== sk.fam.id || !housed(sim, sk.fam));
       refresh(sim, c);
       return;
@@ -441,6 +443,7 @@ function startSite(sim: Sim, sk: Seeker, pick: Scored, paid: boolean, livesHere 
   b.status = paid ? `The ${plural(fam.name)} are building their house` : `The town is building a house for the ${plural(fam.name)}`;
   b.ownerId = paid ? fam.id : null;
   b.history = `A plot ${pick.where}, staked out in ${sim.dateLabel()}.`;
+  sim.moment({ b: b.id }, paid ? `The ${plural(fam.name)} start building` : `A house for the ${plural(fam.name)}`, 'house', 'news');
   if (livesHere) b.familyId = fam.id;
   sim.grid.foot(sim.grid.block, cand.x, cand.z, DEFS.house.w, DEFS.house.d, cand.rot, 1);
   s.stock.wood = Math.max(0, s.stock.wood - TIMBER);
@@ -672,6 +675,7 @@ export function displace(sim: Sim, o: Oust) {
   }[o.mode];
   house.history += ` In Year ${sim.year}: ${what.charAt(0).toLowerCase()}${what.slice(1)}.`;
   sim.log(`${what}; the ${V} ${fate}.`, true);
+  sim.moment({ b: house.id }, `The ${V} lose their home`, 'sad', 'sad');
   s.stats.notes.push(`The ${plural(victim.name)} lost their house to the ${plural(taker.name)}.`);
   s.stats.alert = true;
   const tieHit = { buy: -15, seize: -50, town: -20, evict: -25, debt: 0 }[o.mode];

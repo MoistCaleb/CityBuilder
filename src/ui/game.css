@@ -334,3 +334,18 @@ body.moding #toast { bottom: calc(var(--sb) + 118px); }
 }
 
 body { position: relative; }
+
+/* People's lives in the town (bubbles.ts): bubbles over people when something happens, marks over heads. */
+#bubbles { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+#bubbles > div { position: absolute; left: 0; top: 0; pointer-events: auto; will-change: transform; }
+.bubble { display: flex; align-items: center; gap: 5px; max-width: 220px; padding: 4px 8px 4px 6px; border-radius: 3px;
+  font: 500 12.5px/1.2 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--panel); color: var(--bone); border: 1px solid var(--rule2); box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.bubble::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -4px; border: 4px solid transparent; border-top-color: var(--rule2); border-bottom: 0; }
+.bubble.joy { background: var(--bone); color: var(--wal); border-color: var(--bone); }
+.bubble.joy::after { border-top-color: var(--bone); }
+.bubble.sad { color: var(--bone2); font-style: italic; }
+.bubble span { overflow: hidden; text-overflow: ellipsis; }
+.hmark { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--panel); color: var(--redt); border: 1px solid var(--rule2); }
+.hmark[data-k="cold"] { color: #a9c4d6; }

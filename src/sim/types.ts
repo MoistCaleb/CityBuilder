@@ -418,12 +418,23 @@ export type FromSim =
   | { type: 'card'; card: Card | null }
   | { type: 'save'; data: string; label: string }
   | WearMsg
-  | { type: 'toast'; text: string };
+  | { type: 'toast'; text: string }
+  | { type: 'moments'; list: Moment[] };
 
 /** Per-villager floats in the frame buffer: x, z, heading, flags */
 export const FRAME_STRIDE = 4;
 export const FLAG_VISIBLE = 1;
 export const FLAG_NOTABLE = 2;
+/** A trader on the road to or from Eastmere pulls a handcart (bit 6; the carried good uses bits 2..5). */
+export const FLAG_CART = 64;
+
+/** A moment in someone's life, shown as a bubble over them in the town (not saved; sent once, as it happens). */
+export interface Moment {
+  at: { v: number } | { b: number } | { x: number; z: number };
+  text: string;
+  icon: string; // a name from src/ui/icons.ts
+  tone: 'joy' | 'sad' | 'news';
+}
 // carried good code is stored in bits 2..5 (value << 2)
 export const CARRY_CODES = { none: 0, bread: 1, flour: 2, wheat: 3, wood: 4, veg: 5, ore: 6, charcoal: 7, iron: 8, tools: 9 } as const;
 

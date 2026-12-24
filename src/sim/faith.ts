@@ -178,6 +178,7 @@ export function decideFaith(sim: Sim, id: string, option: string): boolean {
     const which = option === 'grand' ? 'a grand harvest festival' : 'a modest harvest festival';
     const ord = f.kept === 1 ? 'for the first time' : `for the ${ordinal(f.kept)} year running`;
     sim.log(`The town holds ${which} on the green ${ord}${priestOf(sim) ? ', blessed by the priest' : ''}.`, f.kept === 1 || f.kept % 5 === 0);
+    { const g = built(sim, 'green')[0]; if (g) sim.moment({ b: g.id }, option === 'grand' ? 'A grand harvest festival!' : 'Harvest festival', 'star', 'joy'); }
   } else {
     if (f.kept >= 3) {
       for (const v of sim.present()) v.mood = Math.max(0, v.mood - 6);

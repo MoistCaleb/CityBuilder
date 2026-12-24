@@ -339,6 +339,7 @@ export function tradeArrived(sim: Sim, v: Villager) {
   if (short) parts.push(boughtText.length ? 'the treasury could not pay for the rest' : 'the treasury could not pay for what we wanted');
   const line = parts.length ? parts.join(', ') : 'nothing changed hands';
   sim.log(`${sim.fullName(v)} comes back from Eastmere: ${line}.`);
+  sim.moment({ v: v.id }, `Back from Eastmere${boughtText.length || soldText.length ? '' : ', empty-handed'}`, 'east', 'news');
   const short1 = [soldText.length ? `+${earned}` : '', boughtText.length ? `−${spent}` : ''].filter(Boolean).join(' ');
   const deal = [soldText.length ? `sold ${fmtList(soldText)}` : '', boughtText.length ? `bought ${fmtList(boughtText)}` : ''].filter(Boolean).join(', ');
   addLog(t, `${v.name}: ${deal || 'no deal'}${short1 ? ` (${short1} ◎)` : ''}`);

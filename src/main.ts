@@ -1,4 +1,5 @@
 // Main thread: draws the town, handles touch input and the UI. The simulation runs in a worker.
+import { Bubbles } from './ui/bubbles';
 import * as THREE from 'three';
 import '@fontsource/im-fell-english/latin-400.css';
 import '@fontsource/im-fell-english/latin-400-italic.css';
@@ -34,6 +35,7 @@ let state: UIState | null = null;
 let simT = 0, simTAt = 0;
 let speed = 1;
 let cardOpen = false;
+const bubbles = new Bubbles(document.body, town.positions, (id) => { town.selected = id; ui.following = null; ui.selectVillager(id); });
 
 // ------------------------------------------------------------------ input modes
 /** Zone tool drag: drawing a new rectangle or a corner (from a fixed anchor), or moving it. */
@@ -200,6 +202,8 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       speed = state.speed;
       town.setFamilies(state.families);
       town.setVillagerFamilies(state.villagers);
+      town.hearths = { lived: new Set(state.villagers.map((v) => v.homeId)), cold: state.stock.wood <= 0 };
+      bubbles.setState(state);
       town.syncBuildings(state.buildings, state.families, state.t);
       town.syncRoads(state.roads);
       zones.selected = ui.selZone;
@@ -221,6 +225,9 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       break;
     case 'toast':
       ui.toast(m.text);
+      break;
+    case 'moments':
+      bubbles.add(m.list);
       break;
     case 'wear': // desire paths (paths team renders them)
       town.setWear(m.n, m.data);
@@ -321,6 +328,7 @@ function frame(now: number) {
   world.update(t, t / SEASON_SECS, state?.skipping ? 0.5 : sunT((t % DAY_SECS) / DAY_SECS));
   world.controls.update();
   town.updateVillagers(now);
+  bubbles.update(world.camera, world.controls.target, canvas.clientWidth, canvas.clientHeight, cardOpen);
   if (state) town.syncBuildings(state.buildings, state.families, t);
 
   if (ui.following != null) {

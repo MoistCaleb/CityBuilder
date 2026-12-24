@@ -12,11 +12,11 @@ import { N } from './grid';
 
 /** Wear thresholds, in metres walked (see the header). */
 export const WEAR = {
-  PATH_ON: 12, PATH_OFF: 6, // playtest: paths should show sooner
-  ROAD_ON: 70, ROAD_OFF: 35,
+  PATH_ON: 15, PATH_OFF: 8, // playtest: paths should show sooner
+  ROAD_ON: 80, ROAD_OFF: 42,
   WMAX: 300,
   /** Regrowth time constant (game seconds) by season: spring, summer, autumn, winter (0 = none). */
-  TAU: [1150, 1150, 2300, 0], // playtest: paths should fade slower
+  TAU: [900, 900, 1800, 0], // playtest: paths should fade slower
   /** Packed road earth regrows this many times slower than a trodden path, so a road outlasts a quiet season. */
   ROAD_SLOW: 3,
 };
@@ -72,12 +72,16 @@ export function pathsStep(sim: Sim, v: Villager, x0: number, z0: number) {
   const dx = v.x - x0, dz = v.z - z0;
   const d = Math.abs(dx) + Math.abs(dz) - 0.586 * Math.min(Math.abs(dx), Math.abs(dz)); // ≈ hypot, cheaper
   if (d <= 0) return;
+  // Trips between places make paths; shuffling about one spot (milling at the camp, pacing at work) barely does,
+  // or every gathering place would wear into a bare patch.
+  const trip = v.path.length >= 10;
+  const f = trip ? 1 : 0.2;
   const g = sim.grid;
   const k = g.cell(v.z) * N + g.cell(v.x);
   // A person is wider than a line and never walks quite the same line twice: the cell gets the full wear and
   // its four neighbours a share, so parallel tracks merge into one path instead of a braid of thin ones.
-  wearCell(g, k, d);
-  const side = d * SIDE;
+  wearCell(g, k, d * f);
+  const side = d * f * SIDE;
   wearCell(g, k - 1, side); wearCell(g, k + 1, side); wearCell(g, k - N, side); wearCell(g, k + N, side);
 }
 const SIDE = 0.25;

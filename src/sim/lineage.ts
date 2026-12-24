@@ -123,4 +123,5 @@ export function newcomers(sim: Sim) {
   const terms = empty ? takeHouse(sim, f, empty) : '';
   sim.log(`The ${plural(f.name)}, ${trade === 'builder' ? 'builders' : `a ${trade}'s family`}, come along the road and ${empty ? `settle in the empty house${terms ? ` (${terms})` : ''}` : `stake out a plot ${plotWhere(sim, f)} to build on`}.`, true);
   s.stats.notes.push(`Newcomers: the ${plural(f.name)} settle in town.`);
+  sim.moment({ v: a.id }, `The ${plural(f.name)} arrive`, 'family', 'joy');
 }
