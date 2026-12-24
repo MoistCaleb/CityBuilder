@@ -431,7 +431,8 @@ export type StewardAct =
   | { kind: 'build'; what: Kind }
   | { kind: 'tab'; tab: 'work' | 'laws' | 'money' | 'fam' }
   | { kind: 'trade' }
-  | { kind: 'building'; id: number };
+  | { kind: 'building'; id: number }
+  | { kind: 'zone' }; // open the housing-zone tool (UI team handles it)
 export interface StewardIssue { id: string; level: 'bad' | 'warn' | 'tip'; text: string; why: string; act?: StewardAct }
 export interface StewardAim { text: string; why: string; progress: number; act?: StewardAct; n: number; of: number; checks?: { text: string; done: boolean; act?: StewardAct }[] }
 

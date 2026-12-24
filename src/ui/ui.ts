@@ -195,7 +195,8 @@ export class UI {
     if (a.kind === 'build') this.h.build(a.what);
     else if (a.kind === 'tab') { this.peopleTab = a.tab; this.openPeople(); }
     else if (a.kind === 'trade') { this.eastOpen = true; openTrade(); this.render(); }
-    else this.h.look(a.id);
+    else if (a.kind === 'building') this.h.look(a.id);
+    else this.h.build('house'); // zone tool: the UI team replaces this
   }
 
   selectVillager(id: number | null) { this.showSummary = false; this.selVillager = id; this.selBuilding = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
@@ -257,7 +258,7 @@ export class UI {
 
   private renderSteward(s: UIState) {
     const st = s.steward;
-    const ACT_LABEL = (a: StewardAct | undefined) => !a ? '' : a.kind === 'build' ? `Build ${DEFS[a.what].label.toLowerCase()}` : a.kind === 'trade' ? 'Trade' : a.kind === 'building' ? 'Show me'
+    const ACT_LABEL = (a: StewardAct | undefined) => !a ? '' : a.kind === 'zone' ? 'Mark a zone' : a.kind === 'build' ? `Build ${DEFS[a.what].label.toLowerCase()}` : a.kind === 'trade' ? 'Trade' : a.kind === 'building' ? 'Show me'
       : ({ work: 'Work list', laws: 'Laws', money: 'Money', fam: 'Families' } as const)[a.tab];
     const actBtn = (id: string, a: StewardAct | undefined) => (a ? `<button class="sact" data-act="sact" data-v="${id}">${ACT_LABEL(a)} ›</button>` : '');
     // One explanation open at a time: the first issue (or the aim, when all is well) unless the player chose another.
