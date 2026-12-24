@@ -60,12 +60,14 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
     case 'market': {
       if (b.built < 1) break;
       const m = s.market, L = m.last;
-      lines.push(m.today ? '<b>Market day today</b> <span class="dim">— the stalls are up till dusk</span>' : `Next market day in <b>${m.nextIn}</b> day${m.nextIn === 1 ? '' : 's'} <span class="dim">(the last day of each season)</span>`);
+      lines.push(m.today ? `<b>Market day today</b>${b.traders ? ` <span class="dim">· ${b.traders} trader${b.traders > 1 ? 's' : ''} from Eastmere</span>` : ''} <span class="dim">— the stalls are up till dusk</span>` : `Next market day in <b>${m.nextIn}</b> day${m.nextIn === 1 ? '' : 's'} <span class="dim">(the last day of each season)</span>`);
       if (m.ready.length) lines.push(`Ready to sell: ${m.ready.map((r) => `<b>${r.name}</b> <span class="dim">${r.goods}</span>`).join(' · ')}`);
       else lines.push('<span class="dim">Nobody has anything to sell yet: gardens, fine bread, good tools and home wares fill the stalls</span>');
+      if (s.east.opinion < 15) lines.push('<span class="dim">Eastmere\'s traders stay away: they think too little of the town (opinion under 15)</span>');
       if (L) {
         lines.push(`Last market: <b>${Math.round(L.sales)} ◎</b> taken at ${L.stalls.length} stall${L.stalls.length === 1 ? '' : 's'}; toll <b>${Math.round(L.toll)} ◎</b> <span class="dim">(${Math.round(m.toll * 100)}% by law)</span>`);
         if (L.stalls.length) lines.push(`<span class="dim">${L.stalls.slice(0, 3).map((x) => `${x.name}s ${Math.round(x.take)} ◎`).join(' · ')}</span>`);
+        if (L.traders) lines.push(`Eastmere traders came (${L.traders}): bought <b>${Math.round(L.tradersBought ?? 0)} ◎</b> of goods with silver from outside`);
         if (L.waresOffered >= 1) lines.push(`Home wares: ${Math.round(L.waresSold)} of ${Math.round(L.waresOffered)} sold at ${L.waresPrice.toFixed(1)} ◎ <span class="dim">${L.waresPrice >= 1.6 ? '— dear: room for more stalls' : L.waresPrice <= 0.6 ? '— cheap: more on offer than families will buy' : ''}</span>`);
       }
       break;

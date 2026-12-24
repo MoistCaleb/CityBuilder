@@ -436,7 +436,7 @@ Goal: make family wealth real with the smallest change to how the town already w
 **Market days: piece rates, and how families get rich [DECIDED]**
 - Wages alone keep everyone about level. **Families build wealth by selling what they make themselves**, at piece rates, on **market day** (the last day of each season, at the storehouse square; the Market building, era 2, adds more market days and stalls).
 - What a family makes itself: **garden vegetables** now (each house's garden output is the family's, not the town's), and later everything from **backyards** (11.9.1: cottage forge, home oven, brewing, spinning, pens), hunting and foraging.
-- On market day the treasury buys the family's goods at the current price (the town is the buyer until a Market exists; with a Market, families sell to each other: see Market day and stalls below. Eastmere traders at the market: [OPEN]).
+- On market day the treasury buys the family's goods at the current price (the town is the buyer until a Market exists; with a Market, families sell to each other: see Market day and stalls below. Eastmere traders: see below).
 - This is the road to power: a family with a skilled backyard trade grows rich, and wealth becomes influence and seats (8.2, 11A).
 
 **Market day and stalls [DECIDED 2026-12-24, built]** (src/sim/market.ts)
@@ -448,6 +448,7 @@ Goal: make family wealth real with the smallest change to how the town already w
 - **Market toll** law (Village): none / low 10% (default) / high 25% of every stall sale to the treasury. The families who sell resent a high toll; the rich like none.
 - **Market day in town:** stalls go to the six families with most to sell; one of each keeps the stall (a gardener, else the head) and stands behind it all day; gardeners (80%), children (50%) and workers (20% each errand) come to browse. A "Market day: N stalls up" bubble in the morning; the first one goes in the chronicle.
 - **Shown:** the Market panel (next market day, who has goods ready, last takings, toll, wares price with "dear: room for more stalls" / "cheap: more on offer"), a Market day block in the Money tab, a market-day note in the season recap. **Village → Town** now also needs "Hold a market day".
+- **Eastmere traders at the market [DECIDED 2026-12-24, built]:** on market morning, if Eastmere's opinion is 15 or more, traders come: one per 30 opinion, one more with 4+ stalls, at most 3 (a covered wagon with a purple tilt on the square). Each brings 10 ◎. They **bid for home wares alongside the town** (raising the price for the makers) and buy **surplus vegetables** above a reserve (2 a head, 5 in autumn with winter coming), carrying them off. What they pay is **silver from outside**: it counts toward the town's outside-silver aim, and the toll applies. Each market they come to warms Eastmere by ½ (not past 60 by trade alone). Test (opinion 40): 5–25 ◎ a season from traders.
 - Balance (test save, 2 years): sales 35–75 ◎ a season, toll 3–6 ◎; makers' families (bakers) end richer than without a market, treasury about level.
 
 **Where silver comes from and goes**

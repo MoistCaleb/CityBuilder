@@ -17,7 +17,7 @@ import type { KitBuilders, KitUpdaters } from './registry';
 import { SV, archDoor, glassMat, at, bellGeometry, buttress, candleMat, lancet, pitchedRoof, roseWindow, stoneWall, tent, tree, wheel } from './servicesParts';
 
 /** Per-view state of the animated parts (kept here rather than in view.extra, which the old service updater reads). */
-interface Anim { bloom?: THREE.Object3D; bell?: THREE.Object3D; flames?: THREE.Object3D[]; smoke?: THREE.Mesh[]; smokeAt?: THREE.Vector3; graves?: THREE.Group; graveCount?: number }
+interface Anim { traders?: THREE.Object3D; bloom?: THREE.Object3D; bell?: THREE.Object3D; flames?: THREE.Object3D[]; smoke?: THREE.Mesh[]; smokeAt?: THREE.Vector3; graves?: THREE.Group; graveCount?: number }
 const anims = new WeakMap<BView, Anim>();
 const anim = (v: BView) => { let a = anims.get(v); if (!a) { a = {}; anims.set(v, a); } return a; };
 
@@ -524,6 +524,7 @@ function makeFirepost(b: Building, ctx: MeshCtx) {
 // ------------------------------------------------------------------ market (10 × 8)
 // A gravelled square round a stone market cross, ringed by six stall frames. On market day (the last day of each
 // season, in daylight) the stalls are dressed: striped awnings, trestles and goods; the rest of the season they stand bare.
+const TRADER_TILT = std(0x6a4a8a, 1, true, 0.05);
 const STALL_GOODS = [0x8a5a2e, 0xc9a25a, 0x6d8a3a, 0xb04a32, 0x7a7a72, 0xd8c08a].map((c) => std(c, 1, true, 0.12));
 function makeMarket(b: Building, ctx: MeshCtx) {
   const r = rng(b.id * 31 + 7), k = new Kit(), kd = new Kit();
@@ -568,6 +569,19 @@ function makeMarket(b: Building, ctx: MeshCtx) {
   cart.beam(KIT.timber, [0.5, 0.5, -0.2], [1.3, 0.2, -0.2], 0.05); cart.beam(KIT.timber, [0.5, 0.5, 0.2], [1.3, 0.2, 0.2], 0.05);
   finish(k, ctx);
   anim(ctx.view).bloom = finish(kd, ctx); // the market-day dressing (shown by update.market)
+  // Eastmere's traders: a covered wagon with a dyed tilt at the south-east corner, a trestle of their wares beside it.
+  const kt = new Kit(), wg = at(kt, 2.9, 0, 2.7, 0);
+  wg.box(KIT.timberLight, 2.0, 0.18, 1.1, 0, 0.75, 0);
+  for (const sz of [-0.55, 0.55]) wg.box(KIT.timber, 2.0, 0.35, 0.06, 0, 1.0, sz);
+  wg.add(TRADER_TILT, new THREE.CylinderGeometry(0.62, 0.62, 1.9, 10, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2).translate(0, 1.15, 0));
+  for (const sx of [-0.7, 0.7]) for (const sz of [-0.62, 0.62]) wheel(wg, sx, 0.42, sz, 0.4);
+  wg.beam(KIT.timber, [-1.0, 0.65, 0], [-1.9, 0.35, 0], 0.05);
+  const tt = at(kt, 1.6, 0, 1.55, 0);
+  tt.box(KIT.timberLight, 1.3, 0.06, 0.55, 0, 0.75, 0);
+  for (const sx of [-0.55, 0.55]) tt.box(KIT.timber, 0.06, 0.72, 0.45, sx, 0.36, 0);
+  for (let i = 0; i < 3; i++) tt.cyl(STALL_GOODS[(i + 3) % STALL_GOODS.length], 0.09, 0.09, 0.5, -0.4 + i * 0.4, 0.86, 0, 6, 0, Math.PI / 2); // bolts of cloth
+  tt.box(TRADER_TILT, 0.3, 0.2, 0.3, 0.5, 0.9, 0.1);
+  const tg = finish(kt, ctx); tg.visible = false; anim(ctx.view).traders = tg;
   void r;
 }
 
@@ -597,6 +611,7 @@ export const update: KitUpdaters = {
     const a = anims.get(view); if (!a?.bloom) return;
     const st = t % SEASON_SECS, dt = (t % DAY_SECS) / DAY_SECS;
     a.bloom.visible = b.built >= 1 && st >= (DAYS_PER_SEASON - 1) * DAY_SECS && dt >= WORK_START - 0.03 && dt <= WORK_END + 0.03;
+    if (a.traders) a.traders.visible = a.bloom.visible && (b.traders ?? 0) > 0;
   },
   cemetery(b, view) {
     const a = anims.get(view); if (!a?.graves) return;

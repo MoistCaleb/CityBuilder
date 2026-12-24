@@ -11,6 +11,7 @@
 import type { Sim } from './sim';
 import type { Family, Ledger, MarketReport, Trade, Villager } from './types';
 import { DAYS_PER_SEASON, DAY_SECS, SEASON_SECS } from './data';
+import { spread } from './trade';
 
 /** Share of every stall sale the town takes, by the Market toll law. */
 export const TOLL: Record<'none' | 'low' | 'high', number> = { none: 0, low: 0.1, high: 0.25 };
@@ -22,6 +23,8 @@ const WARE_BASE = 1, WARE_MIN = 0.5, WARE_MAX = 2.5;
 const WARES_KEEP = 0.5;
 /** Makers' share of what a buyer pays above the plain price: the oven, forge, flour and iron are the town's. */
 export const MAKER_SHARE = 0.4;
+/** Silver each Eastmere trader brings to spend at the market. */
+export const TRADER_PURSE = 10;
 /** Unsold garden vegetables: the store buys them at this share of the going price, from silver it can spare. */
 const LEFTOVER_PRICE = 0.5;
 
@@ -119,8 +122,33 @@ export function soldFine(sim: Sim, what: Made, units: number, paid: number, plai
  */
 export function marketDay(sim: Sim, spend: Map<number, number>, budget: number, notes: string[]): Map<number, number> {
   const s = sim.s, m = state(sim), keep = 1 - toll(sim);
-  // Leftover vegetables: the store buys them at half the going price, if it can spare the silver.
   const pool = m.veg ?? Object.fromEntries(s.families.filter((f) => f.garden > 0).map((f) => [f.id, f.garden]));
+  // Traders from Eastmere, if they came today: they buy what's left on the stalls with silver from outside.
+  const mk = s.buildings.find((b) => b.kind === 'market' && b.built >= 1);
+  const traders = mk?.traders ?? 0, sellM = spread(s.east.opinion)[1];
+  let tPurse = traders * TRADER_PURSE, tBought = 0, tTolled = 0;
+  const outside = (pl: Record<number, number>, n: number, unit: number, kind: string) => {
+    const total = Object.values(pl).reduce((a, b) => a + Math.max(0, b), 0);
+    if (total <= 0 || n <= 0) return;
+    for (const [id, have] of Object.entries(pl)) {
+      const f = s.families.find((x) => x.id === Number(id));
+      const k = n * (Math.max(0, have) / total);
+      pl[Number(id)] = Math.max(0, have - k);
+      if (!f || k <= 0) continue;
+      const gross = k * unit, net = r1(gross * keep);
+      tTolled += gross - net; tBought += gross;
+      f.purse = r1(f.purse + net); f.earned = r1(f.earned + net);
+      const rec = (m.sold[f.id] ??= { take: 0, goods: {} });
+      rec.take = r1(rec.take + net); rec.goods[kind] = r1((rec.goods[kind] ?? 0) + k);
+    }
+  };
+  if (traders > 0) { // vegetables first: they carry them home (out of the store)
+    const left = Object.values(pool).reduce((a, b) => a + b, 0), unit = s.prices.veg * sellM;
+    const keepVeg = sim.present().length * (s.season % 4 === 2 ? 5 : 2); // the town eats first, more so with winter coming
+    const n = Math.min(left, Math.max(0, s.stock.veg - keepVeg), tPurse * 0.4 / Math.max(unit, 0.01));
+    if (n >= 1) { outside(pool, n, unit, 'vegetables'); s.stock.veg = Math.max(0, s.stock.veg - n); tPurse -= n * unit; }
+  }
+  // Leftover vegetables: the store buys them at half the going price, if it can spare the silver.
   const leftover = Object.values(pool).reduce((a, b) => a + b, 0);
   let storeBought = 0;
   const vp = s.prices.veg * LEFTOVER_PRICE, part = leftover > 0 ? Math.min(1, budget / (leftover * vp)) : 0;
@@ -136,8 +164,9 @@ export function marketDay(sim: Sim, spend: Map<number, number>, budget: number, 
   const wares = m.wares;
   const offered = Object.values(wares).reduce((a, b) => a + b, 0);
   const want = [...spend.values()].reduce((a, b) => a + b, 0);
-  const price = offered > 0.5 ? Math.max(WARE_MIN, Math.min(WARE_MAX, (WARE_BASE * want) / offered)) : WARE_BASE;
-  const units = Math.min(offered, want / price), localShare = want > 0 ? (units * price) / want : 0;
+  const tWant = traders > 0 && offered > 0.5 ? tPurse : 0; // the traders bid for wares alongside the town
+  const price = offered > 0.5 ? Math.max(WARE_MIN, Math.min(WARE_MAX, (WARE_BASE * (want + tWant)) / offered)) : WARE_BASE;
+  const units = Math.min(offered, (want + tWant) / price), localShare = want + tWant > 0 ? (units * price) / (want + tWant) : 0;
   const away = new Map<number, number>();
   let turnover = 0, tolled = 0;
   for (const [id, sp] of spend) {
@@ -147,6 +176,9 @@ export function marketDay(sim: Sim, spend: Map<number, number>, budget: number, 
     if (local > 0) { f.purse = r1(f.purse - local); f.spent = r1(f.spent + local); turnover += local; }
     away.set(id, sp - local);
   }
+  // What the traders paid for wares is silver from outside.
+  const tWares = r1(tWant * localShare);
+  if (tWares > 0) { turnover += tWares; tBought += tWares; tPurse -= tWares; }
   // The silver paid at the stalls goes to the families who made the wares, less the toll (to the treasury).
   if (turnover > 0 && offered > 0) {
     const sellers = Object.entries(wares).filter(([, n]) => n > 0);
@@ -162,6 +194,11 @@ export function marketDay(sim: Sim, spend: Map<number, number>, budget: number, 
       } else tolled += net;
     }
   }
+  tolled = r1(tolled + tTolled);
+  if (tBought >= 0.5) {
+    s.flags.outsideSilver = r1(((s.flags.outsideSilver as number) ?? 0) + tBought); // new silver for the town
+    s.east.opinion = Math.min(Math.max(s.east.opinion, 60), s.east.opinion + 0.5); // a good market warms them (not past 60 by trade alone)
+  }
   tolled = r1(tolled);
   if (tolled > 0) { s.treasury = r1(s.treasury + tolled); s.ledger.market = r1(s.ledger.market + tolled); }
   for (const id of Object.keys(wares)) wares[Number(id)] = Math.max(0, wares[Number(id)] - (wares[Number(id)] * units) / Math.max(offered, 1e-6)) * WARES_KEEP;
@@ -175,15 +212,16 @@ export function marketDay(sim: Sim, spend: Map<number, number>, budget: number, 
   const sales = stalls.reduce((a, x) => a + x.take, 0);
   const report: MarketReport = {
     season: s.season, stalls: stalls.slice(0, 8), sales: r1(sales), toll: r1(tolled + (m.tollFood ?? 0)), waresPrice: Math.round(price * 100) / 100,
-    waresOffered: r1(offered), waresSold: r1(units), leftoverVeg: r1(leftover), storeBought: r1(storeBought),
+    waresOffered: r1(offered), waresSold: r1(units), traders, tradersBought: r1(tBought), leftoverVeg: r1(leftover), storeBought: r1(storeBought),
   };
   s.marketLast = report;
   if (stalls.length) {
     const top = stalls[0];
-    notes.push(`Market day: ${Math.round(sales)} ◎ taken at ${stalls.length} stall${stalls.length > 1 ? 's' : ''}; the ${top.name}s did best (${top.goods}, ${Math.round(top.take)} ◎).${price >= 1.6 ? ' Wares sold dear: too few stalls.' : price <= 0.6 ? ' Wares went cheap: too many on offer.' : ''}`);
+    notes.push(`Market day: ${Math.round(sales)} ◎ taken at ${stalls.length} stall${stalls.length > 1 ? 's' : ''}${traders ? `, ${Math.round(tBought)} ◎ of it from Eastmere traders` : ''}; the ${top.name}s did best (${top.goods}, ${Math.round(top.take)} ◎).${price >= 1.6 ? ' Wares sold dear: too few stalls.' : price <= 0.6 ? ' Wares went cheap: too many on offer.' : ''}`);
   }
   // A new season's selling starts from nothing (unsold wares keep, in part).
   m.made = {}; m.sold = {}; delete m.veg; m.tollFood = 0;
+  if (mk) mk.traders = 0;
   return away;
 }
 
@@ -250,7 +288,11 @@ export function marketMorning(sim: Sim) {
   keepers = null;
   const n = stallKeepers(sim).stall.size;
   if (!n) return;
-  sim.moment({ b: b.id }, `Market day: ${n} stall${n > 1 ? 's' : ''} up`, 'coins', 'joy');
+  // Eastmere's traders come when they think well enough of the town: more of them the warmer they are and the more stalls.
+  const op = s.east.opinion;
+  b.traders = op < 15 ? 0 : Math.min(3, Math.floor(op / 30) + (n >= 4 ? 1 : 0));
+  sim.moment({ b: b.id }, `Market day: ${n} stall${n > 1 ? 's' : ''} up${b.traders ? `, ${b.traders} trader${b.traders > 1 ? 's' : ''} from Eastmere` : ''}`, 'coins', 'joy');
+  if (b.traders && !s.flags.firstTraders) { s.flags.firstTraders = true; sim.log('Traders from Eastmere come to market day, with silver to spend on what the town makes.', true); }
   if (!s.flags.firstMarket) { s.flags.firstMarket = true; sim.log('The first market day: families set out their stalls round the market cross.', true); }
 }
 

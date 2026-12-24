@@ -136,6 +136,7 @@ export interface Building {
   graves?: Grave[]; // cemeteries
   /** Woodcutters: the stand of trees they fell and replant (woodland.ts). */
   stand?: StandTree[];
+  traders?: number; // market: Eastmere traders here today (market.ts)
   yard?: import('./yards').Yard; // houses: the family's backyard (yards.ts)
   rich?: number; // mines: how rich the ground under it is, 0..1 (geology.ts; set when placed)
   tally?: import('./production').GoodCount; // made this season (production.ts)
@@ -286,7 +287,7 @@ export interface MarketState {
 }
 export interface MarketReport {
   season: number; stalls: { fam: number; name: string; goods: string; take: number }[]; sales: number; toll: number;
-  waresPrice: number; waresOffered: number; waresSold: number; leftoverVeg: number; storeBought: number;
+  waresPrice: number; waresOffered: number; waresSold: number; traders?: number; tradersBought?: number; leftoverVeg: number; storeBought: number;
 }
 
 export interface SimState {
