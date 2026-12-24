@@ -1,7 +1,7 @@
 // Life across generations: learning, apprenticeships, marriages, households, heads of families,
 // births, deaths and who counts as a key person. Functions take the Sim and change its state.
 import { WEALTH_TITHE_STAGE, lawUnlocked, stage } from './progress';
-import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS, BOY_NAMES, GIRL_NAMES, EAST_EDGE } from './data';
+import { HOUSE_CAP, JOB_TRADE, LIFE, MASTER_SKILL, SELF_CAP, TRADE_NOUN, TRAITS, EARNED_TRAITS, BOY_NAMES, GIRL_NAMES, EAST_EDGE } from './data';
 import type { Sim } from './sim';
 import { familyTier } from './economy';
 import { onLawChange } from './power';
@@ -520,7 +520,7 @@ function marryOutside(sim: Sim, v: Villager) {
 
 const CLASH: Record<string, string> = { Clever: 'Slow learner', 'Slow learner': 'Clever', Strong: 'Frail', Frail: 'Strong' };
 function randomTraits(sim: Sim, n: number, have: string[] = []) {
-  const all = Object.keys(TRAITS);
+  const all = Object.keys(TRAITS).filter((t) => !EARNED_TRAITS.includes(t));
   const out = [...have];
   for (let tries = 0; out.length < n && tries < 20; tries++) {
     const t = all[Math.floor(sim.rand() * all.length)];
@@ -533,6 +533,7 @@ function randomTraits(sim: Sim, n: number, have: string[] = []) {
 export function inheritTraits(sim: Sim, father: Villager, mother: Villager) {
   const out: string[] = [];
   for (const t of [...father.traits, ...mother.traits]) {
+    if (EARNED_TRAITS.includes(t)) continue;
     if (out.length < 2 && !out.includes(t) && !out.some((o) => CLASH[o] === t) && sim.rand() < 0.35) out.push(t);
   }
   return out.length || sim.rand() > 0.4 ? out : randomTraits(sim, 1, out);

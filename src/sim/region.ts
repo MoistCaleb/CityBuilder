@@ -11,6 +11,7 @@ import { GOV } from './gov';
 import { priestOf } from './faith';
 import { familyComes } from './lineage';
 import { burnFor } from './fire';
+import { canDeclare, startWar } from './war';
 
 // ------------------------------------------------------------------ tuning
 export const GIFT_COST = 25;
@@ -78,7 +79,8 @@ function setOpinion(sim: Sim, n: Neighbour, v: number) {
 const addOpinion = (sim: Sim, n: Neighbour, d: number) => setOpinion(sim, n, opinionOf(sim, n) + d);
 
 /** Men 16–50, well and at home: who the town could call up. */
-export function levy(sim: Sim) { return sim.present().filter((v) => v.male && v.age >= 16 && v.age <= 50 && v.sick <= 0).length; }
+export function levyPeople(sim: Sim) { return sim.present().filter((v) => v.male && v.age >= 16 && v.age <= 50 && v.sick <= 0 && !v.away && v.job !== 'envoy' && v.job !== 'trader'); }
+export function levy(sim: Sim) { return levyPeople(sim).length; }
 export function soldiersOf(n: Neighbour) {
   const t = n.leader.traits;
   const m = t.includes('Warlike') ? MIL.warlike : t.includes('Timid') ? MIL.timid : MIL.base;
@@ -227,10 +229,11 @@ function plans(sim: Sim, n: Neighbour) {
   if (n.plan) {
     if (op >= 25 || n.pacts.marriage) { news(sim, n, `${who(n)} thinks better of war with the town.`, true); n.plan = null; n.calm = s.season + 4; return; }
     if (n.plan.due > s.season) return;
-    // Due: they come to the edge of town with their demand.
-    const ask = Math.max(20, Math.round(n.pop * 0.6));
+    // Due: an army marches on the town (a small town sends riders with a demand instead).
     n.plan = null;
     n.calm = s.season + 6;
+    if (soldiersOf(n) >= 6 && !s.war) { startWar(sim, n, 1); return; }
+    const ask = Math.max(20, Math.round(n.pop * 0.6));
     sim.stopSkip(`${n.name} at the edge of town`);
     s.cards.push({
       id: `rg-demand-${n.id}`, kind: 'decision', title: `Riders from ${n.name}`,
@@ -503,16 +506,22 @@ export function decideRegion(sim: Sim, cardId: string, option: string): boolean 
   return true;
 }
 
-/** Riders burn what they find at the edge of town and drive off with stores. */
-function raid(sim: Sim, n: Neighbour) {
+/** The war is over (or turned aside): the news, and no threat left hanging. */
+export function warEnded(sim: Sim, n: Neighbour, text: string) { n.plan = null; news(sim, n, text, true); }
+
+/** Riders burn what they find at the edge of town and drive off with stores (an army that won: more of both). */
+export function raidTown(sim: Sim, n: Neighbour, harsh = false) { raid(sim, n, harsh); }
+function raid(sim: Sim, n: Neighbour, harsh = false) {
   const s = sim.s;
   const took: string[] = [];
-  const steal = (k: 'wheat' | 'veg' | 'flour') => { const x = Math.floor(s.stock[k] * 0.25); if (x >= 3) { s.stock[k] -= x; took.push(`${x} ${k === 'veg' ? 'vegetables' : k}`); } };
+  const share = harsh ? 0.4 : 0.25;
+  const steal = (k: 'wheat' | 'veg' | 'flour') => { const x = Math.floor(s.stock[k] * share); if (x >= 3) { s.stock[k] -= x; took.push(`${x} ${k === 'veg' ? 'vegetables' : k}`); } };
   steal('wheat'); steal('veg'); steal('flour');
-  const b0 = Math.floor(s.stock.bread[0] * 0.25); if (b0 >= 3) { s.stock.bread[0] -= b0; took.push(`${b0} bread`); }
+  const b0 = Math.floor(s.stock.bread[0] * share); if (b0 >= 3) { s.stock.bread[0] -= b0; took.push(`${b0} bread`); }
   // Fire on the outskirts: the building furthest from the middle of town (a field or house).
   const outer = s.buildings.filter((b) => b.built >= 1 && (b.kind === 'field' || b.kind === 'house')).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0];
   if (outer) burnFor(sim, outer, `Raiders from ${n.name} set fire to the ${outer.kind === 'field' ? 'field' : outer.name}!`);
+  if (harsh) { const second = s.buildings.filter((b) => b.built >= 1 && b !== outer && (b.kind === 'field' || b.kind === 'house' || b.kind === 'storehouse')).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0]; if (second) burnFor(sim, second, `The men of ${n.name} fire the ${second.kind === 'field' ? 'field' : second.name}!`); }
   n.wealth += 20;
   addOpinion(sim, n, 5); // they got what they came for
   news(sim, n, `Raiders from ${n.name} struck the town${took.length ? ` and drove off ${took.join(', ')}` : ''}.`, true);
@@ -533,7 +542,7 @@ export function regionView(sim: Sim): RegionView {
       pop: n.pop, soldiers: soldiersOf(n), food: n.food < 0.5 ? 'starving' : n.food < 1 ? 'lean' : n.food < 2 ? 'fed' : 'plenty',
       mood: n.unrest < 25 ? 'settled' : n.unrest < 55 ? 'restless' : 'in turmoil', opinion: Math.round(op), attitude: attitude(op),
       pacts, plan: n.plan ? `Considering war: expected in ${Math.max(0, n.plan.due - s.season)} season${n.plan.due - s.season === 1 ? '' : 's'}` : null,
-      envoy, news: [...n.news].reverse(), aims: aimsFor(sim, n),
+      envoy, news: [...n.news].reverse(), aims: aimsFor(sim, n), war: canDeclare(sim, n),
     };
   });
   return { towns, levy: levy(sim), envoys: envoyCandidates(sim).map((v) => ({ id: v.id, name: sim.fullName(v), traits: v.traits, score: envoyScore(v) })) };

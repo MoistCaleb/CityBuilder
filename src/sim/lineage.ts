@@ -1,7 +1,7 @@
 // New families: big families split into branches, and newcomers settle in a prosperous town.
 import type { Sim } from './sim';
 import type { Family, Job, Villager } from './types';
-import { BOY_NAMES, EAST_EDGE, GIRL_NAMES, JOB_TRADE, TRAITS } from './data';
+import { BOY_NAMES, EAST_EDGE, GIRL_NAMES, JOB_TRADE, TRAITS, EARNED_TRAITS } from './data';
 import { heirOf, occupants } from './people';
 import { TRADES } from './types';
 import { BRANCH_TIE } from './kinship';
@@ -118,7 +118,7 @@ export function familyComes(sim: Sim, from = ''): boolean {
     const v = sim.makeVillager(s.nextId++, pick(male ? BOY_NAMES : GIRL_NAMES), f.id, male, age, house.id);
     v.x = EAST_EDGE.x; v.z = EAST_EDGE.z;
     v.plan = [sim.walkB(house)];
-    const traits = Object.keys(TRAITS);
+    const traits = Object.keys(TRAITS).filter((t) => !EARNED_TRAITS.includes(t));
     if (age >= 14) v.traits = [traits[Math.floor(sim.rand() * traits.length)]];
     return v;
   };

@@ -102,6 +102,8 @@ export const SPOIL = { bread: 0.35, veg: 0.25, flour: 0.04, wheat: 0.04 }; // pe
 export const GRANARY_CAP = 150; // food a granary keeps
 export const GRANARY_SLOW = 0.25;
 
+/** Traits earned in life, never born with or passed on. */
+export const EARNED_TRAITS = ['Veteran', 'Scarred'];
 export const TRAITS: Record<string, { desc: string; speed?: number; learn?: number }> = {
   Clever: { desc: 'Learns fast', learn: 4.5 }, // skill points per season at a master's side (default 3)
   Steady: { desc: 'Learns at an even pace', learn: 3.5 },
@@ -117,6 +119,8 @@ export const TRAITS: Record<string, { desc: string; speed?: number; learn?: numb
   Shrewd: { desc: 'Drives a hard bargain' },
   Restless: { desc: 'Wants to see the world' },
   Cheerful: { desc: 'Lifts the mood around her' },
+  Veteran: { desc: 'Fought in a battle and lived' },
+  Scarred: { desc: 'Wounded in battle; works a little slower', speed: 0.9 },
 };
 
 export const BOY_NAMES = ['Ned', 'Tom', 'Hal', 'Rob', 'Jack', 'Will', 'Gil', 'Ralph', 'Simon', 'Alf', 'Adam', 'Walter', 'Roger', 'Giles',

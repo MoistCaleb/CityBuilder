@@ -20,6 +20,7 @@ import { ZonesView, type ZoneRect } from './render/zones';
 import { UI } from './ui/ui';
 import { LayersView } from './render/layers';
 import { LayersControl } from './ui/layers';
+import { BattleView } from './ui/battle';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 // Home Screen app: the status pill floats over the top-right corner, so the UI keeps clear of it (?pill forces it for testing).
@@ -35,6 +36,7 @@ world.scene.add(stands.group);
 const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
 const zones = new ZonesView(world.scene);
 const layers = new LayersView(world.scene);
+const battle = new BattleView((act, id, v) => send({ type: 'war', act: act as 'fight', id, v }));
 const layersUi = new LayersControl((id) => { layers.layer = id === 'zones' ? null : id; });
 const TOUCHES = { ...world.controls.touches }, MOUSE = { ...world.controls.mouseButtons };
 
@@ -75,6 +77,7 @@ const ui = new UI({
   quota: (id, delta) => send({ type: 'quota', id, delta }),
   sendBread: () => send({ type: 'sendBread' }),
   envoy: (town, aim, who) => send({ type: 'envoy', town, aim, who }),
+  declare: (town) => send({ type: 'war', act: 'declare', town }),
   follow: (id) => { ui.following = id; ui.render(); },
   closeInfo: () => closeInfo(),
   placeConfirm: () => {
@@ -219,6 +222,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       simT = m.t; simTAt = performance.now();
       town.onFrame(m.ids, m.pos);
       break;
+    case 'war': battle.set(m.war); break;
     case 'state':
       state = m.state;
       speed = state.speed;
@@ -393,7 +397,7 @@ function frame(now: number) {
   if (town.selected != null && ui.selVillager !== town.selected) town.selected = null; // the card closed some other way
   // Zones show on their layer, while drawing or editing one, while placing a house, or while one is selected.
   zones.group.visible = layersUi.shown === 'zones' || mode.kind === 'zone' || (mode.kind === 'place' && mode.what === 'house') || zones.selected != null;
-  if (!checkin.open) world.renderer.render(world.scene, world.camera); // folded: the check-in covers the map, save the battery
+  if (!checkin.open && !battle.open) world.renderer.render(world.scene, world.camera); // folded: the check-in covers the map, save the battery
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

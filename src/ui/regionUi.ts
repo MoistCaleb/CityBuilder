@@ -48,6 +48,7 @@ function townHtml(s: UIState, t: NeighbourView, who: number | null) {
     <div class="row">${t.pop} people <span class="dim">· can field about ${t.soldiers} (our levy: ${r.levy}) · ${t.food} · ${t.mood}</span></div>
     ${envoy}
     <div class="sect">Send an envoy</div>${envoys}<div class="aims">${aims}</div>
+    <div class="sect">War</div><div class="aims"><button class="aim war" data-act="declare" data-v="${t.id}" ${t.war ? 'disabled' : ''}><span>March on ${t.name}</span><small>${t.war ?? `About ${t.soldiers} would meet our levy of ${r.levy}. Other towns think worse of an attacker.`}</small></button></div>
     ${news ? `<div class="sect">News</div>${news}` : ''}
   </div>`;
 }

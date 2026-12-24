@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { decideWar, warAct, warHolds, warTick } from './war';
 import { decideRegion, envoyHome, regionDaily, regionLoad, regionNewGame, regionSeason, regionView, sendEnvoy } from './region';
 import { eveningTavern, tavernView, brewhouseIdle, tavernSeason, drink, eveningAle, planTavern, tavernMood, tavernWork } from './tavern';
 import { eveningChore, updateYards, workYard } from './yards';
@@ -279,6 +280,7 @@ export class Sim {
   // ---------------------------------------------------------------- main loop
   tick(dt: number) {
     const s = this.s;
+    if (warHolds(this)) { if (this.skip) this.stopSkip(); warTick(this, dt); return; } // the town stands still while the armies are out (cards wait)
     if (this.skip && s.cards.length) {
       const c = s.cards[0];
       // Routine season summaries are skipped (the chronicle keeps the story); anything else stops the skip.
@@ -1159,6 +1161,7 @@ export class Sim {
       }
       case 'sendBread': this.sendBread(); break;
       case 'envoy': sendEnvoy(this, msg.town, msg.aim, msg.who); break;
+      case 'war': warAct(this, msg.act, msg.id, msg.v, msg.town); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
       case 'gov': if (msg.act !== 'calm' && stage(this) < POLITICS_STAGE) break; if (msg.act === 'calm') calmCommons(this); else if (msg.act === 'assembly') callAssembly(this); else callCouncil(this); break;
       case 'trade': tradeOrder(this, msg.good, msg.qty); break;
@@ -1328,7 +1331,7 @@ export class Sim {
         s.flags.endless = true;
         break;
       default:
-        if (!decideUnrest(this, cardId, option) && !decideHousing(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option) && !decideRegion(this, cardId, option)) decidePeople(this, cardId, option);
+        if (!decideUnrest(this, cardId, option) && !decideHousing(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option) && !decideRegion(this, cardId, option) && !decideWar(this, cardId, option)) decidePeople(this, cardId, option);
     }
   }
 

@@ -281,9 +281,29 @@ export interface NeighbourView {
   id: TownId; name: string; dir: string; x: number; y: number; days: number;
   gov: string; title: string; leader: Ruler; heir: Ruler | null; families: string[];
   pop: number; soldiers: number; food: string; mood: string; opinion: number; attitude: string;
-  pacts: string[]; plan: string | null; envoy: string | null; news: string[]; aims: AimView[];
+  pacts: string[]; plan: string | null; envoy: string | null; news: string[]; aims: AimView[]; war: string | null; // why war can't be declared, or null
 }
 export interface RegionView { towns: NeighbourView[]; levy: number; envoys: { id: number; name: string; traits: string[]; score: number }[] }
+
+// ---- war (war.ts): one war at a time; a battle on three lanes
+export type UnitKind = 'levy' | 'archers' | 'warriors' | 'allies';
+export type Order = 'advance' | 'hold' | 'flank' | 'retreat';
+export type Terrain = 'open' | 'hill' | 'forest' | 'ford';
+export interface Unit {
+  id: number; side: 0 | 1; kind: UnitKind; name: string; lane: number | null; x: number;
+  men: number; max: number; morale: number; q: number; order: Order; state: 'ok' | 'broken' | 'fled';
+  captain: string; captainId: number | null; fallen?: boolean; ability: string | null; used: boolean; boostT?: number;
+  members: number[]; down: number; caught: number; luck?: number; toLane?: number; laneT?: number; warned?: boolean; target?: number;
+}
+export interface Battle {
+  name: string; t: number; sunset: number; lanes: Terrain[]; units: Unit[]; paused: boolean; msg: string; seed: number;
+  over: null | { winner: 0 | 1; why: string }; home: 0 | 1; // home: the side defending its own ground
+}
+export interface WarResult { winner: 0 | 1; lines: string[]; killed: string[]; wounded: string[]; taken: string[]; theirLoss: number; captives: number }
+export interface War {
+  town: TownId; attacker: 0 | 1; phase: 'preview' | 'battle' | 'after'; exempt: number[]; ask: number;
+  battle: Battle | null; result?: WarResult; atRisk: { id: number; name: string; why: string }[]; odds: string;
+}
 
 export interface Request {
   need: number;
@@ -330,6 +350,7 @@ export interface SimState {
   chronicle: Entry[];
   east: { opinion: number; request: Request | null; married: string | null };
   region?: RegionState;
+  war?: War | null;
   flags: Record<string, number | boolean | string>;
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
   gov?: { type: GovType; since: number; pending?: { key: PolicyKey; value: string; season: number }; lordHead?: number }; // government (gov.ts)
@@ -397,6 +418,7 @@ export type ToSim =
   | { type: 'policy'; key: PolicyKey; value: string }
   | { type: 'gov'; act: 'calm' | 'council' | 'assembly' }
   | { type: 'envoy'; town: TownId; aim: EnvoyAim; who: number }
+  | { type: 'war'; act: 'fight' | 'pay' | 'yield' | 'exempt' | 'order' | 'ability' | 'commit' | 'auto' | 'pause' | 'close' | 'declare'; id?: number; v?: string; town?: TownId }
   | { type: 'newGame' };
 
 export interface VillagerView {
@@ -502,7 +524,8 @@ export type FromSim =
   | { type: 'save'; data: string; label: string }
   | WearMsg
   | { type: 'toast'; text: string }
-  | { type: 'moments'; list: Moment[] };
+  | { type: 'moments'; list: Moment[] }
+  | { type: 'war'; war: War | null };
 
 /** Per-villager floats in the frame buffer: x, z, heading, flags */
 export const FRAME_STRIDE = 4;
