@@ -9,6 +9,7 @@ const mergeGeos = (g: THREE.BufferGeometry[]) => mergeGeometries(g.map((x) => x.
 import { PATH_OFF_BYTE, PATH_ON_BYTE, ROAD_BYTE } from '../sim/paths';
 import { makeIndustryMesh, updateIndustryMesh } from './industryMeshes';
 import { makeHouse } from './houses';
+import { KIT_BUILD, KIT_UPDATE } from './kit/registry';
 import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
 
 const MAX_VILLAGERS = 400;
@@ -209,6 +210,7 @@ export class TownView {
       this.updateFlames(b, v, t);
       updateIndustryMesh(b, v, t);
       updateServiceMesh(b, v, t);
+      KIT_UPDATE[b.kind]?.(b, v, t);
       if (v.fieldMat && b.field) {
         const season = Math.floor(t / SEASON_SECS) % 4;
         const f = b.field;
@@ -296,7 +298,9 @@ export class TownView {
     };
     const doorAt = (h: number) => box(0.9, h, 0.1, doorMat, 0, h / 2, d / 2 - 0.25);
 
-    switch (b.kind) {
+    const kitBuild = b.kind !== 'house' && b.kind !== 'field' ? KIT_BUILD[b.kind] : undefined;
+    if (kitBuild) kitBuild(b, this.meshCtx(body, view, w, d, famColor));
+    else switch (b.kind) {
       case 'house': {
         // The kit-built cottage (houses.ts): varies by id; the family shows on its door, shutters, wash and ridge.
         const out = makeHouse(b, body, famColor);

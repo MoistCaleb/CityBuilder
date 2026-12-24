@@ -76,6 +76,17 @@ world.camera.position.set(0, 105, midZ + 78);
 world.controls.update();
 window.addEventListener('resize', world.resize);
 world.resize();
+// gallery.html#focus=mill : a close three-quarter view of one building (for redesign screenshots).
+// window.__gal.focus(kind, angle) does the same from a script; angle turns the camera round the building (radians).
+function focus(kind: string, angle = 0.5) {
+  const b = blds.find((x) => x.kind === kind); if (!b) return;
+  const r = Math.max(DEFS[b.kind].w, DEFS[b.kind].d) * 2.3 + 8;
+  world.controls.target.set(b.x, 1.6, b.z);
+  world.camera.position.set(b.x + Math.sin(angle) * r, r * 0.62, b.z + Math.cos(angle) * r);
+  world.controls.update();
+}
+const fm = location.hash.match(/focus=(\w+)/); if (fm) focus(fm[1]);
+(window as unknown as { __gal: unknown }).__gal = { world, opt, focus, drawBar };
 
 const v3 = new THREE.Vector3();
 let t0 = performance.now();
