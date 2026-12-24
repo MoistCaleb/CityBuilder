@@ -1,5 +1,6 @@
 // Main thread: draws the town, handles touch input and the UI. The simulation runs in a worker.
 import { Bubbles } from './ui/bubbles';
+import { CheckIn } from './ui/checkin';
 import * as THREE from 'three';
 import '@fontsource/im-fell-english/latin-400.css';
 import '@fontsource/im-fell-english/latin-400-italic.css';
@@ -39,6 +40,7 @@ let state: UIState | null = null;
 let simT = 0, simTAt = 0;
 let speed = 1;
 let cardOpen = false;
+const checkin = new CheckIn();
 const bubbles = new Bubbles(document.body, town.positions, (id) => { town.selected = id; ui.following = null; ui.selectVillager(id); });
 
 // ------------------------------------------------------------------ input modes
@@ -216,6 +218,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       town.selected = ui.selVillager; // the ring follows the UI: closing or switching panels clears it
       zones.sync(state.zones ?? [], state.housing);
       ui.render(state);
+      checkin.setState(state);
       layers.sync(state);
       layersUi.render(state);
       // A new game: once the intro is read, the player places the camp.
@@ -227,6 +230,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
     case 'card':
       cardOpen = !!m.card;
       ui.showCard(m.card);
+      checkin.setCard(m.card);
       break;
     case 'save':
       try { localStorage.setItem(SAVE_KEY, JSON.stringify({ data: m.data, label: m.label })); } catch { /* storage full */ }
@@ -361,7 +365,7 @@ function frame(now: number) {
     }
   }
   layers.update(now);
-  world.renderer.render(world.scene, world.camera);
+  if (!checkin.open) world.renderer.render(world.scene, world.camera); // folded: the check-in covers the map, save the battery
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

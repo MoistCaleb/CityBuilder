@@ -329,7 +329,8 @@ body.moding #toast { bottom: calc(var(--sb) + 118px); }
 #rotate .ic { width: 48px; height: 48px; stroke-width: 1.2; margin-bottom: 10px; }
 #rotate p { font: 24px/1.2 var(--serif); margin: 0 0 8px; }
 #rotate small { color: var(--bone2); }
-@media (orientation: portrait) { #rotate { display: flex; } }
+/* Portrait: the check-in (checkin.ts) covers the map; on the title screen, still ask to turn sideways. */
+@media (orientation: portrait) { body.attitle #rotate { display: flex; } body:not(.attitle) #checkin { display: block; } }
 
 /* shorter screens (Safari with its toolbar) */
 @media (max-height: 600px) {
@@ -391,3 +392,49 @@ body.moding #layersbtn, body.moding #layers, body.attitle #layersbtn { display: 
 .levers span { font-size: 13px; }
 .law .wi { font-size: 12px; color: var(--bone2); margin-left: auto; margin-right: 6px; font-variant-numeric: tabular-nums; }
 .law .wi.neg { color: var(--redt); }
+
+/* ------------------------------------------------------------------ portrait check-in (checkin.ts) */
+#checkin { position: absolute; inset: 0; display: none; z-index: 45; background: var(--wal); overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: var(--st) max(12px, env(safe-area-inset-right)) var(--sb) max(12px, env(safe-area-inset-left)); -webkit-user-select: text; user-select: text; }
+#checkin .ci-head { position: sticky; top: calc(-1 * var(--st)); z-index: 2; background: var(--wal); padding: 6px 0 8px; border-bottom: 1px solid var(--rule); margin: 0 -2px; }
+html.standalone #checkin .ci-head { padding-right: 0; }
+.ci-date { display: flex; align-items: baseline; gap: 8px; }
+.ci-date .when { font: 26px/1.1 var(--serif); }
+.ci-date .yr { color: var(--bone2); font-size: 14px; }
+.ci-stats { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 8px; font: 600 15px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.ci-stats span { display: inline-flex; align-items: center; gap: 4px; }
+.ci-stats .ic { color: var(--bone2); }
+.ci-stats .bad, .ci-stats .bad .ic { color: var(--redt); }
+.ci-speed { display: flex; gap: 6px; }
+.ci-speed button { min-height: 40px; min-width: 48px; padding: 0 10px; gap: 6px; font-size: 14px; font-weight: 600; }
+.ci-speed button:last-child { flex: 1; }
+.ci-speed button.on { background: var(--bone); color: var(--wal); border-color: var(--bone); }
+.ci-body { padding: 4px 0 28px; font-size: 15px; }
+.ci-body section { margin-top: 16px; }
+.ci-body h2 { font-size: 21px; margin-bottom: 6px; }
+.ci-body p { margin: 3px 0; }
+.ci-aim { margin-top: 10px !important; font-size: 15px; }
+.ci-card { border: 1px solid var(--rule2); border-top: 3px solid var(--red); padding: 10px 12px; background: var(--raise); border-radius: 3px; }
+.ci-card h3 { font-size: 21px; line-height: 1.15; margin-bottom: 6px; }
+.ci-card .cbody { color: var(--bone); font-size: 15px; line-height: 1.35; }
+.ci-card .opts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ci-card .opts button { flex-direction: column; align-items: flex-start; text-align: left; min-height: 48px; padding: 8px 12px; font-weight: 700; font-size: 15px; }
+.ci-card .opts small { font-weight: 400; color: var(--bone2); font-size: 13px; margin-top: 2px; }
+.ci-issue { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--rule); }
+.ci-issue i { flex: none; width: 9px; height: 9px; margin-top: 6px; border: 1.5px solid var(--bone2); border-radius: 50%; }
+.ci-issue.bad i { background: var(--red); border-color: var(--red); border-radius: 1px; }
+.ci-issue.bad b { color: var(--redt); }
+.ci-issue p { color: var(--bone2); font-size: 14px; }
+.ci-entry { padding: 6px 0; border-top: 1px solid var(--rule); line-height: 1.3; }
+.ci-entry small { display: block; color: var(--bone3); font-size: 12px; }
+.ci-entry.big { font-family: var(--serif); font-size: 17px; }
+.ci-entry.old { opacity: 0.55; }
+.ci-person { display: flex; gap: 10px; padding: 7px 0; border-top: 1px solid var(--rule); }
+.ci-person .dot { flex: none; margin-top: 6px; }
+.ci-person p { color: var(--bone2); font-size: 14px; font-style: italic; }
+.ci-money .fcrow { margin-top: 2px; }
+.ci-turn { margin-top: 22px !important; color: var(--bone3); font-size: 13.5px; display: flex; align-items: center; gap: 6px; justify-content: center; }
+.ci-empty { padding: 40px 0; text-align: center; color: var(--bone2); }
+
+/* News under the top strip would show through the open ledger: hide it while the ledger is open. */
+body.ledgeropen #herald { visibility: hidden; }

@@ -494,6 +494,7 @@ export class UI {
   private renderLedger(s: UIState) {
     const el = $('ledger');
     el.classList.toggle('closed', !this.ledgerOpen);
+    document.body.classList.toggle('ledgeropen', this.ledgerOpen); // the herald hides under the open ledger
     if (!this.ledgerOpen) return;
     const badge = (t: LedgerTab) => (t === 'east' && s.canSend) || (t === 'fam' && s.housing.seeking.length > 0) || (t === 'laws' && s.unrest.stage >= 2);
     this.set('lrail', LEDGER_TABS.map(([t, label, ic]) => `<button data-act="ltab" data-v="${t}" class="${this.ledgerTab === t ? 'on' : ''}">${icon(ic)}${label}${badge(t) ? '<i class="badge"></i>' : ''}</button>`).join('')

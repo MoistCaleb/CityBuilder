@@ -9,13 +9,14 @@
 import * as THREE from 'three';
 import { graveLocal, isNotableGrave } from '../../sim/services';
 import type { Building } from '../../sim/types';
+import { SEASON_SECS } from '../../sim/data';
 import { KIT, Kit, paint, rng, std, wash } from '../kit';
 import type { BView, MeshCtx } from '../town';
 import type { KitBuilders, KitUpdaters } from './registry';
 import { SV, archDoor, glassMat, at, bellGeometry, buttress, candleMat, lancet, pitchedRoof, roseWindow, stoneWall, tent, tree, wheel } from './servicesParts';
 
 /** Per-view state of the animated parts (kept here rather than in view.extra, which the old service updater reads). */
-interface Anim { bell?: THREE.Object3D; flames?: THREE.Object3D[]; smoke?: THREE.Mesh[]; smokeAt?: THREE.Vector3; graves?: THREE.Group; graveCount?: number }
+interface Anim { bloom?: THREE.Object3D; bell?: THREE.Object3D; flames?: THREE.Object3D[]; smoke?: THREE.Mesh[]; smokeAt?: THREE.Vector3; graves?: THREE.Group; graveCount?: number }
 const anims = new WeakMap<BView, Anim>();
 const anim = (v: BView) => { let a = anims.get(v); if (!a) { a = {}; anims.set(v, a); } return a; };
 
@@ -92,13 +93,15 @@ function makeShrine(b: Building, ctx: MeshCtx) {
   k.box(KIT.timber, 0.09, 0.75, 0.09, 0, ridge + 0.35, 0);
   k.box(KIT.timber, 0.4, 0.09, 0.09, 0, ridge + 0.5, 0);
   // Offerings at its foot: flowers, a candle stub, a little posy.
+  const bloom = new Kit();
   for (let i = 0; i < 6; i++) {
     const a = -0.9 + (i / 5) * 1.8 + (r() - 0.5) * 0.2, rr = 0.68 + r() * 0.06;
-    blob(k, SV.flowers[(i + b.id) % 4], 0.07, Math.sin(a) * rr, 0.42, Math.cos(a) * rr * 0.7 + 0.12);
-    blob(k, SV.herb, 0.08, Math.sin(a) * rr, 0.36, Math.cos(a) * rr * 0.7 + 0.12);
+    blob(bloom, SV.flowers[(i + b.id) % 4], 0.07, Math.sin(a) * rr, 0.42, Math.cos(a) * rr * 0.7 + 0.12);
+    blob(bloom, SV.herb, 0.08, Math.sin(a) * rr, 0.36, Math.cos(a) * rr * 0.7 + 0.12);
   }
   k.add(candleMat, new THREE.CylinderGeometry(0.035, 0.035, 0.1, 5).translate(0.32, 0.41, 0.52));
   finish(k, ctx);
+  anim(ctx.view).bloom = finish(bloom, ctx); // no flowers in winter (hidden in update)
 }
 
 // ------------------------------------------------------------------ healer's hut (4 × 4)
@@ -133,6 +136,8 @@ function makeHealer(b: Building, ctx: MeshCtx) {
   k.cyl(KIT.stone, 0.12, 0.09, 0.16, lx1 - 0.5, 0.87, z0 + 1.05, 7); // the mortar
   k.beam(KIT.timberLight, [lx1 - 0.5, 0.9, z0 + 1.05], [lx1 - 0.42, 1.1, z0 + 1.0], 0.04);
   // Herb garden in front: two raised beds edged with planks, rows of lavender, chamomile, sage; a path to the door.
+  // The plants are their own group, cut back in winter (hidden in update), leaving the beds to the snow.
+  const herbs = new Kit();
   const dx = cx + 0.25;
   k.box(SV.gravel, 0.7, 0.04, 1.5, dx, 0.02, 1.22);
   for (const [bx, bw] of [[-1.35, 1.2], [1.05, 1.6]] as [number, number][]) {
@@ -145,7 +150,7 @@ function makeHealer(b: Building, ctx: MeshCtx) {
       for (let i = 0; i < n; i++) {
         const x = bx - bw / 2 + (i + 0.5) * (bw / n), z = bz - bd / 2 + 0.22 + row * 0.33;
         const m = rows[(row + (bx > 0 ? 1 : 0)) % 3];
-        blob(k, m, m === SV.sage ? 0.15 : 0.14, x + (r() - 0.5) * 0.06, 0.33, z, 0.8);
+        blob(herbs, m, m === SV.sage ? 0.15 : 0.14, x + (r() - 0.5) * 0.06, 0.33, z, 0.8);
       }
     }
   }
@@ -155,6 +160,7 @@ function makeHealer(b: Building, ctx: MeshCtx) {
   for (let i = 0; i < 4; i++) k.cyl(SV.skep, 0.19 - i * 0.043, 0.22 - i * 0.043, 0.12, -1.78, 0.6 + i * 0.11, 0.25, 9);
   k.box(KIT.window, 0.08, 0.05, 0.03, -1.78, 0.58, 0.46);
   finish(k, ctx);
+  anim(ctx.view).bloom = finish(herbs, ctx);
   workSmoke(ctx, sm[0] + cx, sm[1], sm[2] + z0);
 }
 
@@ -529,8 +535,11 @@ function glow(view: BView) {
   candleMat.emissiveIntensity = 0.6 + 1.0 * (1 - day);
 }
 
+/** Flowers and herbs show from spring to autumn; winter cuts them back. */
+const bloomSeason = (view: BView, t: number) => { const a = anims.get(view); if (a?.bloom) a.bloom.visible = Math.floor(t / SEASON_SECS) % 4 !== 3; };
 export const update: KitUpdaters = {
-  shrine(_b, view) { glow(view); },
+  shrine(_b, view, t) { glow(view); bloomSeason(view, t); },
+  healer(_b, view, t) { bloomSeason(view, t); },
   cemetery(b, view) {
     const a = anims.get(view); if (!a?.graves) return;
     const n = b.graves?.length ?? 0;

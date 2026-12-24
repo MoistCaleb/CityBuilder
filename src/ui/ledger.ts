@@ -164,7 +164,7 @@ function lawsHtml(s: UIState, lv: LedgerView) {
 
 const SEAS = ['Spring', 'Summer', 'Autumn', 'Winter'];
 /** The year ahead: where the treasury will stand at the end of each of the next four seasons, at last year's pace. */
-function yearAhead(s: UIState) {
+export function yearAhead(s: UIState) {
   const f = s.forecast;
   if (!f) return '';
   const sign = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(Math.round(x))}`;
