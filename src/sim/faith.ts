@@ -3,6 +3,7 @@
 import type { Sim } from './sim';
 import type { Building, Villager } from './types';
 import { gainInfluence, changeGov, govType } from './gov';
+import { DAY_SECS } from './data';
 
 /** A shrine blesses houses within this distance. */
 export const SHRINE_RADIUS = 24;
@@ -179,6 +180,9 @@ export function decideFaith(sim: Sim, id: string, option: string): boolean {
     const ord = f.kept === 1 ? 'for the first time' : `for the ${ordinal(f.kept)} year running`;
     sim.log(`The town holds ${which} on the green ${ord}${priestOf(sim) ? ', blessed by the priest' : ''}.`, f.kept === 1 || f.kept % 5 === 0);
     { const g = built(sim, 'green')[0]; if (g) sim.moment({ b: g.id }, option === 'grand' ? 'A grand harvest festival!' : 'Harvest festival', 'star', 'joy'); }
+    // Everyone (but a trader on the road) drops what they're doing and goes to the green for a day and a half.
+    f.until = s.t + DAY_SECS * (option === 'grand' ? 2 : 1.5);
+    for (const v of sim.present()) if (v.job !== 'trader' && v.job !== 'envoy' && !v.away && !v.inside && v.plan[0]?.t !== 'depart') { v.plan = []; v.path = []; v.pathI = 0; v.stepT = 0; }
   } else {
     if (f.kept >= 3) {
       for (const v of sim.present()) v.mood = Math.max(0, v.mood - 6);

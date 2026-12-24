@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DAY_SECS, DEFS, MAP_HALF, footprint, SEASON_SECS } from '../sim/data';
 import type { Building, Family, Kind, Road } from '../sim/types';
-import { FLAG_CART, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from '../sim/types';
+import { FLAG_CART, FLAG_CHILD, FLAG_NOTABLE, FLAG_VISIBLE, FLAG_YOUTH, FRAME_STRIDE } from '../sim/types';
 import { withSnow } from './world';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const mergeGeos = (g: THREE.BufferGeometry[]) => mergeGeometries(g.map((x) => x.toNonIndexed()))!;
@@ -12,6 +12,27 @@ import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
 
 const MAX_VILLAGERS = 400;
 const CARRY_COLORS = [0, 0xc8904a, 0xf0ead8, 0xd9b648, 0x6b4a2e, 0x7aa03a, 0x8a4a3a, 0x2a2622, 0x7c8590, 0x9aa3ad];
+
+/** What people carry, by shape: each carried good (CARRY_CODES) is drawn as one of these, in the good's colour. */
+type LoadShape = { geo: () => THREE.BufferGeometry; fixed?: number; codes: number[] };
+const LOAD_SHAPES: LoadShape[] = [
+  // A sack on the shoulder: grain (sacking), flour (pale), charcoal (black).
+  { codes: [2, 3, 7], geo: () => new THREE.IcosahedronGeometry(0.27, 1).scale(1.05, 0.85, 1.25).translate(0.2, 1.38, -0.05) },
+  // Logs over the shoulder.
+  { codes: [4], geo: () => mergeGeos([0, 1, 2].map((i) => new THREE.CylinderGeometry(0.085, 0.085, 1.15, 7).rotateX(Math.PI / 2).translate(0.2 + (i === 2 ? 0.08 : i * 0.16 - 0.08), 1.32 + (i === 2 ? 0.14 : 0), 0))) },
+  // A basket held in front (wicker, fixed colour) ...
+  { codes: [1, 5], fixed: 0x8b6a3e, geo: () => new THREE.CylinderGeometry(0.25, 0.19, 0.22, 9, 1, true).translate(0, 0.86, 0.3) },
+  // ... and what's in it: loaves or vegetables, heaped.
+  { codes: [1, 5], geo: () => mergeGeos([[-0.08, 0.02], [0.09, -0.04], [0, 0.08]].map(([x, z]) => new THREE.SphereGeometry(0.11, 6, 4).scale(1, 0.75, 1.3).translate(x, 0.98, 0.3 + z))) },
+  // Ore: a lump hugged to the chest.
+  { codes: [6], geo: () => new THREE.DodecahedronGeometry(0.22).translate(0, 1.0, 0.28) },
+  // Iron: two bars on the shoulder.
+  { codes: [8], geo: () => mergeGeos([0, 1].map((i) => new THREE.BoxGeometry(0.11, 0.08, 0.75).translate(0.2 + i * 0.12, 1.36, 0))) },
+  // Tools: a bundle of handles with iron heads, slung over the shoulder.
+  // (the handles lean back over the shoulder; each iron head sits on its handle's upper end)
+  { codes: [9], geo: () => mergeGeos([new THREE.CylinderGeometry(0.04, 0.04, 1.1, 5).rotateX(-1.1).translate(0.2, 1.25, 0), new THREE.BoxGeometry(0.3, 0.1, 0.12).translate(0.2, 1.5, -0.5),
+    new THREE.CylinderGeometry(0.04, 0.04, 1.0, 5).rotateX(-1.25).translate(0.28, 1.22, 0.03), new THREE.BoxGeometry(0.1, 0.22, 0.1).translate(0.28, 1.4, -0.44)]) },
+];
 
 const wallMat = withSnow(new THREE.MeshStandardMaterial({ color: 0xb59a74, roughness: 0.95 }));
 const wallDarkMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x8f7556, roughness: 0.95 }));
@@ -85,7 +106,7 @@ export class TownView {
   // villagers
   private bodies: THREE.InstancedMesh;
   private heads: THREE.InstancedMesh;
-  private loads: THREE.InstancedMesh;
+  private loads: THREE.InstancedMesh[] = [];
   private marks: THREE.InstancedMesh;
   private carts: THREE.InstancedMesh;
   /** Houses with someone living in them, and whether the town is out of firewood (set from each state). */
@@ -106,11 +127,10 @@ export class TownView {
     scene.add(this.root, this.roadsGroup);
     const bodyGeo = new THREE.BoxGeometry(0.42, 1.2, 0.32); bodyGeo.translate(0, 0.6, 0);
     const headGeo = new THREE.BoxGeometry(0.3, 0.3, 0.3); headGeo.translate(0, 1.38, 0);
-    const loadGeo = new THREE.BoxGeometry(0.45, 0.35, 0.45); loadGeo.translate(0, 1.75, 0);
     const markGeo = new THREE.OctahedronGeometry(0.28); markGeo.translate(0, 2.6, 0);
     this.bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshStandardMaterial({ roughness: 0.9 }), MAX_VILLAGERS);
     this.heads = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xe0b48e, roughness: 0.8 }), MAX_VILLAGERS);
-    this.loads = new THREE.InstancedMesh(loadGeo, new THREE.MeshStandardMaterial({ roughness: 0.9 }), MAX_VILLAGERS);
+    this.loads = LOAD_SHAPES.map((sh) => new THREE.InstancedMesh(sh.geo(), new THREE.MeshStandardMaterial({ roughness: 0.9, color: sh.fixed ?? 0xffffff }), MAX_VILLAGERS));
     this.marks = new THREE.InstancedMesh(markGeo, new THREE.MeshStandardMaterial({ color: 0xffd25a, emissive: 0x8a6400, emissiveIntensity: 0.6 }), MAX_VILLAGERS);
     // A trader's handcart: a box bed on two wheels with shafts forward, drawn behind the trader.
     const cartParts = [new THREE.BoxGeometry(1.1, 0.45, 1.3).translate(0, 0.75, -1.35), new THREE.BoxGeometry(0.9, 0.35, 1.0).translate(0, 1.1, -1.35),
@@ -118,8 +138,9 @@ export class TownView {
       new THREE.BoxGeometry(0.07, 0.07, 1.0).translate(0.35, 0.8, -0.3), new THREE.BoxGeometry(0.07, 0.07, 1.0).translate(-0.35, 0.8, -0.3)];
     this.carts = new THREE.InstancedMesh(mergeGeos(cartParts), new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 }), 8);
     this.carts.castShadow = true;
-    for (const m of [this.bodies, this.heads, this.loads, this.marks, this.carts]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
-    this.bodies.castShadow = this.heads.castShadow = this.loads.castShadow = true;
+    for (const m of [this.bodies, this.heads, ...this.loads, this.marks, this.carts]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
+    this.bodies.castShadow = this.heads.castShadow = true;
+    for (const m of this.loads) m.castShadow = true;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.85, 24), new THREE.MeshBasicMaterial({ color: 0xffe08a, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2;
     this.ring.visible = false;
@@ -486,6 +507,7 @@ export class TownView {
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
     const bob = Math.sin(now / 300) * 0.12;
     let n = 0, carts = 0;
+    const loadN = this.loads.map(() => 0);
     const seen = new Set<number>();
     const col = new THREE.Color();
     for (let i = 0; i < ids.length && n < MAX_VILLAGERS; i++) {
@@ -500,16 +522,22 @@ export class TownView {
       v.set(x, visible ? 0 : -100, z);
       tmp.position.set(x, 0, z);
       tmp.rotation.set(0, curr[o + 2], 0);
-      tmp.scale.setScalar(1);
+      // Children are small, youths in between; what they carry scales with them.
+      tmp.scale.setScalar(flags & FLAG_CHILD ? 0.58 : flags & FLAG_YOUTH ? 0.8 : 1);
       tmp.updateMatrix();
       this.bodies.setMatrixAt(n, visible ? tmp.matrix : zero);
       this.heads.setMatrixAt(n, visible ? tmp.matrix : zero);
       this.bodies.setColorAt(n, this.famColor.get(this.villagerFam.get(id) ?? 0) ?? col.set(0x777777));
       const carry = (flags >> 2) & 15;
       const cart = visible && (flags & FLAG_CART) !== 0;
-      if (cart && carts < 8) this.carts.setMatrixAt(carts++, tmp.matrix); // goods ride in the cart, not on the head
-      this.loads.setMatrixAt(n, visible && carry && !cart ? tmp.matrix : zero);
-      if (carry) this.loads.setColorAt(n, col.set(CARRY_COLORS[carry]));
+      if (cart && carts < 8) this.carts.setMatrixAt(carts++, tmp.matrix); // goods ride in the cart, not on the shoulder
+      if (visible && carry && !cart) LOAD_SHAPES.forEach((sh, si) => {
+        if (!sh.codes.includes(carry)) return;
+        const m = this.loads[si], k = loadN[si]++;
+        m.setMatrixAt(k, tmp.matrix);
+        if (!sh.fixed) m.setColorAt(k, col.set(CARRY_COLORS[carry]));
+      });
+      tmp.scale.setScalar(1);
       tmp.position.y = bob; tmp.updateMatrix();
       this.marks.setMatrixAt(n, visible && flags & FLAG_NOTABLE ? tmp.matrix : zero);
       if (id === this.selected) { this.ring.position.set(x, 0.06, z); this.ring.visible = visible; }
@@ -518,7 +546,8 @@ export class TownView {
     for (const id of [...this.positions.keys()]) if (!seen.has(id)) this.positions.delete(id);
     if (this.selected != null && !seen.has(this.selected)) this.ring.visible = false;
     this.carts.count = carts; this.carts.instanceMatrix.needsUpdate = true;
-    for (const m of [this.bodies, this.heads, this.loads, this.marks]) {
+    this.loads.forEach((m, i) => { m.count = loadN[i]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+    for (const m of [this.bodies, this.heads, this.marks]) {
       m.count = n;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;

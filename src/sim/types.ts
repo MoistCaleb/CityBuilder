@@ -279,7 +279,7 @@ export interface SimState {
   wear?: string; // desire-path wear grid: 'r1:' + base64 of the N*N wear bytes, zero runs coded (paths.ts)
   stage?: number; // 0 camp, 1 hamlet, 2 village, 3 town (progress.ts); old saves: 3
   lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
-  festival?: { tradition: number; mood: number; kept: number }; // harvest festival: years kept running, mood glow (faith.ts)
+  festival?: { tradition: number; mood: number; kept: number; until?: number }; // until: game time the town is gathered on the green // harvest festival: years kept running, mood glow (faith.ts)
   loans?: Loan[]; // debts between families (finance.ts)
   asks?: FamilyAsk[]; // promises the town made to families (ambitions.ts)
   ties?: Record<string, number>; // 'a-b' (a < b) → −100..100: alliance ≥ 40, feud ≤ −40 (kinship.ts)
@@ -427,6 +427,9 @@ export const FLAG_VISIBLE = 1;
 export const FLAG_NOTABLE = 2;
 /** A trader on the road to or from Eastmere pulls a handcart (bit 6; the carried good uses bits 2..5). */
 export const FLAG_CART = 64;
+/** Children (under 8) and youths (8 to 13) are drawn smaller (bits 7 and 8). */
+export const FLAG_CHILD = 128;
+export const FLAG_YOUTH = 256;
 
 /** A moment in someone's life, shown as a bubble over them in the town (not saved; sent once, as it happens). */
 export interface Moment {

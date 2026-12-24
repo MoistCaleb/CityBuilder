@@ -541,6 +541,9 @@ Goal: make family wealth real with the smallest change to how the town already w
   - **Hearths**: every house has a chimney; a lived-in house smokes all winter and at mealtimes otherwise, and goes cold when firewood runs out.
   - **Landlord pennant**: a let house flies a small flag in the owning family's colour by the door (roofs already show who lives there).
   - **Traders** pull a handcart on the road to and from Eastmere.
+  - **What people carry** is drawn by shape: sacks on the shoulder (grain, flour, charcoal), logs over the shoulder, a basket held in front (bread, vegetables), a lump of ore hugged to the chest, iron bars, a bundle of tools.
+  - **Children** (under 8) are drawn about 60% size, **youths** (8–13) 80%.
+  - **Festival gathering**: when a festival is held the whole town (but a trader on the road) leaves work and gathers on the green for a day and a half (two for a grand one), going home at night.
   - Paths retuned after playtest: path at 15 m walked (off 8), road at 80 (off 42), regrowth 900/900/1800 s; short shuffles about one spot wear a fifth as much as trips, so gathering places don't go bare.
 - **A cart start, progression, tearing down, joined roads, 15° rotation [DECIDED, built 2026-12-24]** (first playtest: "I dislike starting with a premade city… too much unlocked… no way to delete… roads layer weird… full rotation"; Caleb chose 15° steps):
   - **Arrive with a cart.** A new game is an empty valley with only the old road east. Five families (the same people: Bren and the rest) arrive with a cart: 110 wheat, 25 flour, 105 bread, 50 veg, 120 timber, 6 tools. The player **chooses where to settle** (place the camp; not on a road). The **camp** (cart, three tents, a fire) is the store and everyone's home; Alda grinds by hand there. Each finished house takes the largest family still in tents. Wintering in tents: 25% fall sick, and it's flagged. The first bakehouse becomes *Ashford bakehouse* (Bren works there first).

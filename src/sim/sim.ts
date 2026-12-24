@@ -35,7 +35,7 @@ import {
 
 /** Staffs a building: (building or null for home-based work, job, how many, people who must be included). */
 export type Fill = (b: Building | null, job: Job, n: number, forced?: Villager[]) => void;
-import { CARRY_CODES, FLAG_CART, FLAG_NOTABLE, FLAG_VISIBLE, FRAME_STRIDE } from './types';
+import { CARRY_CODES, FLAG_CART, FLAG_CHILD, FLAG_NOTABLE, FLAG_VISIBLE, FLAG_YOUTH, FRAME_STRIDE } from './types';
 import type { Moment } from './types';
 
 const QUALITY = ['crude', 'fine', 'masterwork'];
@@ -372,6 +372,16 @@ export class Sim {
     }
     if (v.inside) { v.plan = [{ t: 'exit' }]; return; }
     if (v.carry) { const st = this.nearestStore(v.x, v.z); v.plan = [this.walkB(st), INSIDE, { t: 'put', to: 'stock' }]; return; }
+    // Festival: the town downs tools and gathers on the green, milling about in little knots.
+    const fest = this.s.festival;
+    if (fest?.until && this.s.t < fest.until && v.job !== 'trader') {
+      const g = this.s.buildings.find((x) => x.kind === 'green' && x.built >= 1);
+      if (g) {
+        const a = this.rand() * Math.PI * 2, r = 1 + this.rand() * (DEFS.green.w / 2 + 1.5);
+        v.plan = [this.walkTo(g.x + Math.cos(a) * r, g.z + Math.sin(a) * r), { t: 'wait', secs: 4 + this.rand() * 8 }];
+        return;
+      }
+    }
     if (fetchTool(this, v)) return;
     const b = this.bById(v.jobB);
     switch (v.job) {
@@ -1334,6 +1344,7 @@ export class Sim {
       const code = !c ? 0 : c.bread ? CARRY_CODES.bread : c.tools ? CARRY_CODES.tools : c.iron ? CARRY_CODES.iron : c.ore ? CARRY_CODES.ore : c.charcoal ? CARRY_CODES.charcoal
         : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : 0;
       flags |= code << 2;
+      if (v.age < 8) flags |= FLAG_CHILD; else if (v.age < 14) flags |= FLAG_YOUTH;
       if (v.job === 'trader' && (this.s.trade as { trip?: { traderId: number } | null } | undefined)?.trip?.traderId === v.id) flags |= FLAG_CART;
       pos[o + 3] = flags;
     });
