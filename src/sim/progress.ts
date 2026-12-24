@@ -32,7 +32,7 @@ export const STAGES: StageDef[] = [
   },
   {
     id: 'hamlet', label: 'Hamlet', desc: 'A handful of houses with a name.',
-    kinds: ['mill', 'storehouse', 'cemetery', 'healer', 'shrine'], laws: ['tax', 'residence', 'inheritance'],
+    kinds: ['mill', 'storehouse', 'granary', 'firepost', 'cemetery', 'healer', 'shrine'], laws: ['tax', 'residence', 'inheritance'],
     next: {
       label: 'Become a village', why: 'A mill and a storehouse, and enough people to need them.',
       checks: (sim) => [
@@ -101,7 +101,7 @@ export function progressCheck(sim: Sim) {
 }
 
 const LABELS: Partial<Record<Kind, string>> = {
-  mill: 'mill', storehouse: 'storehouse', cemetery: 'cemetery', healer: "healer's hut", shrine: 'shrine', green: 'festival green', chapel: 'chapel',
+  mill: 'mill', storehouse: 'storehouse', granary: 'granary', firepost: 'fire watch', cemetery: 'cemetery', healer: "healer's hut", shrine: 'shrine', green: 'festival green', chapel: 'chapel',
   diggings: 'iron diggings', charcoal: 'charcoal pile', bloomery: 'bloomery', smithy: 'smithy', silvermine: 'silver mine',
 };
 const labelOf = (k: Kind) => LABELS[k] ?? k;

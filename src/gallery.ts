@@ -1,0 +1,97 @@
+// Building gallery (gallery.html): every building the game can draw, side by side, under the game's own lighting,
+// with switches for season, time of day, construction, work going on, fire and family colours. A workbench for
+// redesigning the buildings: change a mesh, reload, compare it with its neighbours.
+import * as THREE from 'three';
+import '@fontsource/im-fell-english/latin-400.css';
+import '@fontsource/alegreya-sans/latin-400.css';
+import '@fontsource/alegreya-sans/latin-700.css';
+import { DEFS, SEASON_SECS, footprint } from './sim/data';
+import type { Building, Family, Kind } from './sim/types';
+import { createWorld, snowUniform } from './render/world';
+import { TownView } from './render/town';
+
+const canvas = document.getElementById('scene') as HTMLCanvasElement;
+const KINDS = Object.keys(DEFS) as Kind[];
+const COLS = 6, GAP = 20;
+const pos = (i: number): [number, number] => [((i % COLS) - (COLS - 1) / 2) * GAP, (Math.floor(i / COLS) - 1) * GAP];
+const rows = Math.ceil(KINDS.length / COLS);
+const span = (COLS + 1) * GAP / 2;
+const world = createWorld(canvas, (x, z) => Math.abs(x) < span && z > -2 * GAP && z < (rows - 0.5) * GAP);
+const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
+
+const fams: Family[] = [{ id: 1, name: 'Cobb', color: '#b04a32' } as Family, { id: 2, name: 'Fenwick', color: '#3a5f9a' } as Family];
+const blds: Building[] = KINDS.map((kind, i) => {
+  const [x, z] = pos(i);
+  return {
+    id: i + 1, kind, x, z, rot: 0, built: 1, name: DEFS[kind].label, history: '', familyId: null, quota: 1, lastWork: -99, made: 0, status: '',
+    inp: { wheat: 0, flour: 0, wood: 0 }, out: { flour: 0, bread: [0, 0, 0] }, field: kind === 'field' ? { planted: 1, tended: 1, yieldTotal: 100, remaining: 100 } : null,
+    graves: kind === 'cemetery' ? [] : undefined,
+  } as unknown as Building;
+});
+
+const opt = { season: 1, time: 0.45, building: false, working: true, fire: false, families: true };
+const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+const TIMES: [string, number][] = [['Morning', 0.3], ['Noon', 0.45], ['Dusk', 0.72], ['Night', 0.9]];
+const bar = document.getElementById('gbar')!;
+function drawBar() {
+  const btn = (label: string, on: boolean, act: string) => `<button class="${on ? 'on' : ''}" data-a="${act}">${label}</button>`;
+  bar.innerHTML = `<b>Buildings</b>${SEASONS.map((s, i) => btn(s, opt.season === i, `s${i}`)).join('')}<span style="width:8px"></span>${TIMES.map(([n, t]) => btn(n, opt.time === t, `t${t}`)).join('')}<span style="width:8px"></span>`
+    + btn('Going up', opt.building, 'building') + btn('Working', opt.working, 'working') + btn('On fire', opt.fire, 'fire') + btn('Family roofs', opt.families, 'families');
+}
+bar.addEventListener('click', (e) => {
+  const a = (e.target as HTMLElement).closest('button')?.dataset.a;
+  if (!a) return;
+  if (a[0] === 's') opt.season = Number(a.slice(1));
+  else if (a[0] === 't') opt.time = Number(a.slice(1));
+  else (opt as unknown as Record<string, boolean>)[a] = !(opt as unknown as Record<string, boolean>)[a];
+  drawBar();
+});
+drawBar();
+
+// Labels over each building.
+const labels = blds.map((b) => {
+  const el = document.createElement('div');
+  el.className = 'glabel';
+  const [w, d] = [DEFS[b.kind].w, DEFS[b.kind].d];
+  el.innerHTML = `${DEFS[b.kind].label}<small>${b.kind} · ${w} × ${d} m</small>`;
+  document.body.appendChild(el);
+  return el;
+});
+
+const midZ = ((rows - 1) / 2 - 1) * GAP;
+world.controls.target.set(0, 0, midZ);
+world.camera.position.set(0, 105, midZ + 78);
+world.controls.update();
+window.addEventListener('resize', world.resize);
+world.resize();
+
+const v3 = new THREE.Vector3();
+let t0 = performance.now();
+function frame(now: number) {
+  const t = opt.season * SEASON_SECS + SEASON_SECS * 0.5 + (now - t0) / 1000;
+  for (const b of blds) {
+    b.built = opt.building ? 0.45 : 1;
+    b.lastWork = opt.working ? t : -99;
+    b.familyId = opt.families && (b.kind === 'house' || b.kind === 'bakehouse') ? 1 : null;
+    b.ownerId = opt.families && b.kind === 'house' ? 2 : null;
+  }
+  town.hearths = { lived: new Set(blds.map((b) => b.id)), cold: false };
+  town.fires = new Map(opt.fire ? blds.filter((b) => !['field', 'well', 'cemetery', 'green', 'camp', 'diggings', 'silvermine'].includes(b.kind)).map((b) => [b.id, 0.6]) : []);
+  town.setFamilies(fams);
+  town.syncBuildings(blds, fams, t);
+  world.update(t, opt.season + 0.5, opt.time);
+  snowUniform.value = opt.season === 3 ? 1 : 0;
+  world.controls.update();
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  blds.forEach((b, i) => {
+    v3.set(b.x, 6.5, b.z).project(world.camera);
+    const el = labels[i];
+    if (v3.z > 1) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    el.style.transform = `translate(${((v3.x + 1) / 2 * w).toFixed(1)}px, ${((1 - v3.y) / 2 * h).toFixed(1)}px) translate(-50%, -100%)`;
+  });
+  world.renderer.render(world.scene, world.camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+void t0;

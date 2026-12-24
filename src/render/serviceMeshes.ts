@@ -32,6 +32,8 @@ export function makeServiceMesh(b: Building, ctx: MeshCtx): boolean {
     case 'chapel': return makeChapel(ctx), true;
     case 'green': return makeGreen(ctx), true;
     case 'camp': return makeCamp(ctx), true;
+    case 'granary': return makeGranary(ctx), true;
+    case 'firepost': return makeFirepost(ctx), true;
   }
   return false;
 }
@@ -112,6 +114,48 @@ function graveMesh(b: Building, i: number): THREE.Group {
   const mound = mk(moundGeo, old ? grassMat : moundMat, 0.06, 0.1);
   mound.castShadow = false;
   return grp;
+}
+
+// A granary: a timber store raised on staddle stones (mushroom-shaped, so mice can't climb in), thatched, with steps.
+function makeGranary(ctx: MeshCtx) {
+  const { box, roof, mats } = ctx;
+  for (const sx of [-1.5, 0, 1.5]) for (const sz of [-1.4, 0, 1.4]) {
+    const stem = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.6, 6), stoneMat)); stem.position.set(sx, 0.3, sz);
+    const cap = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.12, 8), darkStoneMat)); cap.position.set(sx, 0.66, sz);
+  }
+  box(3.6, 0.15, 3.4, mats.wood, 0, 0.78, 0); // floor
+  box(3.4, 1.9, 3.2, mats.wallDark, 0, 1.8, 0);
+  for (const sx of [-1.7, 1.7]) for (const sz of [-1.6, 1.6]) box(0.16, 1.9, 0.16, mats.wood, sx, 1.8, sz); // corner posts
+  box(3.5, 0.12, 0.12, mats.wood, 0, 1.8, 1.62); // rail across the front
+  roof(4.2, 4.0, 2.0, 2.75, mats.thatch);
+  const door = box(0.8, 1.2, 0.08, mats.door, 0, 1.45, 1.62);
+  void door;
+  for (let k = 0; k < 3; k++) box(0.9, 0.08, 0.32, mats.wood, 0, 0.15 + k * 0.22, 1.85 + 0.3 * (2 - k)); // steps up
+}
+
+const bellMat = new THREE.MeshStandardMaterial({ color: 0xa07a3a, roughness: 0.4, metalness: 0.6 });
+const leatherMat = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9 });
+// A fire watch: an open shed with leather buckets on pegs, a long hook and a ladder, and a bell on a post.
+function makeFirepost(ctx: MeshCtx) {
+  const { box, mats } = ctx;
+  for (const sx of [-1.4, 1.4]) for (const sz of [-0.9, 0.9]) box(0.16, 2.2, 0.16, mats.wood, sx, 1.1, sz);
+  const r1 = box(1.7, 0.08, 2.3, mats.thatch, -0.72, 2.45, 0); r1.rotation.z = 0.42;
+  const r2 = box(1.7, 0.08, 2.3, mats.thatch, 0.72, 2.45, 0); r2.rotation.z = -0.42;
+  box(2.9, 0.1, 0.1, mats.wood, 0, 1.6, -0.9); // peg rail along the back
+  for (let k = 0; k < 5; k++) {
+    const bk = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.32, 7), leatherMat));
+    bk.position.set(-1.1 + k * 0.55, 1.35, -0.78);
+  }
+  const ladder = new THREE.Group();
+  for (const sx of [-0.22, 0.22]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.6, 0.06), mats.wood); rail.position.x = sx; ladder.add(rail); }
+  for (let k = 0; k < 7; k++) { const rung = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.05, 0.05), mats.wood); rung.position.y = -1.1 + k * 0.36; ladder.add(rung); }
+  ladder.position.set(1.25, 1.25, 0.2); ladder.rotation.z = 0.18; ladder.traverse((o) => { o.castShadow = true; });
+  ctx.body.add(ladder);
+  const hook = box(0.05, 0.05, 2.8, mats.wood, -1.25, 0.6, 0.2); hook.rotation.x = 0.1;
+  // The bell: a post with a little gallows and the bell under it, by the front corner.
+  box(0.14, 3.0, 0.14, mats.wood, 1.7, 1.5, 1.3);
+  box(0.7, 0.1, 0.1, mats.wood, 1.42, 2.95, 1.3);
+  const bell = add(ctx, new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.26, 0.4, 9), bellMat)); bell.position.set(1.15, 2.68, 1.3);
 }
 
 function makeHealer(ctx: MeshCtx) {

@@ -31,6 +31,17 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
   const food = bread + st.veg + st.flour * 2; // flour is bread within days (5 flour bakes 10)
   const row = (job: string) => rows.find((r) => r.job === job);
 
+  // --- Fire: right now, before anything else.
+  for (const f of s.fires ?? []) {
+    const b = sim.bById(f.b);
+    if (!b) continue;
+    const wellNear = built('well').some((w) => Math.hypot(w.x - b.x, w.z - b.z) <= 30);
+    const post = built('firepost').some((w) => Math.hypot(w.x - b.x, w.z - b.z) <= 55);
+    add('bad', `fire-${b.id}`, `Fire at the ${b.name.replace(/ \(.*\)$/, '').replace(/^the /i, '').toLowerCase()}!`,
+      `${Math.round(f.heat * 100)}% burned. Everyone nearby is fighting it.${wellNear ? '' : ' There is no well close by, so they carry water from the stream: slow.'}${post ? '' : ' A fire watch post would bring more people, faster.'}`,
+      { kind: 'building', id: b.id });
+  }
+
   // --- Food: the first thing that kills a town.
   const hungry = people.filter((v) => v.hungry > 0).length;
   const flourLow = st.flour < 10, wheatLow = st.wheat < 20;
@@ -132,6 +143,13 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
   // Never point at a building the settlement can't build yet.
   for (const i of out) if (i.act?.kind === 'build' && !kindUnlocked(sim, i.act.what)) i.act = undefined;
   const rank = { bad: 0, warn: 1, tip: 2 };
+  // --- Fire watch and granary (tips, once there is something to lose).
+  const houses = built('house').length;
+  if (kindUnlocked(sim, 'firepost') && !built('firepost').length && (houses >= 6 || Number(s.flags.fires) > 0))
+    add('tip', 'firepost', Number(s.flags.fires) > 0 ? 'Fire has struck once: build a fire watch' : 'No fire watch yet', 'Hearths, ovens and forges catch fire now and then, and fire leaps between buildings set close together. A fire watch near the houses (with a well close by) gets fires out before they spread.', { kind: 'build', what: 'firepost' });
+  if (kindUnlocked(sim, 'granary') && Number(s.flags.spoiled) >= 20)
+    add('tip', 'granary', `${s.flags.spoiled} food spoiled last season`, `Bread goes stale, vegetables rot, and damp gets at flour and grain. A granary keeps ${150} of it fresh${built('granary').length ? '; yours are full, so another would keep more' : ''}.`, { kind: 'build', what: 'granary' });
+
   return out.sort((a, b) => rank[a.level] - rank[b.level]).slice(0, 5);
 }
 

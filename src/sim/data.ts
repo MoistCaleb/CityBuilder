@@ -49,18 +49,20 @@ export const DEFS: Record<Kind, Def> = {
   cemetery: { label: 'Cemetery', w: 10, d: 8, cost: 5, work: 10, slots: 1, desc: 'Where the town buries its dead; room for 28 graves. A gravedigger works only when someone needs burying.' },
   shrine: { label: 'Shrine', w: 2, d: 2, cost: 5, work: 8, slots: 0, desc: 'A wayside shrine: houses within 24 m have somewhere to pray. The devout are unhappy without one.' },
   chapel: { label: 'Chapel', w: 6, d: 8, cost: 40, work: 60, slots: 1, desc: 'A priest holds services and visits the faithful: the whole town is comforted, the devout most of all. The town takes pride in it (✦), and the priest blesses festivals.' },
+  granary: { label: 'Granary', w: 5, d: 5, cost: 20, work: 25, slots: 0, desc: 'A raised, dry store for food: keeps 150 bread, vegetables, flour and grain from spoiling (to a quarter of the usual rate). No workers.' },
+  firepost: { label: 'Fire watch', w: 4, d: 3, cost: 10, work: 15, slots: 0, desc: 'Buckets, hooks, ladders and a bell. Fires within 55 m are fought far faster, by people from twice as far away. Needs a well near the houses to draw water.' },
   green: { label: 'Festival green', w: 8, d: 8, cost: 8, work: 10, slots: 0, desc: 'Where the town holds its harvest festival each autumn. Each year it is kept, the tradition means more.' },
   camp: { label: 'Camp', w: 8, d: 6, cost: 0, work: 1, slots: 0, desc: 'The cart and tents the families came with. Goods are kept here; families sleep here until they have houses. Tents are cold and crowded in winter.' },
   healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'A healer cares for the sick and helps at births for houses within 40 m. A skilled healer saves more lives.' },
 };
 
 /** What the player can place. Houses aren't here: families build them in housing zones (housing.ts). */
-export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green'];
+export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost'];
 /** Build menu groups. */
 export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
-  { label: 'Food & stores', kinds: ['field', 'mill', 'bakehouse', 'storehouse'] },
+  { label: 'Food & stores', kinds: ['field', 'mill', 'bakehouse', 'storehouse', 'granary'] },
   { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
-  { label: 'Services', kinds: ['well', 'cemetery', 'healer', 'shrine', 'chapel', 'green'] },
+  { label: 'Services', kinds: ['well', 'firepost', 'cemetery', 'healer', 'shrine', 'chapel', 'green'] },
 ];
 
 // People and generations
@@ -93,7 +95,9 @@ export const GARDEN_PER_HOUSE = 5;
 export const GARDEN_PER_GARDENER = 3;
 export const WINTER_WOOD_PER_HOUSE = 10;
 export const EAT = { adult: 8.5, child: 4.25, vegShare: 0.3 };
-export const SPOIL = { bread: 0.35, veg: 0.25 };
+export const SPOIL = { bread: 0.35, veg: 0.25, flour: 0.04, wheat: 0.04 }; // per season; a granary cuts it to a quarter
+export const GRANARY_CAP = 150; // food a granary keeps
+export const GRANARY_SLOW = 0.25;
 
 export const TRAITS: Record<string, { desc: string; speed?: number; learn?: number }> = {
   Clever: { desc: 'Learns fast', learn: 4.5 }, // skill points per season at a master's side (default 3)

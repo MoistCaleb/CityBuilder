@@ -1,7 +1,8 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { fireDuty, fireTick, fireView } from './fire';
 import {
   BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DAYS_PER_SEASON, DEFS, EAST_EDGE, EAST_FAMILY, FIELD,
-  EAT, GARDEN_PER_HOUSE, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_FAMILIES, START_ROADS, START_STOCK,
+  EAT, GARDEN_PER_HOUSE, GRANARY_CAP, GRANARY_SLOW, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_FAMILIES, START_ROADS, START_STOCK,
   START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, JOB_TRADE, LIFE, front, snapRot, toWorldAt,
 } from './data';
 import {
@@ -268,6 +269,7 @@ export class Sim {
     if (s.cards.length || s.flags.settled === false || (this.speed === 0 && !this.skip)) return;
     s.t += dt;
     housingTick(this, dt);
+    fireTick(this, dt);
     pathsTick(this, dt);
     if (Math.floor(s.t / SEASON_SECS) > s.season) {
       this.endSeason();
@@ -365,6 +367,7 @@ export class Sim {
   private plan(v: Villager) {
     const home = this.bById(v.homeId);
     if (v.job === 'envoy') { v.job = null; this.assignJobs(); return; }
+    if (fireDuty(this, v)) return; // fire beats sleep, sickness aside
     if (v.sick > 0 || !this.isWorkHours() || striking(this, v) || commonsStriking(this, v)) {
       if (!v.inside && home) v.plan = [this.walkB(home), { t: 'enter' }];
       else v.plan = [{ t: 'wait', secs: 3 }];
@@ -770,11 +773,22 @@ export class Sim {
     // Eating: the economy decides who gets what and who pays (economy.ts).
     const { hungry, qualityPts, breadEaten, vegEaten, notes: eatNotes } = eatSeason(this, people);
     st.notes.push(...eatNotes);
-    // Bread goes stale and vegetables rot.
+    // Bread goes stale, vegetables rot, and damp and mice get at flour and grain. A granary keeps some of it
+    // (bread first, as it spoils fastest): what it holds spoils at a quarter of the rate.
+    let room = GRANARY_CAP * s.buildings.filter((b) => b.kind === 'granary' && b.built >= 1).length;
+    const spoil = (n: number, rate: number) => {
+      const kept = Math.min(room, Math.max(0, n)); room -= kept;
+      return Math.floor(kept * rate * GRANARY_SLOW + (Math.max(0, n) - kept) * rate);
+    };
     let stale = 0;
-    for (let q = 0; q < 3; q++) { const keep = Math.floor(s.stock.bread[q] * (1 - SPOIL.bread)); stale += Math.floor(s.stock.bread[q]) - keep; s.stock.bread[q] = keep; }
-    s.stock.veg = Math.floor(s.stock.veg * (1 - SPOIL.veg));
+    for (let q = 2; q >= 0; q--) { const lost = spoil(s.stock.bread[q], SPOIL.bread); stale += lost; s.stock.bread[q] = Math.floor(s.stock.bread[q] - lost); }
+    const rotted = spoil(s.stock.veg, SPOIL.veg); s.stock.veg = Math.floor(s.stock.veg - rotted);
+    const flourLost = spoil(s.stock.flour, SPOIL.flour); s.stock.flour = Math.floor(s.stock.flour - flourLost);
+    const wheatLost = spoil(s.stock.wheat, SPOIL.wheat); s.stock.wheat = Math.floor(s.stock.wheat - wheatLost);
+    const damp = flourLost + wheatLost;
+    s.flags.spoiled = stale + rotted + damp;
     if (stale > 0) st.notes.push(`${stale} bread went stale.`);
+    if (rotted + damp > 10) st.notes.push(`${rotted + damp} vegetables, flour and grain spoiled.`);
     st.eaten = { bread: Math.round(breadEaten), veg: Math.round(vegEaten) };
     st.hungry = hungry.size;
     if (hungry.size) st.alert = true;
@@ -1406,6 +1420,7 @@ export class Sim {
       },
       money: moneyView(this),
       lastSummary: s.lastSummary ?? null,
+      fires: fireView(this),
       zones: s.zones ?? [],
       housing: housingView(this),
       steward: s.flags.settled === false

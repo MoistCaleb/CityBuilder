@@ -727,3 +727,37 @@ export function housingView(sim: Sim): HousingView {
 
 /** Families tab / cards: why a family is looking for a home, if it is. */
 export function seekingWhy(sim: Sim, f: Family): string | null { return cache(sim).seekers.find((k) => k.fam.id === f.id)?.why ?? null; }
+
+/** A house burned down (fire.ts): its household goes to an empty house, kin with room, or the camp, and looks for a
+ *  new home like anyone displaced. Returns what became of them, for the chronicle ('' if nobody lived there). */
+export function burnedOut(sim: Sim, house: Building): string {
+  const s = sim.s;
+  const h = H(sim);
+  const out = occupants(sim, house.id);
+  const fam = s.families.find((f) => f.id === house.familyId) ?? (out[0] ? s.families.find((f) => f.id === out[0].familyId) : undefined);
+  h.plots = h.plots.filter((p) => p.bId !== house.id);
+  if (!out.length || !fam) return '';
+  const empty = s.buildings.find((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null && b !== house);
+  const kinIds = new Set(kinFamilies(sim, fam).map((f) => f.id));
+  const roomy = (b: Building) => b !== house && b.kind === 'house' && b.built >= 1 && b.familyId != null && occupants(sim, b.id).length + out.length <= HOUSE_CAP;
+  const kinHouse = s.buildings.find((b) => roomy(b) && kinIds.has(b.familyId!)) ?? s.buildings.find(roomy);
+  const camp = s.buildings.find((b) => b.kind === 'camp' && b.built >= 1);
+  const V = plural(fam.name);
+  house.familyId = null;
+  if (empty) {
+    claimHouse(sim, empty, fam, sim.vById(fam.headId) ?? out[0]);
+    moveTo(sim, out, empty);
+    const terms = takeHouse(sim, fam, empty);
+    return `the ${V} move to an empty house${terms ? ` (${terms})` : ''}`;
+  }
+  if (!h.displaced.includes(fam.id)) h.displaced.push(fam.id);
+  if (kinHouse) {
+    moveTo(sim, out, kinHouse);
+    const host = s.families.find((f) => f.id === kinHouse.familyId)!;
+    return host.id === fam.id ? `the ${V} squeeze into their other house` : `the ${V} take shelter with the ${plural(host.name)}`;
+  }
+  if (camp) { moveTo(sim, out, camp); return `the ${V} go back to tents at the camp`; }
+  // Nowhere at all: they give up on the town.
+  for (const v of out) sim.sendAway(v);
+  return `the ${V} have nowhere to go and leave by the east road`;
+}

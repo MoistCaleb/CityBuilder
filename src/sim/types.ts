@@ -10,6 +10,7 @@ export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'wo
   | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' | 'silvermine' // tools chain and silver (src/sim/industry.ts)
   | 'well' | 'cemetery' | 'healer' // services (src/sim/services.ts)
   | 'shrine' | 'chapel' | 'green' // faith and festivals (src/sim/faith.ts)
+  | 'granary' | 'firepost' // food keeping and fire (granary: sim.ts spoilage; firepost: src/sim/fire.ts)
   | 'camp'; // where the settlers live and keep their goods until houses and a storehouse go up
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
   | 'digger' | 'burner' | 'smelter' | 'smith' // tools chain
@@ -276,6 +277,7 @@ export interface SimState {
   influence?: number; // the player's political voice, ✦ (gov.ts)
   zones?: Zone[]; // housing zones (housing.ts)
   housing?: HousingState; // plots families are building on, displaced families, overtakes (housing.ts)
+  fires?: { b: number; heat: number; since: number }[]; // buildings on fire (fire.ts)
   wear?: string; // desire-path wear grid: 'r1:' + base64 of the N*N wear bytes, zero runs coded (paths.ts)
   stage?: number; // 0 camp, 1 hamlet, 2 village, 3 town (progress.ts); old saves: 3
   lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
@@ -390,6 +392,7 @@ export interface UIState {
   housing: HousingView; // what the housing team wants the UI to show (plots, prices, who is looking)
   stage: { n: number; label: string; locked: Partial<Record<Kind, string>>; lawsLocked: Partial<Record<PolicyKey, string>>; tithe: boolean; politics: boolean }; // a new game: waiting for the player to choose where the camp goes
   lastSummary: Card | null;
+  fires: { b: number; heat: number }[]; // what is burning, heat 0..1 (1: burned down)
   faith: { priest: string | null; festivalYears: number; festivalMood: number; devout: number };
   mood: number;
   villagers: VillagerView[];

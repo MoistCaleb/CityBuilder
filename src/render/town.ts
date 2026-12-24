@@ -11,6 +11,9 @@ import { makeIndustryMesh, updateIndustryMesh } from './industryMeshes';
 import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
 
 const MAX_VILLAGERS = 400;
+const flameMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5a00, emissiveIntensity: 1.6, transparent: true, opacity: 0.85, depthWrite: false });
+const flameCoreMat = new THREE.MeshStandardMaterial({ color: 0xffd060, emissive: 0xffb020, emissiveIntensity: 2, transparent: true, opacity: 0.9, depthWrite: false });
+const fireSmokeMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 1, transparent: true, opacity: 0.7, depthWrite: false });
 const CARRY_COLORS = [0, 0xc8904a, 0xf0ead8, 0xd9b648, 0x6b4a2e, 0x7aa03a, 0x8a4a3a, 0x2a2622, 0x7c8590, 0x9aa3ad];
 
 /** What people carry, by shape: each carried good (CARRY_CODES) is drawn as one of these, in the good's colour. */
@@ -70,6 +73,7 @@ export interface BView {
   fieldMat?: THREE.MeshStandardMaterial;
   kind: Kind;
   fam: number | null;
+  flames?: THREE.Group; // while it burns (fire.ts)
   owner?: number | null; // houses: the landlord family, when it isn't the family living there (a pennant in its colour)
   extra?: Record<string, unknown>; // state for extra building modules (e.g. grave meshes)
 }
@@ -111,6 +115,8 @@ export class TownView {
   private carts: THREE.InstancedMesh;
   /** Houses with someone living in them, and whether the town is out of firewood (set from each state). */
   hearths: { lived: Set<number>; cold: boolean } = { lived: new Set(), cold: false };
+  /** Buildings on fire and how hot (0..1), set from each state. */
+  fires = new Map<number, number>();
   private ring: THREE.Mesh;
   private prev: Float32Array | null = null;
   private curr: Float32Array | null = null;
@@ -197,6 +203,7 @@ export class TownView {
         m.scale.setScalar(0.4 + p * 0.9);
         (m.material as THREE.MeshStandardMaterial).opacity = 0.5 * (1 - p);
       });
+      this.updateFlames(b, v, t);
       updateIndustryMesh(b, v, t);
       updateServiceMesh(b, v, t);
       if (v.fieldMat && b.field) {
@@ -213,6 +220,36 @@ export class TownView {
       }
     }
     for (const [id, v] of this.views) if (!list.some((b) => b.id === id)) { this.root.remove(v.group); this.views.delete(id); }
+  }
+
+  /** Flames licking out of a burning building, and a column of black smoke: both grow with the heat. */
+  private updateFlames(b: Building, v: BView, t: number) {
+    const heat = this.fires.get(b.id);
+    if (heat == null) { if (v.flames) { v.group.remove(v.flames); v.flames = undefined; } return; }
+    if (!v.flames) {
+      const g = new THREE.Group();
+      const [w, d] = [DEFS[b.kind].w, DEFS[b.kind].d];
+      for (let i = 0; i < 9; i++) {
+        const f = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.8, 5), i % 3 ? flameMat : flameCoreMat);
+        f.position.set((((i * 37) % 10) / 10 - 0.5) * (w - 1.5), 2.2, (((i * 53) % 10) / 10 - 0.5) * (d - 1.5));
+        f.userData.k = i; g.add(f);
+      }
+      for (let i = 0; i < 6; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.9, 6, 5), fireSmokeMat.clone()); s.userData.k = i; s.userData.smoke = true; g.add(s); }
+      v.flames = g; v.group.add(g);
+    }
+    for (const m of v.flames.children as THREE.Mesh[]) {
+      const k = m.userData.k as number;
+      if (m.userData.smoke) {
+        const p = (t * 0.3 + k / 6) % 1;
+        m.position.set(Math.sin(k * 2.1) * 0.8 + p * 1.5, 3 + p * (5 + 6 * heat), Math.cos(k * 1.7) * 0.8);
+        m.scale.setScalar((0.6 + p * 1.8) * (0.5 + heat));
+        (m.material as THREE.MeshStandardMaterial).opacity = 0.75 * (1 - p);
+      } else {
+        const flick = 0.75 + 0.35 * Math.sin(t * 9 + k * 1.9) + 0.15 * Math.sin(t * 23 + k);
+        m.scale.set(0.6 + heat, (0.5 + 1.6 * heat) * flick, 0.6 + heat);
+        m.position.y = 1.4 + 1.2 * heat + 0.5 * m.scale.y;
+      }
+    }
   }
 
   /** What extra building modules need to draw with the town's look. */

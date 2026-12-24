@@ -204,6 +204,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       town.setVillagerFamilies(state.villagers);
       town.hearths = { lived: new Set(state.villagers.map((v) => v.homeId)), cold: state.stock.wood <= 0 };
       bubbles.setState(state);
+      town.fires = new Map((state.fires ?? []).map((f) => [f.b, f.heat]));
       town.syncBuildings(state.buildings, state.families, state.t);
       town.syncRoads(state.roads);
       zones.selected = ui.selZone;

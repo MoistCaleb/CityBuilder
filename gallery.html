@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>CityBuilder: building gallery</title>
+  <link rel="stylesheet" href="./src/ui/game.css" />
+  <style>
+    #gbar { position: absolute; top: var(--st); left: var(--sl); z-index: 5; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 6px 8px; max-width: calc(100% - var(--pill-w) - 30px); }
+    #gbar b { font: 18px/1 var(--serif); margin-right: 8px; }
+    #gbar button { min-height: 34px; padding: 0 10px; }
+    #gbar button.on { background: var(--bone); color: var(--wal); }
+    .glabel { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; transform: translate(-50%, -100%); white-space: nowrap;
+      font: 600 12px/1.2 var(--sans); color: var(--bone); background: var(--panel); padding: 3px 7px; border: 1px solid var(--rule2); border-radius: 3px; }
+    .glabel small { display: block; font-weight: 400; color: var(--bone2); }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="gbar" class="panel"></div>
+  <script type="module" src="./src/gallery.ts"></script>
+</body>
+</html>
