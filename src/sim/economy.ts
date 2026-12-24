@@ -410,6 +410,11 @@ export function economySeason(sim: Sim, winterWood: number) {
   const delta = r1(s.treasury - num(s, 'treasury0'));
   s.flags.lastDelta = delta;
   s.flags.lastLedger = JSON.stringify(L);
+  // Keep the last year of closed seasons: the forecast reads each season of the year from its last showing, because
+  // the treasury swings with the farming year (spring and summer pay everyone; autumn and winter sell the harvest).
+  const hist = ledgerHist(s);
+  hist.push({ q: season, d: delta, L });
+  s.flags.ledgerHist = JSON.stringify(hist.slice(-4));
   s.flags.lastImports = num(s, 'importsSeason');
   s.flags.importsSeason = 0;
   const parts: string[] = [];
@@ -561,6 +566,50 @@ export function moneyView(sim: Sim) {
     delta, lasts: delta < -0.5 ? Math.floor(s.treasury / -delta) : null, last,
     held, imports: num(s, 'lastImports'), leftSilver: num(s, 'leftSilver'),
   };
+}
+
+type Closed = { q: number; d: number; L: Ledger };
+function ledgerHist(s: Sim['s']): Closed[] {
+  try { const h = JSON.parse(String(s.flags.ledgerHist ?? '[]')); return Array.isArray(h) ? h : []; } catch { return []; }
+}
+export interface YearForecast {
+  /** The next four seasons, from the one now running: season of the year (0 spring), change, balance after it. */
+  seasons: { q: number; d: number; bal: number }[];
+  low: number; lowQ: number; net: number;
+  /** How many of the four come from a real season last year (the rest repeat the latest). */
+  known: number;
+  /** ◎ a year each law option would add (+) or cost (−) against the law in force, from last year's books. */
+  whatIf: Partial<Record<'wages' | 'prices' | 'tax', Record<string, number>>>;
+}
+/** The year ahead, from last year's books: where the treasury will stand at each season's end, and its low point. */
+export function forecastYear(sim: Sim): YearForecast | null {
+  const s = sim.s, hist = ledgerHist(s);
+  if (!hist.length) return null;
+  const q0 = s.season % 4;
+  const latest = hist[hist.length - 1];
+  let bal = s.treasury, low = Infinity, lowQ = q0, net = 0, known = 0;
+  const seasons: YearForecast['seasons'] = [];
+  for (let i = 0; i < 4; i++) {
+    const q = (q0 + i) % 4;
+    const h = [...hist].reverse().find((x) => x.q === q);
+    if (h) known++;
+    const d = Math.round((h ?? latest).d);
+    bal += d; net += d;
+    seasons.push({ q, d, bal: Math.round(bal) });
+    if (bal < low) { low = bal; lowQ = q; }
+  }
+  // Law what-ifs, from the last up-to-four seasons' books (scaled to a year).
+  const yr = 4 / hist.length;
+  const sum = (f: (L: Ledger) => number) => hist.reduce((a, h) => a + f(h.L), 0) * yr;
+  const wages = sum((L) => L.wages), sales = sum((L) => L.food + L.firewood);
+  const p = s.policies;
+  const households = new Set(sim.present().filter((v) => v.familyId != null).map((v) => v.homeId)).size;
+  const whatIf: YearForecast['whatIf'] = {
+    wages: Object.fromEntries(Object.keys(WAGE).map((k) => [k, Math.round(wages * (WAGE[k as keyof typeof WAGE] / WAGE[p.wages] - 1))])),
+    prices: Object.fromEntries(Object.keys(PRICE_LAW).map((k) => [k, Math.round(sales * (PRICE_LAW[k as keyof typeof PRICE_LAW] / PRICE_LAW[p.prices ?? 'fair'] - 1))])),
+  };
+  if (p.tax !== 'wealth') whatIf.tax = Object.fromEntries((['none', 'low', 'high'] as const).map((k) => [k, Math.round(households * (TAX[k] - TAX[p.tax]))]));
+  return { seasons, low: Math.round(low), lowQ, net: Math.round(net), known, whatIf };
 }
 
 export function wagesDue(sim: Sim): number {

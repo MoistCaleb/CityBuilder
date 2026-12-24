@@ -14,7 +14,7 @@ import type { PolicyKey,
   BreadQ, Building, Card, Carry, FamilyView, FromSim, Job, Kind, PersonRef, SeasonStats, SimState, Step, ToSim, UIState, Villager, VillagerView,
 } from './types';
 import { DEFAULT_JOB_ORDER, GOODS, INDOOR_OPS, TRADES, type WorkJob, type WorkOp, type WorkRow } from './types';
-import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, moneyView, striking, wagePace, wagesDue } from './economy';
+import { birthFactor, economyMood, economyNewGame, economySeason, eatSeason, familyTier, forecastYear, moneyView, striking, wagePace, wagesDue } from './economy';
 import { commonsStriking, decideUnrest, unrestMood, unrestNewGame, unrestSeason, commons } from './unrest';
 import { allies, feuds } from './kinship';
 import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from './ambitions';
@@ -1071,7 +1071,11 @@ export class Sim {
       const wood = houses * WINTER_WOOD_PER_HOUSE;
       if (s.stock.wood < wood) warn = `Winter is coming: ${Math.floor(s.stock.wood)} wood, the houses need ${wood}.`;
     }
-    if (!warn) { const due = wagesDue(this); if (due > 0 && s.treasury < due) warn = `The treasury holds ${Math.floor(s.treasury)} ◎; next season's wages come to about ${Math.round(due)} ◎.`; }
+    if (!warn) {
+      const fc = forecastYear(this);
+      if (fc) { if (fc.seasons[0].bal < 0) warn = `The treasury will run out this ${SEASONS[fc.seasons[0].q].toLowerCase()}: about ${fc.seasons[0].bal} ◎ at its end, at last year's pace.`; }
+      else { const due = wagesDue(this); if (due > 0 && s.treasury < due) warn = `The treasury holds ${Math.floor(s.treasury)} ◎; next season's wages come to about ${Math.round(due)} ◎.`; }
+    }
     if (!warn) return;
     this.warnedSeason = s.season;
     this.stopSkip(warn);
@@ -1418,7 +1422,7 @@ export class Sim {
         lawsLocked: Object.fromEntries((['wages', 'prices', 'tax', 'relief', 'residence', 'inheritance'] as PolicyKey[]).filter((k) => !lawUnlocked(this, k)).map((k) => [k, STAGES[lawStage(k)].label])),
         tithe: stage(this) >= WEALTH_TITHE_STAGE, politics: stage(this) >= POLITICS_STAGE,
       },
-      money: moneyView(this),
+      money: moneyView(this), forecast: forecastYear(this),
       lastSummary: s.lastSummary ?? null,
       fires: fireView(this),
       zones: s.zones ?? [],

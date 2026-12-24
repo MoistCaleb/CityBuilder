@@ -124,7 +124,9 @@ function lawsHtml(s: UIState, lv: LedgerView) {
       const cur = p[key] === id, k = `${key}:${id}`, open = lv.lawOpen === k;
       const cost = cur ? null : s.gov.lawCosts[key]?.[id] ?? null;
       const price = cur ? '<span class="cost">in force</span>' : cost == null ? '' : cost === 0 ? '<span class="cost">free</span>' : `<span class="cost${cost > s.gov.influence ? ' short' : ''}">${icon('influence', 'g')} ${cost}</span>`;
-      const row = `<button class="law${cur ? ' cur' : ''}${open ? ' open' : ''}" data-act="lawx" data-v="${k}"><i class="radio"></i><span class="lbl">${o.label}</span>${price}</button>`;
+      const wi = cur ? null : (s.forecast?.whatIf as Record<string, Record<string, number>> | undefined)?.[key]?.[id];
+      const money = wi != null && Math.abs(wi) >= 1 ? `<span class="wi${wi < 0 ? ' neg' : ''}">${wi > 0 ? '+' : '−'}${Math.abs(wi)} ◎/yr</span>` : '';
+      const row = `<button class="law${cur ? ' cur' : ''}${open ? ' open' : ''}" data-act="lawx" data-v="${k}"><i class="radio"></i><span class="lbl">${o.label}</span>${money}${price}</button>`;
       if (!open) return row;
       const reacts = cur ? '' : (s.lawReactions[key]?.[id] ?? []).filter(([, d]) => d).map(([fid, d]) => {
         const name = fid === -1 ? 'The commons' : `The ${famName(s, fid)}s`;
@@ -160,6 +162,28 @@ function lawsHtml(s: UIState, lv: LedgerView) {
     <div class="note">Tap a law to see what it does and who would welcome or resent it. ${changed ? 'The laws were changed this year; they can change again next year.' : 'Laws can change once a year.'}</div>`;
 }
 
+const SEAS = ['Spring', 'Summer', 'Autumn', 'Winter'];
+/** The year ahead: where the treasury will stand at the end of each of the next four seasons, at last year's pace. */
+function yearAhead(s: UIState) {
+  const f = s.forecast;
+  if (!f) return '';
+  const sign = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(Math.round(x))}`;
+  const top = Math.max(1, s.treasury, ...f.seasons.map((x) => x.bal));
+  const bars = f.seasons.map((x, i) => {
+    const h = Math.max(0, x.bal) / top;
+    return `<div class="fc${x.bal < 0 ? ' neg' : ''}${x.q === f.lowQ ? ' low' : ''}"><b>${x.bal < 0 ? '−' : ''}${Math.abs(x.bal)}</b><span class="col"><i style="height:${Math.round(h * 100)}%"></i></span><small>${i === 0 ? 'this ' : ''}${SEAS[x.q].toLowerCase()}</small><small class="${x.d < 0 ? 'bad' : ''}">${sign(x.d)}</small></div>`;
+  }).join('');
+  const verdict = f.low < 0
+    ? `<div class="bad">Runs out in ${SEAS[f.lowQ].toLowerCase()} (about −${Math.abs(f.low)} ◎). Change a law below, sell to Eastmere, or mine silver.</div>`
+    : `<div class="dim">Lowest point: <b>${f.low} ◎</b> at the end of ${SEAS[f.lowQ].toLowerCase()}. Over the year: <b class="${f.net < 0 ? 'bad' : ''}">${sign(f.net)} ◎</b>.</div>`;
+  const wi = f.whatIf, p = s.policies;
+  const levers = (['wages', 'prices', 'tax'] as const).flatMap((k) => Object.entries(wi[k] ?? {}).filter(([id, v]) => id !== p[k] && Math.abs(v) >= 1)
+    .map(([id, v]) => `<div class="mrow"><span>${(LAWS[k] as Record<string, { label: string }>)[id]?.label ?? id} <small>${LAW_TITLE[k]}</small></span><b class="${v < 0 ? 'bad' : ''}">${sign(v)} ◎ a year</b></div>`)).join('');
+  return `<div class="sec"><h3>The year ahead</h3><span class="faint">${f.known < 4 ? 'a guess until a full year has passed' : "at last year's pace"}</span></div>
+    <div class="fcrow">${bars}</div>${verdict}
+    <div class="dim" style="font-size:12.5px;margin-top:4px">Spring and summer pay everyone, farmers too; autumn and winter sell the harvest. A spring dip is normal: watch the lowest point.</div>
+    ${levers ? `<div class="sec"><h3>What the laws would change</h3></div>${levers}<div class="dim" style="font-size:12.5px;margin-top:4px">Silver only. Lower wages and dearer bread leave families poorer (more poor relief, unrest); taxes fall on every household.</div>` : ''}`;
+}
 function moneyHtml(s: UIState) {
   const m = s.money;
   const sign = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.round(Math.abs(x))}`;
@@ -182,7 +206,7 @@ function moneyHtml(s: UIState) {
     [`Comfortable (${h.comfortable[0]})`, h.comfortable[1], 'var(--bone3)'], [`Poor (${h.poor[0]})`, h.poor[1], 'var(--red)'],
   ];
   return `<div style="display:flex;align-items:baseline;gap:10px;margin-top:8px"><span class="big">${icon('silver', 'g')} ${Math.floor(s.treasury)}</span><span class="dim">${trend}</span></div>
-    <div class="dim">Next season's wages ≈ ${Math.round(s.wagesDue)} ◎</div>${lasts}
+    ${yearAhead(s) || `<div class="dim">Next season's wages ≈ ${Math.round(s.wagesDue)} ◎</div>${lasts}`}
     <div class="sec"><h3>Last season</h3></div>${rows || '<div class="dim">Nothing yet: the books close at the end of the season.</div>'}
     <div class="sec"><h3>Where the silver is</h3></div>
     <div class="mbar">${shares.map(([, x, c]) => `<span style="width:${pct(x)};background:${c}"></span>`).join('')}</div>

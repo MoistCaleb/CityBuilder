@@ -4,7 +4,7 @@ import type { Sim } from './sim';
 import type { Kind, StewardAct, StewardAim, StewardIssue, WorkRow } from './types';
 import { DEFS, EAT, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
 import { housingNeeds } from './housing';
-import { wagesDue } from './economy';
+import { forecastYear, wagesDue } from './economy';
 import { priestOf } from './faith';
 import { kindUnlocked, stageAim } from './progress';
 
@@ -71,8 +71,17 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
   const bill = wagesDue(sim);
   const delta = typeof s.flags.lastDelta === 'number' ? s.flags.lastDelta : 0;
   if (s.unpaid > 0) add('bad', 'unpaid', 'Wages are going unpaid', 'Unpaid workers strike and families leave. Raise taxes or prices, sell goods to Eastmere, or lower wages.', { kind: 'tab', tab: 'money' });
-  else if (s.treasury < bill) add('bad', 'broke', 'The treasury can\'t cover next season\'s wages', `◎ ${Math.floor(s.treasury)} against about ${Math.round(bill)} in wages.`, { kind: 'tab', tab: 'money' });
-  else if (delta < -0.5 && s.treasury / -delta <= 6) add('warn', 'drain', `The treasury runs dry in about ${Math.max(1, Math.floor(s.treasury / -delta))} seasons`, `It lost ${Math.round(-delta)} ◎ last season. Sell surplus to Eastmere, mine silver, or change taxes, prices or wages.`, { kind: 'tab', tab: 'money' });
+  else {
+    // Judge by the year ahead, not one season: the treasury always dips in spring and summer (everyone is paid,
+    // the farmers too) and refills in autumn and winter (the harvest is sold), so a low spring is normal.
+    const fc = forecastYear(sim);
+    const SEAS = ['spring', 'summer', 'autumn', 'winter'];
+    if (fc) {
+      if (fc.low < 0) add('bad', 'broke', `The treasury runs out in ${SEAS[fc.lowQ]}`, `At last year's pace it reaches about −${Math.abs(fc.low)} ◎ by the end of ${SEAS[fc.lowQ]}. The Money page shows the year ahead and what each law would change.`, { kind: 'tab', tab: 'money' });
+      else if (fc.net < -0.5 && s.treasury / -fc.net <= 2) add('warn', 'drain', `The treasury is shrinking ${Math.abs(fc.net)} ◎ a year`, `At this pace it lasts about ${Math.max(1, Math.floor(s.treasury / -fc.net))} year${s.treasury / -fc.net >= 2 ? 's' : ''}. Sell surplus to Eastmere, mine silver, or change taxes, prices or wages.`, { kind: 'tab', tab: 'money' });
+    } else if (s.treasury < bill) add('bad', 'broke', 'The treasury can\'t cover next season\'s wages', `◎ ${Math.floor(s.treasury)} against about ${Math.round(bill)} in wages.`, { kind: 'tab', tab: 'money' });
+    else if (delta < -0.5 && s.treasury / -delta <= 3) add('warn', 'drain', `The treasury runs dry in about ${Math.max(1, Math.floor(s.treasury / -delta))} seasons`, `It lost ${Math.round(-delta)} ◎ last season (spring and summer always cost most).`, { kind: 'tab', tab: 'money' });
+  }
 
   // --- The commons.
   const u = s.unrest;

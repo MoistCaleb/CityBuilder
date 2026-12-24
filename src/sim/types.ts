@@ -385,6 +385,7 @@ export interface UIState {
   paused: boolean;
   stock: Stock;
   pop: number;
+  forecast: import('./economy').YearForecast | null;
   money: { delta: number; lasts: number | null; last: Partial<Ledger>; held: Record<'poor' | 'comfortable' | 'rich', [number, number]>; imports: number; leftSilver: number };
   steward: { issues: StewardIssue[]; aim: StewardAim | null };
   settling: boolean;

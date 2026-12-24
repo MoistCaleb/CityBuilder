@@ -378,3 +378,16 @@ body.moding #layersbtn, body.moding #layers, body.attitle #layersbtn { display: 
 .lk.dot { width: 9px; height: 9px; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
 .lk.line { width: 18px; height: 5px; border-radius: 1px; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
 .lk.mk { width: 15px; height: 15px; background: var(--c); color: #fff4ea; font: 700 10px/15px var(--sans); text-align: center; font-style: normal; letter-spacing: -0.04em; }
+
+/* Money: the year ahead (four seasons' end balances) and what each law would change. */
+.fcrow { display: flex; gap: 6px; margin: 6px 0 4px; }
+.fc { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; }
+.fc .col { width: 100%; height: 44px; display: flex; align-items: flex-end; background: var(--rule); }
+.fc .col i { display: block; width: 100%; background: var(--bone2); }
+.fc.low .col i { background: var(--bone); }
+.fc.neg b, .fc.neg small:first-of-type { color: var(--redt); }
+.fc.neg .col { background: rgba(194, 74, 44, 0.35); }
+.fc small { color: var(--bone2); font-size: 11.5px; }
+.levers span { font-size: 13px; }
+.law .wi { font-size: 12px; color: var(--bone2); margin-left: auto; margin-right: 6px; font-variant-numeric: tabular-nums; }
+.law .wi.neg { color: var(--redt); }
