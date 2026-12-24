@@ -274,6 +274,8 @@ export interface SimState {
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
   gov?: { type: GovType; since: number; pending?: { key: PolicyKey; value: string; season: number }; lordHead?: number }; // government (gov.ts)
   influence?: number; // the player's political voice, ✦ (gov.ts)
+  zones?: Zone[]; // housing zones (housing.ts)
+  wear?: string; // desire-path wear grid, base64 of N*N bytes (paths.ts)
   stage?: number; // 0 camp, 1 hamlet, 2 village, 3 town (progress.ts); old saves: 3
   lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
   festival?: { tradition: number; mood: number; kept: number }; // harvest festival: years kept running, mood glow (faith.ts)
@@ -306,6 +308,8 @@ export type ToSim =
   | { type: 'road'; pts: number[] }
   | { type: 'undoRoad' }
   | { type: 'saveNow' }
+  | { type: 'zone'; x: number; z: number; w: number; d: number; rot: number }
+  | { type: 'unzone'; id: number }
   | { type: 'demolish'; id: number }
   | { type: 'eraseRoad'; x: number; z: number }
   | { type: 'decide'; card: string; option: string }
@@ -381,6 +385,8 @@ export interface UIState {
   money: { delta: number; lasts: number | null; last: Partial<Ledger>; held: Record<'poor' | 'comfortable' | 'rich', [number, number]>; imports: number; leftSilver: number };
   steward: { issues: StewardIssue[]; aim: StewardAim | null };
   settling: boolean;
+  zones: Zone[]; // housing zones
+  housing: HousingView; // what the housing team wants the UI to show (plots, prices, who is looking)
   stage: { n: number; label: string; locked: Partial<Record<Kind, string>>; lawsLocked: Partial<Record<PolicyKey, string>>; tithe: boolean; politics: boolean }; // a new game: waiting for the player to choose where the camp goes
   lastSummary: Card | null;
   faith: { priest: string | null; festivalYears: number; festivalMood: number; devout: number };
@@ -410,6 +416,7 @@ export type FromSim =
   | { type: 'state'; state: UIState }
   | { type: 'card'; card: Card | null }
   | { type: 'save'; data: string; label: string }
+  | WearMsg
   | { type: 'toast'; text: string };
 
 /** Per-villager floats in the frame buffer: x, z, heading, flags */
@@ -427,3 +434,18 @@ export type StewardAct =
   | { kind: 'building'; id: number };
 export interface StewardIssue { id: string; level: 'bad' | 'warn' | 'tip'; text: string; why: string; act?: StewardAct }
 export interface StewardAim { text: string; why: string; progress: number; act?: StewardAct; n: number; of: number; checks?: { text: string; done: boolean; act?: StewardAct }[] }
+
+// ---- CONTRACT (studio split, 2026-12-24): shared between the housing, paths and UI teams. Change only by agreement.
+/** A housing zone the player marks out: families choose plots inside it and build, buy or rent their own houses (housing.ts). */
+export interface Zone { id: number; x: number; z: number; w: number; d: number; rot: number }
+/** Desire paths (paths.ts): how worn each 1 m cell is, 0..255. Sent to the main thread now and then, not in every state. */
+export interface WearMsg { type: 'wear'; n: number; data: Uint8Array }
+/** Housing summary for the UI (housing.ts fills it; the UI shows it). */
+export interface HousingView {
+  /** Families looking for a home, and why (crowded, newlyweds, newcomers). */
+  seeking: { familyId: number; why: string }[];
+  /** Plots claimed in zones: who is building there and how far along. */
+  plots: { zoneId: number; x: number; z: number; rot: number; familyId: number | null; built: number }[];
+  /** One line for the UI to show near the zone tool, e.g. "3 families want land: zone more". */
+  note: string;
+}

@@ -285,6 +285,9 @@ export class TownView {
   }
 
   // ------------------------------------------------------------ roads
+  /** Desire-path wear from the sim (PATHS TEAM): paint worn cells into the road texture. */
+  setWear(_n: number, _data: Uint8Array) { /* paths team */ }
+
   syncRoads(roads: Road[]) {
     const key = roads.map((r) => r.id).join(',');
     if (key === this.roadKey) return;

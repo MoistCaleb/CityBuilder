@@ -124,6 +124,9 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
     case 'toast':
       ui.toast(m.text);
       break;
+    case 'wear': // desire paths (paths team renders them)
+      town.setWear(m.n, m.data);
+      break;
   }
 };
 

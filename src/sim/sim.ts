@@ -21,6 +21,8 @@ import { propertyNewGame } from './property';
 import { debtsOf } from './finance';
 import { retired } from './care';
 import { POLITICS_STAGE, STAGES, WEALTH_TITHE_STAGE, kindUnlocked, lawStage, lawUnlocked, progressCheck, stage, unlockStage } from './progress';
+import { housingLoad, housingNewGame, housingSeason, housingTick, housingView, placeZone, removeZone } from './housing';
+import { pathsBeforeSave, pathsLoad, pathsNewGame, pathsStep, pathsTick } from './paths';
 import { stewardAim, stewardIssues, stewardSeason } from './steward';
 import { decideFaith, devout, faithMood, faithNewGame, faithSeason, planPriest, priestOf } from './faith';
 import { GOV, ASSEMBLY_COST, CALM_COST, REFORM_COST, callAssembly, calmCommons, callCouncil, decideGov, govMood, govNewGame, govSeason, lawCost } from './gov';
@@ -93,6 +95,8 @@ export class Sim {
     govNewGame(this);
     faithNewGame(this);
     servicesNewGame(this);
+    housingNewGame(this);
+    pathsNewGame(this);
     this.rebuildGrid();
   }
 
@@ -138,12 +142,15 @@ export class Sim {
     s.jobOrder = [...DEFAULT_JOB_ORDER.filter((j) => !s.jobOrder.includes(j)), ...s.jobOrder.filter((j) => DEFAULT_JOB_ORDER.includes(j))]; // new jobs go on top
     this.s = s;
     this.index = new Map(s.villagers.map((v) => [v.id, v]));
+    housingLoad(this);
     this.rebuildGrid();
+    pathsLoad(this);
   }
 
   /** Post the whole state for the main thread to keep in localStorage. */
   save() {
     if (this.s.flags.settled === false) return; // nothing worth keeping before the camp is placed
+    pathsBeforeSave(this);
     this.post({ type: 'save', data: JSON.stringify(this.s), label: this.dateLabel() });
   }
 
@@ -249,6 +256,8 @@ export class Sim {
     }
     if (s.cards.length || s.flags.settled === false || (this.speed === 0 && !this.skip)) return;
     s.t += dt;
+    housingTick(this, dt);
+    pathsTick(this, dt);
     if (Math.floor(s.t / SEASON_SECS) > s.season) {
       this.endSeason();
       s.season++;
@@ -279,9 +288,11 @@ export class Sim {
         while (budget > 0 && v.pathI * 2 < v.path.length) {
           const tx = v.path[v.pathI * 2], tz = v.path[v.pathI * 2 + 1];
           const dx = tx - v.x, dz = tz - v.z, d = Math.hypot(dx, dz);
+          const x0 = v.x, z0 = v.z;
           if (d <= budget) { v.x = tx; v.z = tz; budget -= d; v.pathI++; }
           else { v.x += (dx / d) * budget; v.z += (dz / d) * budget; v.heading = Math.atan2(dx, dz); budget = 0; }
           if (d > 0.01) v.heading = Math.atan2(dx, dz);
+          pathsStep(this, v, x0, z0);
         }
         if (v.pathI * 2 >= v.path.length) this.nextStep(v);
         break;
@@ -754,6 +765,7 @@ export class Sim {
     unrestSeason(this); // the commons: grumbling, petitions, strikes, uprisings
     asksSeason(this); // promises kept or broken; families' requests
     govSeason(this); // influence, the lord's share, proposals, changes of government
+    housingSeason(this);
     stewardSeason(this);
     progressCheck(this);
     faithSeason(this); // the festival's glow; the chapel's pride; the harvest festival card
@@ -1043,6 +1055,8 @@ export class Sim {
         break;
       }
       case 'demolish': this.demolish(msg.id); break;
+      case 'zone': placeZone(this, msg.x, msg.z, msg.w, msg.d, msg.rot); break;
+      case 'unzone': removeZone(this, msg.id); break;
       case 'eraseRoad': this.eraseRoad(msg.x, msg.z); break;
       case 'decide': this.decide(msg.card, msg.option); break;
       case 'quota': {
@@ -1360,6 +1374,8 @@ export class Sim {
       },
       money: moneyView(this),
       lastSummary: s.lastSummary ?? null,
+      zones: s.zones ?? [],
+      housing: housingView(this),
       steward: s.flags.settled === false
         ? { issues: [], aim: { text: 'Choose where to settle', why: 'Near the road, with woods for timber and open ground for fields. Move the map and tap Settle here.', progress: 0, n: 1, of: 1 } }
         : (() => { const w = this.workRows(); return { issues: stewardIssues(this, w), aim: stewardAim(this) }; })(),
