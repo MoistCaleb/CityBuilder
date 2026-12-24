@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { DAY_SECS, DEFS, MAP_HALF, footprint, SEASON_SECS } from '../sim/data';
 import type { Building, Family, Kind, Road } from '../sim/types';
 import { FLAG_CART, FLAG_CHILD, FLAG_NOTABLE, FLAG_VISIBLE, FLAG_YOUTH, FRAME_STRIDE } from '../sim/types';
-import { withSnow } from './world';
+import { snowUniform, withSnow } from './world';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const mergeGeos = (g: THREE.BufferGeometry[]) => mergeGeometries(g.map((x) => x.toNonIndexed()))!;
 import { PATH_OFF_BYTE, PATH_ON_BYTE, ROAD_BYTE } from '../sim/paths';
@@ -63,6 +63,7 @@ function stripesTexture() {
   return t;
 }
 const stripes = stripesTexture();
+const fieldBankMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x4a3a28, roughness: 1 }), 0, { cover: 0.35 });
 
 export interface BView {
   group: THREE.Group;
@@ -103,6 +104,7 @@ export class TownView {
   private roadKey = '';
   private roadLines: [number, number][][] = [];
   /** Desire paths: the path and worn-road raster (WEAR_PX per metre) and its fixed edge noise. */
+  private roadMat: THREE.MeshStandardMaterial | null = null;
   private wearCanvas: HTMLCanvasElement | null = null;
   private wearNoise: Float32Array | null = null;
   private wearImg: ImageData | null = null;
@@ -364,11 +366,17 @@ export class TownView {
         makeIndustryMesh(b, this.meshCtx(body, view, w, d, famColor)) || makeServiceMesh(b, this.meshCtx(body, view, w, d, famColor));
         break;
       case 'field': {
-        const mat = withSnow(new THREE.MeshStandardMaterial({ color: 0x6b4f33, roughness: 1, map: stripes }));
+        // Snow lies in the furrows and leaves the ridges showing, so a field still reads in winter.
+        const mat = withSnow(new THREE.MeshStandardMaterial({ color: 0x6b4f33, roughness: 1, map: stripes }), 0, { rows: true, cover: 0.9 });
         stripes.repeat.set(1, 3);
         const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mat);
         plane.rotation.x = -Math.PI / 2; plane.position.y = 0.04; plane.receiveShadow = true;
         body.add(plane);
+        // A low earth bank round the edge: the field's outline, summer and winter (snow only dusts it).
+        for (const [bw, bd, bx, bz] of [[w + 0.3, 0.3, 0, d / 2], [w + 0.3, 0.3, 0, -d / 2], [0.3, d, w / 2, 0], [0.3, d, -w / 2, 0]]) {
+          const bank = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.16, bd), fieldBankMat);
+          bank.position.set(bx, 0.08, bz); bank.receiveShadow = true; body.add(bank);
+        }
         view.fieldMat = mat;
         break;
       }
@@ -470,6 +478,7 @@ export class TownView {
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       });
+      this.roadMat = mat;
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(MAP_HALF * 2, MAP_HALF * 2), mat);
       plane.rotation.x = -Math.PI / 2; plane.position.y = 0.03; plane.receiveShadow = true;
       plane.renderOrder = -1; // ground decal: first of the see-through things
@@ -530,6 +539,8 @@ export class TownView {
   }
 
   updateVillagers(now: number) {
+    // In snow, roads and paths are trodden to wet dark mud, so they stand out against the white.
+    if (this.roadMat) this.roadMat.color.setRGB(1 - 0.45 * snowUniform.value, 1 - 0.48 * snowUniform.value, 1 - 0.5 * snowUniform.value);
     const curr = this.curr, ids = this.ids;
     if (!curr || !ids) return;
     const alpha = Math.min(1, (now - this.lastAt) / 50);
