@@ -13,6 +13,8 @@ import { createWorld } from './render/world';
 import { TownView } from './render/town';
 import { ZonesView, type ZoneRect } from './render/zones';
 import { UI } from './ui/ui';
+import { LayersView } from './render/layers';
+import { LayersControl } from './ui/layers';
 
 const SAVE_KEY = 'citybuilder-proto-5';
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
@@ -26,6 +28,8 @@ const avoid = (x: number, z: number) =>
 const world = createWorld(canvas, avoid);
 const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
 const zones = new ZonesView(world.scene);
+const layers = new LayersView(world.scene);
+const layersUi = new LayersControl((id) => { layers.layer = id; });
 const TOUCHES = { ...world.controls.touches }, MOUSE = { ...world.controls.mouseButtons };
 
 const worker = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' });
@@ -112,6 +116,7 @@ function endMode() {
   world.controls.touches = { ...TOUCHES };
   world.controls.mouseButtons = { ...MOUSE };
   town.showGhost(null);
+  layers.ghost(null);
   zones.setDraft(null);
   ui.setMode('none');
 }
@@ -211,6 +216,8 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       town.selected = ui.selVillager; // the ring follows the UI: closing or switching panels clears it
       zones.sync(state.zones ?? [], state.housing);
       ui.render(state);
+      layers.sync(state);
+      layersUi.render(state);
       // A new game: once the intro is read, the player places the camp.
       if (state.settling && !cardOpen && mode.kind === 'none') {
         mode = { kind: 'place', what: 'camp', rot: 0, x: 0, z: 0, ok: false };
@@ -350,8 +357,10 @@ function frame(now: number) {
       } else { mode.x = Math.round(g.x * 2) / 2; mode.z = Math.round(g.z * 2) / 2; }
       mode.ok = placementOk(mode.what, mode.x, mode.z, mode.rot);
       town.showGhost(mode.what, mode.x, mode.z, mode.rot, mode.ok);
+      layers.ghost(mode.what, mode.x, mode.z); // a well shows the water layer and its reach under the cross
     }
   }
+  layers.update(now);
   world.renderer.render(world.scene, world.camera);
   requestAnimationFrame(frame);
 }
@@ -365,4 +374,4 @@ const saved = localStorage.getItem(SAVE_KEY);
 ui.title(saved ? (JSON.parse(saved) as { label: string }).label : null);
 
 // Test hook: lets automated playtests find villagers on screen.
-if (location.hash === '#debug') Object.assign(window, { __dbg: { town, world, ui, send, zones } });
+if (location.hash === '#debug') Object.assign(window, { __dbg: { town, world, ui, send, zones, layers, layersUi } });

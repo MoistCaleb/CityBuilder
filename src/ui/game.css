@@ -349,3 +349,27 @@ body { position: relative; }
 .hmark { width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   background: var(--panel); color: var(--redt); border: 1px solid var(--rule2); }
 .hmark[data-k="cold"] { color: #a9c4d6; }
+
+/* ------------------------------------------------------------------ map layers (layers.ts): button beside the Ledger, a row of layers with a key */
+#build { max-width: calc(100% - var(--sl) - var(--sr) - 152px); }
+#layersbtn { position: absolute; right: calc(var(--sr) + 72px); bottom: var(--sb); min-height: 50px; min-width: 66px; flex-direction: column; gap: 2px; font-size: 11.5px; font-weight: 600; z-index: 4; background: var(--panel); }
+#layersbtn .ic { width: 22px; height: 22px; }
+#layersbtn.on { background: var(--bone); color: var(--wal); border-color: var(--bone); }
+body.layering #build { display: none; }
+body.moding #layersbtn, body.moding #layers, body.attitle #layersbtn { display: none; }
+#layers { position: absolute; right: calc(var(--sr) + 144px); bottom: var(--sb); max-width: calc(100% - var(--sl) - var(--sr) - 144px); min-height: 56px;
+  display: flex; align-items: center; gap: 6px; padding: 3px 3px 3px 10px; z-index: 4; }
+#layers .lkey { font-size: 12.5px; line-height: 1.32; color: var(--bone); min-width: 0; padding-right: 4px; border-right: 1px solid var(--rule); margin-right: 2px; white-space: nowrap; }
+#layers .lkey > div { display: flex; align-items: center; gap: 0; }
+#layers .lkey .sp { display: inline-block; width: 10px; }
+#layers .lchips { display: flex; gap: 3px; }
+#layers .lchip { flex-direction: column; gap: 2px; min-width: 62px; min-height: 50px; padding: 3px 6px; font-size: 11.5px; font-weight: 600; background: transparent; border-color: transparent; white-space: nowrap; }
+#layers .lchip .ic { width: 22px; height: 22px; }
+#layers .lchip.on { background: var(--bone); color: var(--wal); }
+#layers .lx { min-height: 50px; min-width: 34px; color: var(--bone2); }
+.lk { display: inline-block; flex: none; width: 11px; height: 11px; margin-right: 5px; border-radius: 50%; }
+.lk.disc { background: color-mix(in srgb, var(--c) 65%, transparent); border: 1.5px solid var(--c); }
+.lk.ring { border: 1.5px dashed var(--c); }
+.lk.dot { width: 9px; height: 9px; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.lk.line { width: 18px; height: 5px; border-radius: 1px; background: var(--c); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); }
+.lk.mk { width: 15px; height: 15px; background: var(--c); color: #fff4ea; font: 700 10px/15px var(--sans); text-align: center; font-style: normal; letter-spacing: -0.04em; }
