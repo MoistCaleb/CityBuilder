@@ -68,7 +68,7 @@ export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woo
 // so its workers drop down the list; whoever is left tends their gardens.
 export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'carter', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
 /** One row of the Work list: workers now and places that want workers. */
-export interface WorkRow { job: WorkJob; workers: number; places: number; shown: boolean } // shown: the town has this kind of work at all
+export interface WorkRow { job: WorkJob; workers: number; places: number; shown: boolean; keep: boolean } // shown: the town has this kind of work at all
 
 export interface Policies {
   residence: 'husband' | 'wife' | 'larger'; // whose family a married couple joins
@@ -310,6 +310,10 @@ export interface SimState {
   policies: Policies;
   burials: number[]; // dead villager ids waiting for burial (services)
   jobOrder: WorkJob[]; // the player's job priority list: the job at the top is filled first
+  /** Jobs that keep one worker at each workplace whatever their place in the list (staffing.ts). */
+  keepOne?: WorkJob[];
+  /** Wood in store each morning, the last few days (staffing.ts). */
+  woodDays?: number[];
   treasury: number; // the town's silver
   prices: Record<PriceGood, number>;
   ledger: Ledger; // last season
@@ -335,6 +339,7 @@ export type ToSim =
   | { type: 'sendBread' }
   | { type: 'pin'; id: number } // toggles a pin
   | { type: 'jobOrder'; order: WorkJob[] }
+  | { type: 'keepOne'; job: WorkJob; on: boolean }
   | { type: 'trade'; good: TradeGood; qty: number } // adds to (or with qty 0 clears) the standing order for a good
   | { type: 'policy'; key: PolicyKey; value: string }
   | { type: 'gov'; act: 'calm' | 'council' | 'assembly' }
@@ -478,7 +483,9 @@ export type StewardAct =
   | { kind: 'tab'; tab: 'work' | 'laws' | 'money' | 'fam' }
   | { kind: 'trade' }
   | { kind: 'building'; id: number }
-  | { kind: 'zone' }; // open the housing-zone tool (UI team handles it)
+  | { kind: 'zone' } // open the housing-zone tool (UI team handles it)
+  | { kind: 'keep'; job: WorkJob } // always keep one worker in this job
+  | { kind: 'jobtop'; job: WorkJob }; // move this job to the top of the Work list
 export interface StewardIssue { id: string; level: 'bad' | 'warn' | 'tip'; text: string; why: string; act?: StewardAct }
 export interface StewardAim { text: string; why: string; progress: number; act?: StewardAct; n: number; of: number; checks?: { text: string; done: boolean; act?: StewardAct }[] }
 

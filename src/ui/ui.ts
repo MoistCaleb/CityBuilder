@@ -41,12 +41,16 @@ export interface UIHandlers {
   modeCancel(): void;
   newGame(): void;
   continueGame(): void;
+  restoreBackup(): void;
+  loadFile(): void;
+  saveFile(): void;
   /** Toggle a pin on a villager (keeps them among the key people). */
   pin(id: number): void;
   policy(key: PolicyKey, value: string): void;
   gov(act: 'calm' | 'council' | 'assembly'): void;
   trade(good: TradeGood, qty: number): void;
   jobOrder(order: WorkJob[]): void;
+  keepOne(job: WorkJob, on: boolean): void;
   /** Move the camera to a building and open its card (the steward points at it). */
   look(id: number): void;
   demolish(id: number): void;
@@ -106,7 +110,12 @@ export class UI {
         case 'place': h.placeConfirm(); break;
         case 'rotate': h.placeRotate(v === 'l' ? -1 : 1); break;
         case 'cancel': h.modeCancel(); break;
-        case 'new': h.newGame(); break;
+        case 'new':
+          if (this.titleSave && !this.confirmNew) { this.confirmNew = true; this.title(this.titleSave, this.titleBackup); break; }
+          this.confirmNew = false; h.newGame(); break;
+        case 'restore': h.restoreBackup(); break;
+        case 'loadfile': h.loadFile(); break;
+        case 'savefile': h.saveFile(); break;
         case 'continue': h.continueGame(); break;
         case 'pick': this.pickVillager(Number(v), this.fromLedger); break;
         case 'ppick': this.pickVillager(Number(v), true); break;
@@ -114,6 +123,7 @@ export class UI {
         case 'lback': this.openLedger(); break;
         case 'ltab': this.openLedger(v as LedgerTab); break;
         case 'lookb': h.look(Number(v)); break;
+        case 'keep': { const r = this.state?.work.find((w) => w.job === v); if (r) h.keepOne(r.job, !r.keep); break; }
         case 'jobup': case 'jobdown': {
           // Hidden jobs (no such work in town yet) keep their places: swap with the next shown job up or down.
           const rows = this.state?.work ?? [], order = rows.map((r) => r.job);
@@ -164,15 +174,22 @@ export class UI {
     $(id).innerHTML = html;
   }
 
-  title(saveLabel: string | null) {
+  private titleSave: string | null = null;
+  private titleBackup: string | null = null;
+  private confirmNew = false;
+  title(saveLabel: string | null, backupLabel: string | null = null) {
     const el = $('title');
     el.hidden = false;
     document.body.classList.add('attitle');
+    this.titleSave = saveLabel; this.titleBackup = backupLabel;
+    const newBtn = !saveLabel ? '<button class="go" data-act="new">Begin</button>'
+      : this.confirmNew ? '<button class="danger" data-act="new">Tap again: begin a new town</button>' : '<button data-act="new">Begin a new town</button>';
     el.innerHTML = `<div class="box">${TITLE_ART}<h1>CityBuilder</h1><div class="rule"></div>
       <p>Five families, a cart, and the generations who make a town.</p>
       <div class="tbtns">${saveLabel ? `<button class="go" data-act="continue">Continue · ${saveLabel}</button>` : ''}
-      <button class="${saveLabel ? '' : 'go'}" data-act="new">${saveLabel ? 'Begin a new town' : 'Begin'}</button></div>
-      <small>On iPhone: Share, then Add to Home Screen, for full-screen play.</small></div>`;
+      ${newBtn}</div>
+      <div class="tsaves">${saveLabel ? '<button class="ghost sm" data-act="savefile">Save to file</button>' : ''}<button class="ghost sm" data-act="loadfile">Load from file</button>${backupLabel ? `<button class="ghost sm" data-act="restore" title="Your town from the end of last year, or the one you had before beginning a new one">Backup · ${backupLabel}</button>` : ''}</div>
+      ${this.confirmNew ? '<small>Your current town will be kept as the backup.</small>' : '<small>On iPhone: Share, then Add to Home Screen, for full-screen play. Keep a copy now and then with Save to file.</small>'}</div>`;
   }
   hideTitle() { $('title').hidden = true; document.body.classList.remove('attitle'); }
 
@@ -237,6 +254,8 @@ export class UI {
     else if (a.kind === 'trade') this.openLedger('east');
     else if (a.kind === 'building') this.h.look(a.id);
     else if (a.kind === 'zone') { this.buildGroup = -1; this.h.zone(); }
+    else if (a.kind === 'keep') this.h.keepOne(a.job, true);
+    else if (a.kind === 'jobtop') { const order = (this.state?.work ?? []).map((r) => r.job).filter((j) => j !== a.job); this.h.jobOrder([a.job, ...order]); }
   }
 
   private clearSel() { this.showSummary = false; this.selVillager = null; this.selBuilding = null; this.selZone = null; this.fromLedger = false; }
@@ -312,6 +331,7 @@ export class UI {
     // The fix button: an icon for what it opens and one short word, so the line of text keeps the room.
     const ACT: (a: StewardAct) => [string, string] = (a) => a.kind === 'zone' ? [icon('zone', 'sm'), 'Zone'] : a.kind === 'build' ? [kindIcon(a.what, 'sm'), 'Build']
       : a.kind === 'trade' ? [icon('east', 'sm'), 'Trade'] : a.kind === 'building' ? [icon('eye', 'sm'), 'Show']
+      : a.kind === 'keep' ? [icon('work', 'sm'), 'Keep 1'] : a.kind === 'jobtop' ? [icon('up', 'sm'), 'To top']
       : ({ work: [icon('work', 'sm'), 'Work'], laws: [icon('laws', 'sm'), 'Laws'], money: [icon('coins', 'sm'), 'Money'], fam: [icon('family', 'sm'), 'Families'] } as const)[a.tab] as [string, string];
     const fix = (id: string, a: StewardAct | undefined) => {
       if (!a) return '';

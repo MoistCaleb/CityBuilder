@@ -47,6 +47,7 @@ self.onmessage = (e: MessageEvent<ToSim>) => {
     sim.handle(msg);
     if (msg.type === 'place' || msg.type === 'demolish' || msg.type === 'decide' || msg.type === 'policy') sim.save();
   }
+  if (!started) return; // on the title screen: no town yet
   sendCard();
   post({ type: 'state', state: sim.uiState() });
 };

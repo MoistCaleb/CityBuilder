@@ -1,8 +1,9 @@
 // The steward: what's happening and what to do. Each update, the town's most pressing problems in plain words,
 // each with where to fix it, and one aim at a time to work toward. Computed in the worker, shown in the side panel.
 import type { Sim } from './sim';
+import { woodOutlook } from './staffing';
 import type { Kind, StewardAct, StewardAim, StewardIssue, WorkRow } from './types';
-import { DEFS, EAT, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
+import { DAYS_PER_SEASON, DEFS, EAT, LIFE, WINTER_WOOD_PER_HOUSE } from './data';
 import { housingNeeds } from './housing';
 import { forecastYear, wagesDue } from './economy';
 import { priestOf } from './faith';
@@ -60,11 +61,19 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
   // --- Firewood before winter.
   const homes = new Set(people.map((v) => v.homeId)).size;
   const woodNeed = homes * WINTER_WOOD_PER_HOUSE + 10;
+  const wc = row('woodcutter'), wo = woodOutlook(sim);
+  // The fix: staff the woodcutters (keep one, then move them up), or build another camp when they're all at work.
+  const woodFix = (): [string, StewardAct] => !wc || wc.places <= 0 ? ['Build a woodcutter\'s camp.', { kind: 'build', what: 'woodcutter' }]
+    : wc.workers >= wc.places ? ['The woodcutters are all at work: build another camp.', { kind: 'build', what: 'woodcutter' }]
+    : !wc.keep && wc.workers === 0 ? ['Nobody cuts wood: keep at least one woodcutter at work.', { kind: 'keep', job: 'woodcutter' }]
+    : ['The jobs above them take their people: move Woodcutters to the top.', { kind: 'jobtop', job: 'woodcutter' }];
   if ((season === 1 || season === 2) && st.wood < woodNeed) {
-    const wc = row('woodcutter');
-    add(season === 2 ? 'bad' : 'warn', 'wood', 'Not enough firewood for winter',
-      `Winter burns about ${woodNeed} wood; you have ${Math.floor(st.wood)}. ${wc && wc.workers < wc.places ? 'Move Woodcutters up the Work list.' : 'Build another woodcutter\'s camp.'}`,
-      wc && wc.workers < wc.places ? { kind: 'tab', tab: 'work' } : { kind: 'build', what: 'woodcutter' });
+    const [why, act] = woodFix();
+    add(season === 2 ? 'bad' : 'warn', 'wood', 'Not enough firewood for winter', `Winter burns about ${woodNeed} wood; you have ${Math.floor(st.wood)}. ${why}`, act);
+  } else if (season !== 3 && wo.daysLeft < DAYS_PER_SEASON * 2) {
+    const [why, act] = woodFix();
+    add(wo.daysLeft < DAYS_PER_SEASON ? 'bad' : 'warn', 'woodfall', `Wood runs out in about ${Math.max(1, Math.round(wo.daysLeft))} days`,
+      `The store loses about ${Math.round(-wo.perDay)} a day (ovens, building, fires); ${Math.floor(st.wood)} left. ${why}`, act);
   } else if (season === 3 && st.wood < homes * 3) add('bad', 'cold', 'The woodpiles are nearly empty', 'Houses without firewood freeze: people fall sick. Put Woodcutters at the top of the Work list.', { kind: 'tab', tab: 'work' });
 
   // --- Money.
@@ -121,10 +130,13 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
   for (const job of ['miller', 'baker', 'woodcutter', 'healer', 'priest', 'miner', 'smith']) {
     const rw = row(job);
     if (!rw || rw.places <= 0 || rw.workers > 0 || empties >= 2) continue;
+    if (job === 'woodcutter' && out.some((i) => i.id === 'wood' || i.id === 'woodfall')) continue; // already said
+    const basic = job === 'woodcutter' || job === 'baker' || job === 'miller';
     empties++;
     add('warn', `empty-${job}`, `Nobody works as ${JOB_NAME[job].toLowerCase()}`, free
-      ? `Jobs higher on the Work list are filled first. Move ${JOB_NAME[job]} up.`
-      : `There are more jobs than hands: every job above it takes its people first. Move ${JOB_NAME[job]} up if it matters more, or grow the town.`, { kind: 'tab', tab: 'work' });
+      ? `Jobs higher on the Work list are filled first. ${basic && !rw.keep ? `Keep one ${JOB_NAME[job].toLowerCase().replace(/s$/, '')} at work whatever the list says.` : `Move ${JOB_NAME[job]} up.`}`
+      : `There are more jobs than hands: every job above it takes its people first. ${basic && !rw.keep ? `Keep one at work, or move ${JOB_NAME[job]} up.` : `Move ${JOB_NAME[job]} up if it matters more, or grow the town.`}`,
+      basic ? (rw.keep ? { kind: 'jobtop', job: rw.job } : { kind: 'keep', job: rw.job }) : { kind: 'tab', tab: 'work' });
   }
   if (free >= 3) add('tip', 'free', `${free} people have no work`, 'They tend gardens for a little food. New workplaces (fields, a woodcutter\'s camp, a mine) would put them to work.', { kind: 'build', what: 'field' });
   // Homes: families build their own, but only on land the player zones for housing.

@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { keepList, noteDay, woodShort } from './staffing';
 import { chopTree, growStands, pickTree, treeWorkSpot } from './woodland';
 import { CART_MAX, SHELF, carterPlaces, carterPut, carting, delivered, hasWorkshops, planCarter, timeUse, waitForCarter } from './carting';
 import { closeProd, held, tally } from './production';
@@ -284,7 +285,7 @@ export class Sim {
     }
     // Each morning, people move to where work is needed (the Work list and idle workplaces).
     const day = Math.floor(s.t / DAY_SECS);
-    if (day !== this.lastDay) { this.lastDay = day; this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
+    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
@@ -698,6 +699,7 @@ export class Sim {
     // The player's priority list: each job is filled completely before the next one gets anyone.
     // Within a job, every building gets one worker before any gets a second.
     const ash = s.buildings.find((b) => b.name === 'Ashford bakehouse');
+    const short = woodShort(this);
     const bren = this.bren();
     const staff: Record<WorkJob, () => void> = {
       healer: () => { for (const b of built('healer')) fill(b, 'healer', b.quota); },
@@ -709,7 +711,7 @@ export class Sim {
         else fill(s.buildings.find((b) => b.kind === 'house' && b.familyId === 4) ?? s.buildings.find((b) => b.kind === 'camp') ?? null, 'miller', 1); // hand quern at the Harrows' (or the camp)
       },
       farmer: () => { if (season !== 3) for (const b of built('field')) fill(b, 'farmer', b.quota); },
-      woodcutter: () => { for (const b of built('woodcutter')) fill(b, 'woodcutter', b.quota); },
+      woodcutter: () => { for (const b of built('woodcutter')) fill(b, 'woodcutter', short ? DEFS.woodcutter.slots : b.quota); }, // short of wood: past "Wanted", to every place
       builder: () => {
         let builders = MAX_BUILDERS;
         for (const b of s.buildings.filter((o) => o.built < 1)) { const n = Math.min(builders, 2); fill(b, 'builder', n); builders -= n; if (builders <= 0) break; }
@@ -728,7 +730,9 @@ export class Sim {
     const homes = s.buildings.filter((b) => b.kind === 'house' && b.familyId != null).length;
     round = 1;
     if (st.bread[0] + st.bread[1] + st.bread[2] < mouths * 6) { staff.baker(); if (st.flour < 20) staff.miller(); }
-    if (st.wood < Math.max(40, homes * WINTER_WOOD_PER_HOUSE)) staff.woodcutter();
+    if (short) { staff.woodcutter(); round = 2; staff.woodcutter(); round = 1; } // short of wood: the camps fully staffed
+    // Jobs the player keeps one worker in, whatever their place in the list.
+    for (const job of keepList(this)) staff[job]();
     for (const job of s.jobOrder) for (round = 1; round <= 2; round++) staff[job]();
     for (const v of pool) if (!taken.has(v.id)) this.setJob(v, 'gardener', v.homeId);
     // Apprentices work at their master's side (or play/garden while the master has no trade work).
@@ -1133,6 +1137,12 @@ export class Sim {
       case 'policy': setPolicy(this, msg.key, msg.value); break;
       case 'gov': if (msg.act !== 'calm' && stage(this) < POLITICS_STAGE) break; if (msg.act === 'calm') calmCommons(this); else if (msg.act === 'assembly') callAssembly(this); else callCouncil(this); break;
       case 'trade': tradeOrder(this, msg.good, msg.qty); break;
+      case 'keepOne': {
+        const k = keepList(this).filter((j) => j !== msg.job);
+        if (msg.on && DEFAULT_JOB_ORDER.includes(msg.job)) k.push(msg.job);
+        this.s.keepOne = k; this.assignJobs();
+        break;
+      }
       case 'jobOrder':
         if (msg.order.length === DEFAULT_JOB_ORDER.length && DEFAULT_JOB_ORDER.every((j) => msg.order.includes(j))) { this.s.jobOrder = [...msg.order]; this.assignJobs(); }
         break;
@@ -1436,7 +1446,8 @@ export class Sim {
     };
     const count: Record<string, number> = {};
     for (const v of this.present()) if (v.job && v.masterId == null) count[v.job] = (count[v.job] ?? 0) + 1;
-    return s.jobOrder.map((job) => ({ job, workers: count[job] ?? 0, places: places[job], shown: shown[job] || (count[job] ?? 0) > 0 }));
+    const keep = keepList(this);
+    return s.jobOrder.map((job) => ({ job, workers: count[job] ?? 0, places: places[job], shown: shown[job] || (count[job] ?? 0) > 0, keep: keep.includes(job) }));
   }
 
   uiState(): UIState {

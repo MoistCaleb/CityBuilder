@@ -109,11 +109,13 @@ function workHtml(s: UIState) {
   const rows = list.map((r, i) => {
     const short = r.workers < r.places;
     const count = r.places || r.workers ? `<span class="cnt ${short ? 'bad' : 'dim'}">${r.workers} / ${r.places}</span>` : '<span class="cnt faint">—</span>';
-    return `<div class="jrow"><span class="jn">${i + 1}</span>${icon(JOB_ICON[r.job])}<span class="jl">${JOB_LABEL[r.job]}</span>${count}
+    const keep = r.job === 'builder' || r.job === 'gravedigger' || r.job === 'carter' ? '<span class="jk"></span>'
+      : `<button class="jk${r.keep ? ' on' : ''}" data-act="keep" data-v="${r.job}" title="${r.keep ? 'Always keeps one worker at each workplace. Tap to let the list decide.' : 'Tap to always keep one worker here, whatever its place in the list.'}">Keep 1</button>`;
+    return `<div class="jrow"><span class="jn">${i + 1}</span>${icon(JOB_ICON[r.job])}<span class="jl">${JOB_LABEL[r.job]}</span>${count}${keep}
       <button data-act="jobup" data-v="${r.job}" ${i === 0 ? 'disabled' : ''} title="Higher">${icon('up', 'sm')}</button><button data-act="jobdown" data-v="${r.job}" ${i === n - 1 ? 'disabled' : ''} title="Lower">${icon('down', 'sm')}</button></div>`;
   }).join('');
   const idle = s.villagers.filter((v) => v.job === 'gardener' && v.age < 64).length;
-  return `${rows}<div class="note">A job takes all the workers it wants before the next gets any. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}. A building's own "Wanted" caps its places.</div>`;
+  return `${rows}<div class="note">A job takes all the workers it wants before the next gets any, except that a job marked <b>Keep 1</b> always has one worker at each of its workplaces first. Workers / places${idle ? ` · ${idle} free, tending gardens` : ''}. A building's own "Wanted" caps its places.</div>`;
 }
 
 function lawsHtml(s: UIState, lv: LedgerView) {
@@ -231,5 +233,5 @@ function eastHtml(s: UIState) {
 
 function chronHtml(s: UIState) {
   const items = [...s.chronicle].reverse().map((c) => `<li class="${c.big ? 'big' : ''}"><small>${c.date}</small>${glyphs(c.text)}</li>`).join('');
-  return `<ul class="chron">${items}</ul>`;
+  return `<div class="keepcopy"><span class="dim">The town saves itself each season on this phone. Safari can clear it after a long while unplayed: keep a copy in Files or iCloud.</span><button class="ghost sm" data-act="savefile">Save to file</button></div><ul class="chron">${items}</ul>`;
 }

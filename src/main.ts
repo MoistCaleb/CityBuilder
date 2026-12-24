@@ -1,4 +1,5 @@
 // Main thread: draws the town, handles touch input and the UI. The simulation runs in a worker.
+import { askPersist, backUp, backupSave, exportSave, mainSave, pickSaveFile, restoreBackup, SAVE_KEY, writeSave } from './ui/saves';
 import { Stands } from './render/stands';
 import { MINE_ORE, ORE_MIN, oreWord, siteOre } from './sim/geology';
 import { Bubbles } from './ui/bubbles';
@@ -20,7 +21,6 @@ import { UI } from './ui/ui';
 import { LayersView } from './render/layers';
 import { LayersControl } from './ui/layers';
 
-const SAVE_KEY = 'citybuilder-proto-5';
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 // Home Screen app: the status pill floats over the top-right corner, so the UI keeps clear of it (?pill forces it for testing).
 const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches || location.search.includes('pill');
@@ -70,7 +70,7 @@ const ui = new UI({
   unzone: (id) => send({ type: 'unzone', id }),
   decide: (card, option) => {
     send({ type: 'decide', card, option });
-    if (card === 'end' && option === 'new') localStorage.removeItem(SAVE_KEY);
+    if (card === 'end' && option === 'new') { backUp(); localStorage.removeItem(SAVE_KEY); }
   },
   quota: (id, delta) => send({ type: 'quota', id, delta }),
   sendBread: () => send({ type: 'sendBread' }),
@@ -99,12 +99,20 @@ const ui = new UI({
     }
   },
   modeCancel: () => { if (!state?.settling) endMode(); },
-  newGame: () => { localStorage.removeItem(SAVE_KEY); startGame(null); },
+  newGame: () => { backUp(); localStorage.removeItem(SAVE_KEY); startGame(null); }, // the old town stays in the backup slot
+  restoreBackup: () => { restoreBackup(); showTitle(); ui.toast('The backup is now the town to continue. The other is kept as the backup.'); },
+  loadFile: async () => {
+    const r = await pickSaveFile();
+    if (typeof r === 'string') { if (r) ui.toast(r); return; }
+    backUp(); writeSave(r); ui.toast(`Loaded ${r.label}. The town you had is kept as the backup.`); showTitle();
+  },
+  saveFile: async () => { send({ type: 'saveNow' }); await new Promise((ok) => setTimeout(ok, 300)); const msg = await exportSave(); if (msg) ui.toast(msg); },
   continueGame: () => startGame(localStorage.getItem(SAVE_KEY)),
   pin: (id) => send({ type: 'pin', id }),
   policy: (key, value) => send({ type: 'policy', key, value }),
   gov: (act) => send({ type: 'gov', act }),
   jobOrder: (order) => send({ type: 'jobOrder', order }),
+  keepOne: (job, on) => send({ type: 'keepOne', job, on }),
   trade: (good, qty) => send({ type: 'trade', good, qty }),
   selected: (id) => { town.selected = id; },
   demolish: (id) => send({ type: 'demolish', id }),
@@ -239,7 +247,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       checkin.setCard(m.card);
       break;
     case 'save':
-      try { localStorage.setItem(SAVE_KEY, JSON.stringify({ data: m.data, label: m.label })); } catch { /* storage full */ }
+      writeSave({ data: m.data, label: m.label });
       break;
     case 'toast':
       ui.toast(m.text);
@@ -388,8 +396,9 @@ requestAnimationFrame(frame);
 // Safari may kill a hidden page without warning: save the moment it's hidden.
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') send({ type: 'saveNow' }); });
 window.addEventListener('pagehide', () => send({ type: 'saveNow' }));
-const saved = localStorage.getItem(SAVE_KEY);
-ui.title(saved ? (JSON.parse(saved) as { label: string }).label : null);
+function showTitle() { ui.title(mainSave()?.label ?? null, backupSave()?.label ?? null); }
+showTitle();
+askPersist();
 // Folded (or upright): there is no title screen in portrait. With a saved town, open it straight into the check-in;
 // without one, ask to turn sideways to found a town.
 const portrait = window.matchMedia('(orientation: portrait)');
