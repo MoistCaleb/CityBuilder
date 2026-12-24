@@ -113,6 +113,7 @@ export class UI {
         case 'ledger': this.toggleLedger(); break;
         case 'lback': this.openLedger(); break;
         case 'ltab': this.openLedger(v as LedgerTab); break;
+        case 'lookb': h.look(Number(v)); break;
         case 'jobup': case 'jobdown': {
           const order = this.state?.work.map((r) => r.job);
           const i = order?.indexOf(v as WorkJob) ?? -1, j = a === 'jobup' ? i - 1 : i + 1;

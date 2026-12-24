@@ -102,7 +102,7 @@ function oreImage() {
     const [col, v] = ag >= fe ? [silver, ag] : [rust, fe];
     const k = (j * N + i) * 4;
     // Steps at the poor / fair / rich lines so the best ground reads at a glance.
-    const a = v < 0.1 ? 0 : v < 0.35 ? 0.3 : v < 0.65 ? 0.55 : 0.82;
+    const a = v < 0.1 ? 0 : v < 0.35 ? 0.2 : v < 0.65 ? 0.4 : 0.62;
     img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = Math.round(a * 255);
   }
   g.putImageData(img, 0, 0);

@@ -5,6 +5,7 @@ import { MapControls } from 'three/addons/controls/MapControls.js';
 import { snowUniform } from './snow';
 import { buildRoadOn, buildTerrain, buildWater } from './terrain';
 import { buildVegetation } from './vegetation';
+import { buildOreSigns } from './ore';
 import { buildCrossings } from './crossings';
 
 export { snowUniform, withSnow } from './snow';
@@ -62,6 +63,7 @@ export function createWorld(canvas: HTMLCanvasElement, avoid: (x: number, z: num
   scene.add(ground, water.mesh, buildRoadOn(), buildCrossings());
   const veg = buildVegetation(avoid);
   scene.add(veg.group);
+  scene.add(buildOreSigns()); // rust seeps and quartz rock over the ore (geology.ts)
 
   function clearTrees(x: number, z: number, w: number, d: number) {
     veg.clear(x, z, w, d);

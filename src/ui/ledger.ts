@@ -5,11 +5,12 @@ import type { FamilyView, PolicyKey, UIState, VillagerView, WorkJob } from '../s
 import { familyWealthHtml } from './economyUi';
 import { glyphs, icon } from './icons';
 import { tradeHtml } from './tradeUi';
+import { goodsHtml } from './goodsUi';
 
-export type LedgerTab = 'key' | 'fam' | 'work' | 'laws' | 'money' | 'east' | 'chron';
+export type LedgerTab = 'key' | 'fam' | 'work' | 'goods' | 'laws' | 'money' | 'east' | 'chron';
 /** Rail order: [tab, label, icon]. */
 export const LEDGER_TABS: [LedgerTab, string, string][] = [
-  ['key', 'People', 'person'], ['fam', 'Families', 'family'], ['work', 'Work', 'work'], ['laws', 'Laws', 'laws'],
+  ['key', 'People', 'person'], ['fam', 'Families', 'family'], ['work', 'Work', 'work'], ['goods', 'Goods', 'granary'], ['laws', 'Laws', 'laws'],
   ['money', 'Money', 'coins'], ['east', 'Eastmere', 'east'], ['chron', 'Chronicle', 'quill'],
 ];
 /** What the ledger remembers between renders. */
@@ -36,6 +37,7 @@ export function ledgerTitle(tab: LedgerTab, s: UIState): string {
     case 'key': return t('People', `${s.pop} in town · ${s.familyViews.length} families`);
     case 'fam': return t('Families', s.housing.seeking.length ? `${s.housing.seeking.length} looking for a home` : '');
     case 'work': return t('Work', 'top of the list is filled first');
+    case 'goods': return t('Goods', 'what each line makes and uses');
     case 'laws': return t('Laws', `${s.gov.label} · ${icon('influence', 'g')} ${s.gov.influence}`);
     case 'money': return t('Money', `treasury ${icon('silver', 'g')} ${Math.floor(s.treasury)}`);
     case 'east': return t('Eastmere', `opinion ${Math.round(s.east.opinion)} of 100`);
@@ -48,6 +50,7 @@ export function ledgerBody(tab: LedgerTab, s: UIState, lv: LedgerView): string {
     case 'key': return keyHtml(s);
     case 'fam': return familiesHtml(s, lv);
     case 'work': return workHtml(s);
+    case 'goods': return goodsHtml(s);
     case 'laws': return lawsHtml(s, lv);
     case 'money': return moneyHtml(s);
     case 'east': return eastHtml(s);

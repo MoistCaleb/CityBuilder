@@ -369,8 +369,8 @@ function frame(now: number) {
       const ore = MINE_ORE[mode.what];
       if (ore) {
         const v = siteOre(mode.what, mode.x, mode.z, mode.rot), w = oreWord(v);
-        ui.setPlaceInfo(w === 'none' ? `<b class="bad">No ${ore === 'silver' ? 'silver' : 'bog iron'} here.</b> Find the ${ore === 'silver' ? 'pale blue veins' : 'rust-red wet ground'} on the map.`
-          : `Ground: <b class="${w === 'poor' ? 'bad' : ''}">${w}</b> (${Math.round(v * 100)}%): works at ×${(0.3 + v).toFixed(1)}${ore === 'silver' ? `, about ${Math.round(1200 * (0.4 + 0.86 * v))} ore in the vein` : ''}.`);
+        ui.setPlaceInfo(w === 'none' ? `<span class="bad strong">No ${ore === 'silver' ? 'silver' : 'bog iron'} here.</span> Find the ${ore === 'silver' ? 'pale blue veins' : 'rust-red wet ground'} on the map.`
+          : `Ground: <span class="strong ${w === 'poor' ? 'bad' : ''}">${w}</span> (${Math.round(v * 100)}%): works at ×${(0.3 + v).toFixed(1)}${ore === 'silver' ? `, about ${Math.round(1200 * (0.4 + 0.86 * v))} ore in the vein` : ''}.`);
       }
     }
   }
