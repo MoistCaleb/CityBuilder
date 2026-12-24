@@ -74,6 +74,7 @@ const ui = new UI({
   },
   quota: (id, delta) => send({ type: 'quota', id, delta }),
   sendBread: () => send({ type: 'sendBread' }),
+  envoy: (town, aim, who) => send({ type: 'envoy', town, aim, who }),
   follow: (id) => { ui.following = id; ui.render(); },
   closeInfo: () => closeInfo(),
   placeConfirm: () => {

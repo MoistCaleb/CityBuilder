@@ -10,7 +10,7 @@ const YARD_HINT: Record<string, string> = {
   garden: 'more vegetables', pen: 'eggs and cheese for the table', oven: 'bakes the town\'s flour into bread at home', forge: 'makes tools from the town\'s iron',
   brew: 'ale and malt to sell', herbs: 'salves and simples to sell', joinery: 'stools and pails to sell', woodpile: 'splits firewood for the store',
 };
-import type { StewardAct, StewardIssue, Building, Card, Kind, PersonRef, PolicyKey, Trade, TradeGood, UIState, VillagerView, WorkJob, Zone } from '../sim/types';
+import type { StewardAct, StewardIssue, Building, Card, EnvoyAim, Kind, PersonRef, PolicyKey, Trade, TownId, TradeGood, UIState, VillagerView, WorkJob, Zone } from '../sim/types';
 import { economyBuildingLines, economyTopItem, wageLine } from './economyUi';
 import { glyphs, icon, kindIcon, TITLE_ART } from './icons';
 import { LEDGER_TABS, type LedgerTab, type LedgerView, ledgerBody, ledgerTitle } from './ledger';
@@ -39,6 +39,7 @@ export interface UIHandlers {
   decide(card: string, option: string): void;
   quota(id: number, delta: number): void;
   sendBread(): void;
+  envoy(town: TownId, aim: EnvoyAim, who: number): void;
   follow(id: number | null): void;
   closeInfo(): void;
   placeConfirm(): void;
@@ -77,7 +78,7 @@ export class UI {
   private buildGroup = -1;
   /** Villager card was opened from the ledger: show a back button. */
   fromLedger = false;
-  private lv: LedgerView = { famOpen: new Set<number>(), lawOpen: null, following: null };
+  private lv: LedgerView = { famOpen: new Set<number>(), lawOpen: null, following: null, town: 'eastmere', envoy: null };
   private stewOpen: string | null = null;
   private stewFolded = false;
   private showSummary = false;
@@ -111,6 +112,9 @@ export class UI {
         case 'opt': h.decide(el.dataset.card!, v); break;
         case 'quota': h.quota(Number(el.dataset.id), Number(v)); break;
         case 'send': h.sendBread(); break;
+        case 'rtown': this.lv.town = v as TownId; this.render(); break;
+        case 'rwho': this.lv.envoy = Number(v); this.render(); break;
+        case 'envoy': { const w = this.lv.envoy != null && this.state?.region?.envoys.some((e) => e.id === this.lv.envoy) ? this.lv.envoy : this.state?.region?.envoys[0]?.id; if (w != null) h.envoy(this.lv.town, v as EnvoyAim, w); break; }
         case 'follow': h.follow(this.following === Number(v) ? null : Number(v)); break;
         case 'close': h.closeInfo(); break;
         case 'place': h.placeConfirm(); break;
@@ -258,7 +262,7 @@ export class UI {
   private doAct(a: StewardAct) {
     if (a.kind === 'build') { this.buildGroup = -1; this.h.build(a.what); }
     else if (a.kind === 'tab') this.openLedger(a.tab);
-    else if (a.kind === 'trade' || a.kind === 'region') this.openLedger('east');
+    else if (a.kind === 'trade' || a.kind === 'region') { this.lv.town = a.kind === 'region' && a.town ? a.town : 'eastmere'; this.openLedger('east'); }
     else if (a.kind === 'building') this.h.look(a.id);
     else if (a.kind === 'zone') { this.buildGroup = -1; this.h.zone(); }
     else if (a.kind === 'keep') this.h.keepOne(a.job, true);
@@ -536,7 +540,7 @@ export class UI {
     el.classList.toggle('closed', !this.ledgerOpen);
     document.body.classList.toggle('ledgeropen', this.ledgerOpen); // the herald hides under the open ledger
     if (!this.ledgerOpen) return;
-    const badge = (t: LedgerTab) => (t === 'east' && s.canSend) || (t === 'fam' && s.housing.seeking.length > 0) || (t === 'laws' && s.unrest.stage >= 2);
+    const badge = (t: LedgerTab) => (t === 'east' && (s.canSend || !!s.region?.towns.some((x) => x.plan))) || (t === 'fam' && s.housing.seeking.length > 0) || (t === 'laws' && s.unrest.stage >= 2);
     this.set('lrail', LEDGER_TABS.map(([t, label, ic]) => `<button data-act="ltab" data-v="${t}" class="${this.ledgerTab === t ? 'on' : ''}">${icon(ic)}${label}${badge(t) ? '<i class="badge"></i>' : ''}</button>`).join('')
       + `<button class="x" data-act="ledger" title="Close the ledger">${icon('close')}Close</button>`);
     this.lv.following = this.following;

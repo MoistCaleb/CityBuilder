@@ -70,6 +70,14 @@ function ignite(sim: Sim, b: Building, spread: Building | null) {
   }
 }
 
+/** Something set a fire on purpose (raiders): `text` goes to the chronicle in place of the usual line. */
+export function burnFor(sim: Sim, b: Building, text: string) {
+  if (burning(sim, b) || !burns(b)) return;
+  ignite(sim, b, null);
+  const ch = sim.s.chronicle[sim.s.chronicle.length - 1];
+  if (ch) ch.text = text;
+}
+
 /** Called every sim tick. */
 export function fireTick(sim: Sim, dt: number) {
   const s = sim.s;

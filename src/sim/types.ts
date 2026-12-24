@@ -271,6 +271,7 @@ export interface Neighbour {
   /** Pacts: the season each runs to (marriage: while it holds); tribute: ◎ a season, + paid to us, − paid by us. */
   pacts: { trade?: number; marriage?: boolean; defence?: number; tribute?: number; tributeTo?: number };
   plan: { kind: 'war' | 'demand'; due: number } | null;
+  calm?: number; // no new threats before this season
   news: string[];
 }
 export interface Envoy { town: TownId; aim: EnvoyAim; who: number; phase: 'out' | 'held' | 'back'; result?: string; heldSince?: number }

@@ -1,0 +1,59 @@
+// The Region page of the ledger: a small map of the town and its neighbours, each coloured by how it feels about
+// us, and the chosen town's page (its ruler, people, pacts, news) with the envoy controls. Eastmere's page keeps its
+// trade sheet and requests. The sim side is src/sim/region.ts.
+import type { NeighbourView, TownId, UIState } from '../sim/types';
+import { glyphs, icon } from './icons';
+
+const ATT_COL: Record<string, string> = { friendly: '#93d46c', warm: '#c3d46a', cool: '#e9c45a', wary: '#e8955a', hostile: '#ec6a48' };
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+function mapSvg(s: UIState, sel: TownId) {
+  const r = s.region!;
+  const roads = r.towns.map((t) => `<path d="M50 50 Q ${(50 + t.x) / 2 + (t.y - 50) * 0.12} ${(50 + t.y) / 2 - (t.x - 50) * 0.12} ${t.x} ${t.y}" class="road"/>`).join('');
+  const marks = r.towns.map((t) => {
+    const c = ATT_COL[t.attitude] ?? '#ccc', on = t.id === sel;
+    const below = t.y < 80;
+    return `<g class="town${on ? ' on' : ''}" data-act="rtown" data-v="${t.id}">
+      <circle cx="${t.x}" cy="${t.y}" r="9" class="hit"/>
+      ${on ? `<circle cx="${t.x}" cy="${t.y}" r="6.2" class="sel"/>` : ''}
+      <circle cx="${t.x}" cy="${t.y}" r="4.2" fill="${c}" class="dot"/>
+      ${t.plan ? `<text x="${t.x + 4.5}" y="${t.y - 3.5}" class="warn">!</text>` : ''}
+      ${t.envoy ? `<circle cx="${(50 + t.x) / 2}" cy="${(50 + t.y) / 2}" r="1.6" class="envoy"/>` : ''}
+      <text x="${t.x}" y="${below ? t.y + 10 : t.y - 7}" class="lbl">${t.name}</text></g>`;
+  }).join('');
+  return `<svg class="regionmap" viewBox="-4 0 108 100" preserveAspectRatio="xMidYMid meet">${roads}
+    <rect x="46.5" y="46.5" width="7" height="7" class="us"/><text x="50" y="61" class="lbl us">The town</text>${marks}</svg>`;
+}
+
+function townHtml(s: UIState, t: NeighbourView, who: number | null) {
+  const r = s.region!;
+  const ruler = `${t.title} ${t.leader.name}, ${t.leader.age} <span class="dim">· ${t.leader.traits.map((x) => x.toLowerCase()).join(', ')}</span>`;
+  const heir = t.heir ? `<div class="row dim">Heir: ${t.heir.name}, ${t.heir.age}${t.heir.traits.length ? ` · ${t.heir.traits.map((x) => x.toLowerCase()).join(', ')}` : ''}</div>` : '';
+  const pacts = t.pacts.length ? `<div class="pacts">${t.pacts.map((p) => `<span class="chip">${p}</span>`).join('')}</div>` : '';
+  const plan = t.plan ? `<div class="row bad"><b>${t.plan}</b></div>` : '';
+  const envoy = t.envoy ? `<div class="row">${icon('east', 'sm')} ${t.envoy}</div>` : '';
+  const chosen = r.envoys.find((e) => e.id === who) ?? r.envoys[0];
+  const envoys = r.envoys.length
+    ? `<div class="row dim">Envoy:</div><div class="envoys">${r.envoys.map((e) => `<button class="ghost sm${e.id === chosen?.id ? ' on' : ''}" data-act="rwho" data-v="${e.id}">${e.name}${e.traits.length ? ` <span class="dim">${e.traits.join(', ').toLowerCase()}</span>` : ''}</button>`).join('')}</div>`
+    : '<div class="row dim">Nobody free to go as envoy.</div>';
+  const aims = t.aims.map((a) => `<button class="aim" data-act="envoy" data-v="${a.aim}" ${a.ok && chosen ? '' : 'disabled'}><span>${glyphs(a.label)}</span><small>${a.ok ? (a.odds ? cap(a.odds) : 'Warms them') : a.why}</small></button>`).join('');
+  const news = t.news.length ? `<div class="news">${t.news.map((n) => `<div>${glyphs(n)}</div>`).join('')}</div>` : '';
+  return `<div class="rtown">
+    <div class="rhead"><h3>${t.name}</h3><span class="dim">${t.dir} · ${t.days} day${t.days > 1 ? 's' : ''} on the road</span></div>
+    <div class="row">${cap(t.attitude)} <span class="dim">(${t.opinion} of 100)</span></div>
+    <div class="bar"><i style="width:${t.opinion}%;background:${ATT_COL[t.attitude]}"></i></div>
+    ${plan}${pacts}
+    <div class="row">${ruler}</div>${heir}
+    <div class="row dim">${t.gov} · families ${t.families.join(', ')}</div>
+    <div class="row">${t.pop} people <span class="dim">· can field about ${t.soldiers} (our levy: ${r.levy}) · ${t.food} · ${t.mood}</span></div>
+    ${envoy}
+    <div class="sect">Send an envoy</div>${envoys}<div class="aims">${aims}</div>
+    ${news ? `<div class="sect">News</div>${news}` : ''}
+  </div>`;
+}
+
+export function regionHtml(s: UIState, sel: TownId, who: number | null, eastExtra: () => string) {
+  if (!s.region) return '<p class="dim">The road leads on to other towns.</p>';
+  const t = s.region.towns.find((x) => x.id === sel) ?? s.region.towns[0];
+  return `${mapSvg(s, t.id)}${townHtml(s, t, who)}${t.id === 'eastmere' ? `<div class="sect">Trade and requests</div>${eastExtra()}` : ''}`;
+}

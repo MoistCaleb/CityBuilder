@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { decideRegion, envoyHome, regionDaily, regionLoad, regionNewGame, regionSeason, regionView, sendEnvoy } from './region';
 import { eveningTavern, tavernView, brewhouseIdle, tavernSeason, drink, eveningAle, planTavern, tavernMood, tavernWork } from './tavern';
 import { eveningChore, updateYards, workYard } from './yards';
 import { marketMorning, marketView, noteGarden, noteMade, planMarket } from './market';
@@ -99,6 +100,7 @@ export class Sim {
     industryNewGame(this);
     economyNewGame(this);
     tradeNewGame(this);
+    regionNewGame(this);
     powerNewGame(this);
     unrestNewGame(this);
     propertyNewGame(this);
@@ -163,6 +165,7 @@ export class Sim {
     this.rebuildGrid();
     pathsLoad(this);
     updateYards(this);
+    regionLoad(this);
   }
 
   /** Post the whole state for the main thread to keep in localStorage. */
@@ -295,7 +298,7 @@ export class Sim {
     }
     // Each morning, people move to where work is needed (the Work list and idle workplaces).
     const day = Math.floor(s.t / DAY_SECS);
-    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); updateYards(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
+    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); regionDaily(this); updateYards(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
@@ -374,7 +377,7 @@ export class Sim {
     v.stepT = 0;
     v.path = [];
     v.pathI = 0;
-    if (!v.plan.length && v.job === 'envoy') { v.job = null; this.assignJobs(); }
+    if (!v.plan.length && v.job === 'envoy') { envoyHome(this, v); v.job = null; this.assignJobs(); }
     if (!v.plan.length && v.job === 'trader') { tradeArrived(this, v); v.job = null; this.assignJobs(); }
   }
 
@@ -384,7 +387,7 @@ export class Sim {
 
   private plan(v: Villager) {
     const home = this.bById(v.homeId);
-    if (v.job === 'envoy') { v.job = null; this.assignJobs(); return; }
+    if (v.job === 'envoy') { envoyHome(this, v); v.job = null; this.assignJobs(); return; }
     if (fireDuty(this, v)) return; // fire beats sleep, sickness aside
     if (eveningTavern(this, v)) return; // the taverner opens up as the town comes home
     if (v.sick > 0 || !this.isWorkHours() || striking(this, v) || commonsStriking(this, v)) {
@@ -848,6 +851,7 @@ export class Sim {
     unrestSeason(this); // the commons: grumbling, petitions, strikes, uprisings
     asksSeason(this); // promises kept or broken; families' requests
     govSeason(this); // influence, the lord's share, proposals, changes of government
+    regionSeason(this); // the neighbours: harvests, rulers, pacts, threats, gifts
     housingSeason(this);
     stewardSeason(this);
     progressCheck(this);
@@ -1017,7 +1021,7 @@ export class Sim {
   }
 
   // ---------------------------------------------------------------- life events
-  private die(v: Villager, cause: string) {
+  die(v: Villager, cause: string) {
     const s = this.s;
     const roles = keyInfo(this).roles.get(v.id) ?? [];
     const pinned = s.pins.includes(v.id);
@@ -1154,6 +1158,7 @@ export class Sim {
         break;
       }
       case 'sendBread': this.sendBread(); break;
+      case 'envoy': sendEnvoy(this, msg.town, msg.aim, msg.who); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
       case 'gov': if (msg.act !== 'calm' && stage(this) < POLITICS_STAGE) break; if (msg.act === 'calm') calmCommons(this); else if (msg.act === 'assembly') callAssembly(this); else callCouncil(this); break;
       case 'trade': tradeOrder(this, msg.good, msg.qty); break;
@@ -1323,7 +1328,7 @@ export class Sim {
         s.flags.endless = true;
         break;
       default:
-        if (!decideUnrest(this, cardId, option) && !decideHousing(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option)) decidePeople(this, cardId, option);
+        if (!decideUnrest(this, cardId, option) && !decideHousing(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option) && !decideRegion(this, cardId, option)) decidePeople(this, cardId, option);
     }
   }
 
@@ -1502,7 +1507,7 @@ export class Sim {
       faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,
-      prod: { now: s.prodNow ?? {}, held: held(s), hist: s.prodHist ?? [] }, roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies, work: this.workRows(),
+      prod: { now: s.prodNow ?? {}, held: held(s), hist: s.prodHist ?? [] }, roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, region: regionView(this), workers, progress, canSend: this.canSend(), policies: s.policies, work: this.workRows(),
       treasury: s.treasury, prices: s.prices, ledger: s.ledger, trade: tradeView(this), wagesDue: wagesDue(this),
       council: council(this).map((f) => ({ id: f.id, seat: f.id === s.power?.rulerId ? 'ruler' as const : 'council' as const, standing: standing(this, f) })),
       rulerSince: s.power?.since ?? 0, lawReactions: this.lawReactions(),

@@ -1,5 +1,6 @@
 // The steward: what's happening and what to do. Each update, the town's most pressing problems in plain words,
 // each with where to fix it, and one aim at a time to work toward. Computed in the worker, shown in the side panel.
+import { regionIssues } from './region';
 import type { Sim } from './sim';
 import { woodOutlook } from './staffing';
 import type { Kind, StewardAct, StewardAim, StewardIssue, WorkRow } from './types';
@@ -108,6 +109,8 @@ export function stewardIssues(sim: Sim, rows: WorkRow[]): StewardIssue[] {
   // Eastmere's request.
   const r = s.east.request;
   if (r?.accepted) add(season === 2 ? 'bad' : 'warn', 'east', `Eastmere expects ${r.need} fine bread before winter`, sim.s.stock.bread[1] + sim.s.stock.bread[2] >= r.need ? 'You have enough: send it from the Eastmere panel.' : 'Fine bread takes a skilled baker. Keep the best baker at the ovens.', { kind: 'trade' });
+
+  out.push(...regionIssues(sim));
 
   // --- Health and the dead.
   const sick = people.filter((v) => v.sick > 0).length;

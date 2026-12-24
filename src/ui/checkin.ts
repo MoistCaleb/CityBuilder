@@ -98,6 +98,10 @@ export class CheckIn {
     const feel = (x: number) => (x >= 10 ? 'pleased' : x <= -10 ? 'resentful' : x <= -3 ? 'uneasy' : 'content');
     const families = fv.length ? `<section><h2>Families</h2>${fv.map((f) => `<div class="ci-fam"><span class="dot" style="background:${f.color}"></span><div class="nm"><b>${f.name}</b>${f.seat === 'ruler' ? ` ${icon('crown', 'sm')}` : f.seat === 'council' ? ' <span class="faint">council</span>' : ''} <span class="faint">${f.members.length} · ${f.tier}</span></div><span class="r ${f.net < -1 ? 'bad' : ''}">${icon('silver', 'g')}${Math.floor(f.purse)}</span><p>${feel(f.favor)}${f.ambition ? ` · cares for ${f.ambition}` : ''}</p></div>`).join('')}</section>` : '';
 
+    // The neighbours, one line each.
+    const towns = s.region?.towns ?? [];
+    const neighbours = towns.length ? `<section><h2>Neighbours</h2>${towns.map((t) => `<div class="ci-fam"><span class="dot" style="background:${({ friendly: '#93d46c', warm: '#c3d46a', cool: '#e9c45a', wary: '#e8955a', hostile: '#ec6a48' } as Record<string, string>)[t.attitude]}"></span><div class="nm"><b>${t.name}</b> <span class="faint">${t.title} ${t.leader.name}</span></div><span class="r">${t.attitude}</span>${t.plan || t.envoy || t.pacts.length ? `<p>${[t.plan ? `<span class="bad">${t.plan}</span>` : '', t.envoy ?? '', ...t.pacts].filter(Boolean).join(' · ')}</p>` : ''}</div>`).join('')}</section>` : '';
+
     // Last season's report (the routine summary card), folded away.
     const L = s.lastSummary;
     const report = L ? `<section><details class="ci-report"><summary><h2>${L.title}</h2></summary><div class="cbody">${glyphs(L.body)}</div></details></section>` : '';
@@ -109,7 +113,7 @@ export class CheckIn {
 
     const money = `<section class="ci-money"><h2>Treasury</h2>${yearAhead(s) || `<p class="dim">The year ahead shows once the first season's books close.</p>`}</section>`;
 
-    this.root.innerHTML = `${head}<div class="ci-body">${aim}${market}${decision}${needs}${money}${news}${report}${people}${families}
+    this.root.innerHTML = `${head}<div class="ci-body">${aim}${market}${decision}${needs}${money}${news}${report}${people}${families}${neighbours}
       <p class="ci-turn">${icon('arrow', 'sm')}Turn sideways for the map and to build.</p></div>`;
   }
 }

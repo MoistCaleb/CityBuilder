@@ -290,7 +290,8 @@ export function marketMorning(sim: Sim) {
   if (!n) return;
   // Eastmere's traders come when they think well enough of the town: more of them the warmer they are and the more stalls.
   const op = s.east.opinion;
-  b.traders = op < 15 ? 0 : Math.min(3, Math.floor(op / 30) + (n >= 4 ? 1 : 0));
+  const pact = !!sim.s.region?.towns.find((t) => t.id === 'eastmere')?.pacts.trade;
+  b.traders = op < 15 ? 0 : Math.min(pact ? 4 : 3, Math.floor(op / 30) + (n >= 4 ? 1 : 0) + (pact ? 1 : 0));
   sim.moment({ b: b.id }, `Market day: ${n} stall${n > 1 ? 's' : ''} up${b.traders ? `, ${b.traders} trader${b.traders > 1 ? 's' : ''} from Eastmere` : ''}`, 'coins', 'joy');
   if (b.traders && !s.flags.firstTraders) { s.flags.firstTraders = true; sim.log('Traders from Eastmere come to market day, with silver to spend on what the town makes.', true); }
   if (!s.flags.firstMarket) { s.flags.firstMarket = true; sim.log('The first market day: families set out their stalls round the market cross.', true); }

@@ -1,20 +1,21 @@
 // The ledger: one book, one page at a time. People, families, work, laws, money, Eastmere and the chronicle.
 // Each page returns an HTML string; ui.ts puts it in the ledger and handles the data-act buttons.
 import { LAWS } from '../sim/people';
-import type { FamilyView, PolicyKey, UIState, VillagerView, WorkJob } from '../sim/types';
+import type { FamilyView, PolicyKey, TownId, UIState, VillagerView, WorkJob } from '../sim/types';
 import { familyWealthHtml } from './economyUi';
 import { glyphs, icon } from './icons';
 import { tradeHtml } from './tradeUi';
 import { goodsHtml } from './goodsUi';
+import { regionHtml } from './regionUi';
 
 export type LedgerTab = 'key' | 'fam' | 'work' | 'goods' | 'laws' | 'money' | 'east' | 'chron';
 /** Rail order: [tab, label, icon]. */
 export const LEDGER_TABS: [LedgerTab, string, string][] = [
   ['key', 'People', 'person'], ['fam', 'Families', 'family'], ['work', 'Work', 'work'], ['goods', 'Goods', 'granary'], ['laws', 'Laws', 'laws'],
-  ['money', 'Money', 'coins'], ['east', 'Eastmere', 'east'], ['chron', 'Chronicle', 'quill'],
+  ['money', 'Money', 'coins'], ['east', 'Region', 'east'], ['chron', 'Chronicle', 'quill'],
 ];
 /** What the ledger remembers between renders. */
-export interface LedgerView { famOpen: Set<number>; lawOpen: string | null; following: number | null }
+export interface LedgerView { famOpen: Set<number>; lawOpen: string | null; following: number | null; town: TownId; envoy: number | null }
 
 const JOB_LABEL: Record<WorkJob, string> = {
   priest: 'Priest', healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
@@ -40,7 +41,7 @@ export function ledgerTitle(tab: LedgerTab, s: UIState): string {
     case 'goods': return t('Goods', 'what each line makes and uses');
     case 'laws': return t('Laws', `${s.gov.label} · ${icon('influence', 'g')} ${s.gov.influence}`);
     case 'money': return t('Money', `treasury ${icon('silver', 'g')} ${Math.floor(s.treasury)}`);
-    case 'east': return t('Eastmere', `opinion ${Math.round(s.east.opinion)} of 100`);
+    case 'east': return t('Region', s.region ? `${s.region.towns.length} neighbours · tap a town` : '');
     case 'chron': return t('Chronicle', `${s.chronicle.length} entries`);
   }
 }
@@ -53,7 +54,7 @@ export function ledgerBody(tab: LedgerTab, s: UIState, lv: LedgerView): string {
     case 'goods': return goodsHtml(s);
     case 'laws': return lawsHtml(s, lv);
     case 'money': return moneyHtml(s);
-    case 'east': return eastHtml(s);
+    case 'east': return regionHtml(s, lv.town, lv.envoy, () => eastHtml(s));
     case 'chron': return chronHtml(s);
   }
 }
@@ -238,8 +239,7 @@ function eastHtml(s: UIState) {
   if (r && r.accepted) req = `<div class="seek"><div class="row"><b>Promised: ${r.need} fine bread before winter.</b></div>
     <button data-act="send" class="${s.canSend ? 'go' : ''}" ${s.canSend ? '' : 'disabled'}>${icon('bread')}${s.canSend ? 'Send the bread' : `Need ${r.need} fine or better bread`}</button></div>`;
   else if (e.married) req = `<div class="row dim">${e.married} married into Eastmere.</div>`;
-  return `<div class="row dim" style="margin-top:8px">A village to the east, along the road. Their opinion of the town:</div>
-    <div class="bar"><i style="width:${Math.round(e.opinion)}%"></i></div>${req}${tradeHtml(s)}`;
+  return `${req}${tradeHtml(s)}`;
 }
 
 function chronHtml(s: UIState) {

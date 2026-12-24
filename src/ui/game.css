@@ -485,3 +485,31 @@ body.ledgeropen #herald { visibility: hidden; }
 #ledger .keepcopy .btns { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
 
 #top .menu { flex-shrink: 0; min-height: 30px; min-width: 32px; padding: 0 5px; border: 1px solid var(--rule); border-radius: 3px; background: transparent; margin-right: 2px; }
+
+/* Region page (regionUi.ts) */
+#ledger .regionmap { display: block; width: 100%; max-height: 230px; margin: 4px 0 6px; background: rgba(236, 225, 201, 0.035); border: 1px solid var(--rule); border-radius: 3px; }
+#ledger .regionmap .road { fill: none; stroke: var(--bone3); stroke-width: 0.5; stroke-dasharray: 1.4 1.2; }
+#ledger .regionmap .us { fill: var(--bone); stroke: none; }
+#ledger .regionmap text.lbl { font: 4.2px var(--sans); fill: var(--bone2); text-anchor: middle; pointer-events: none; }
+#ledger .regionmap text.lbl.us { fill: var(--bone); }
+#ledger .regionmap .town { cursor: pointer; }
+#ledger .regionmap .town.on text.lbl { fill: var(--bone); font-weight: 700; }
+#ledger .regionmap .hit { fill: transparent; }
+#ledger .regionmap .sel { fill: none; stroke: var(--bone); stroke-width: 0.7; }
+#ledger .regionmap .dot { stroke: rgba(0, 0, 0, 0.45); stroke-width: 0.5; }
+#ledger .regionmap .warn { font: 700 6px var(--sans); fill: var(--redt); pointer-events: none; }
+#ledger .regionmap .envoy { fill: var(--bone); }
+#ledger .rtown .rhead { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
+#ledger .rtown .rhead h3 { margin: 0; font: 20px/1.2 var(--serif); }
+#ledger .rtown .row { margin: 3px 0; }
+#ledger .rtown .pacts { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
+#ledger .rtown .sect, #ledger .sect { margin: 12px 0 4px; font: 700 11px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--bone3); }
+#ledger .rtown .envoys { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 6px; }
+#ledger .rtown .envoys button { min-height: 34px; border: 1px solid var(--rule); padding: 0 9px; font-size: 13px; }
+#ledger .rtown .envoys button.on { border-color: var(--bone); background: rgba(236, 225, 201, 0.1); }
+#ledger .rtown .aims { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+#ledger .rtown .aim { display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; padding: 7px 9px; min-height: 48px; border: 1px solid var(--rule2); border-radius: 3px; }
+#ledger .rtown .aim small { color: var(--bone2); font-size: 11.5px; line-height: 1.25; }
+#ledger .rtown .aim:disabled { opacity: 0.55; }
+#ledger .rtown .news div { padding: 4px 0; border-top: 1px solid var(--rule); font-size: 13px; color: var(--bone2); }
+#ledger .rtown .envoys button.on, #ledger .rtown .envoys button.on .dim { color: var(--bone); }

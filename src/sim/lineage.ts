@@ -92,10 +92,20 @@ export function newcomers(sim: Sim) {
   const people = sim.present();
   const mood = people.length ? people.reduce((a, v) => a + v.mood, 0) / people.length : 0;
   if (mood < 50 || people.some((v) => v.hungry > 0) || (s.unrest?.stage ?? 0) >= 2 || sim.rand() > NEWCOMERS[s.policies.wages]) return;
+  familyComes(sim);
+}
+
+/** A family comes along the road and settles (an empty house, else a plot to build on). `from`: where they came from, for the chronicle. */
+export function familyComes(sim: Sim, from = ''): boolean {
+  const s = sim.s;
+  if (living(sim).length >= MAX_FAMILIES) return false;
+  const empty = s.buildings.find((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null);
+  if (!empty && !landForNewcomers(sim)) return false;
+  const people = sim.present();
   const trade = NEWCOMER_TRADES[Math.floor(sim.rand() * NEWCOMER_TRADES.length)];
   const f = newFamily(sim, trade, 10 + Math.floor(sim.rand() * 25));
   const house = empty ?? newcomerSite(sim, f);
-  if (!house) return;
+  if (!house) return false;
   if (empty) {
     house.familyId = f.id;
     house.name = `${f.name} house`;
@@ -121,7 +131,8 @@ export function newcomers(sim: Sim) {
   for (let i = 0; i < kids; i++) { const c = mk(sim.rand() < 0.5, 1 + Math.floor(sim.rand() * 12)); c.parents = [a.id, b.id]; }
   f.headId = a.id;
   const terms = empty ? takeHouse(sim, f, empty) : '';
-  sim.log(`The ${plural(f.name)}, ${trade === 'builder' ? 'builders' : `a ${trade}'s family`}, come along the road and ${empty ? `settle in the empty house${terms ? ` (${terms})` : ''}` : `stake out a plot ${plotWhere(sim, f)} to build on`}.`, true);
+  sim.log(`The ${plural(f.name)}, ${trade === 'builder' ? 'builders' : `a ${trade}'s family`}, come along the road${from ? ` ${from}` : ''} and ${empty ? `settle in the empty house${terms ? ` (${terms})` : ''}` : `stake out a plot ${plotWhere(sim, f)} to build on`}.`, true);
   s.stats.notes.push(`Newcomers: the ${plural(f.name)} settle in town.`);
   sim.moment({ v: a.id }, `The ${plural(f.name)} arrive`, 'family', 'joy');
+  return true;
 }
