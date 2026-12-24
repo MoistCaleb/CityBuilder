@@ -8,6 +8,8 @@ const STEP = 10, MAX = 60;
 // Remember whether the player opened it (toggle doesn't bubble, so listen in the capture phase).
 // Same for the rows' scroll position (scroll doesn't bubble either).
 let open = false, scrollTop = 0;
+/** Open the trade list (the steward points here). */
+export function openTrade() { open = true; }
 if (typeof document !== 'undefined') {
   document.addEventListener('toggle', (e) => {
     const el = e.target as HTMLElement;

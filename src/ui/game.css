@@ -37,12 +37,40 @@ button:disabled { opacity: 0.4; }
 /* right column (kept below the status pill in the top-right corner) */
 #side { position: fixed; top: calc(var(--st) + 104px); right: 10px; bottom: var(--sb); width: 232px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #side > * { pointer-events: auto; }
-#east { padding: 8px 10px; }
+#east { padding: 6px 10px; flex: 0 0 auto; }
+#east .ehead { all: unset; display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 30px; cursor: pointer; }
+#east .ehead .dim { font-size: 12px; flex: 1; }
+#east .ehead .chev { color: var(--dim); }
+/* the steward: the current aim and what needs doing */
+#steward { padding: 8px 10px; flex: 0 0 auto; max-height: 62%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#steward .aim { padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+#steward .ahead { all: unset; display: block; width: 100%; cursor: pointer; }
+#steward .ahead small { display: block; color: var(--accent); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+#steward .ahead b { font-size: 14px; }
+#steward .bar { height: 4px; background: rgba(255,255,255,0.1); border-radius: 2px; margin: 6px 0 4px; }
+#steward .bar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+#steward .why { font-size: 12px; color: var(--dim); margin: 2px 0 4px 14px; }
+#steward .aim .why { margin-left: 0; }
+#steward .sact { min-height: 30px; font-size: 12px; padding: 0 10px; margin: 2px 0 2px 14px; }
+#steward .aim .sact { margin-left: 0; }
+#steward .issues { list-style: none; margin: 4px 0 0; padding: 0; }
+#steward .issues li { border-top: 1px solid var(--line); padding: 2px 0; }
+#steward .issues li:first-child { border-top: 0; }
+#steward .itext { all: unset; display: flex; align-items: baseline; gap: 6px; width: 100%; min-height: 30px; padding: 4px 0; cursor: pointer; font-size: 13px; line-height: 1.25; }
+#steward .dot { flex: 0 0 8px; height: 8px; border-radius: 50%; background: var(--dim); align-self: center; }
+#steward li.bad .dot { background: var(--bad); }
+#steward li.bad .itext { color: #ffd2c4; font-weight: 600; }
+#steward li.warn .dot { background: var(--accent); }
+#steward li.tip .dot { background: transparent; border: 1.5px solid var(--dim); }
+#steward .calm { font-size: 12px; color: var(--good); padding: 6px 0 2px; }
+#steward .lastsum { all: unset; display: block; margin-top: 6px; font-size: 11px; color: var(--dim); text-decoration: underline; cursor: pointer; min-height: 22px; }
+#info .sumbody ul { padding-left: 16px; margin: 4px 0; }
+#info .sumbody .next, #info .sumbody .tip { font-size: 12px; color: var(--dim); }
 #east h3, #chron h3, #info h3, #people h3 { margin: 0 0 4px; font-size: 13px; }
 #east .bar { height: 5px; background: rgba(255,255,255,0.1); border-radius: 3px; margin: 4px 0 6px; }
 #east .bar > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 #east button { width: 100%; margin-top: 6px; }
-#chron { flex: 0 1 auto; max-height: 52%; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px; }
+#chron { flex: 0 1 auto; max-height: none; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px; }
 #chron .head { display: flex; justify-content: space-between; align-items: center; }
 #chron .head button { min-height: 26px; font-size: 12px; }
 #chron ul { list-style: none; margin: 4px 0 0; padding: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; flex: 1; }

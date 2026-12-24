@@ -273,6 +273,7 @@ export interface SimState {
   power?: { rulerId: number | null; since: number }; // the ruling family (power.ts)
   gov?: { type: GovType; since: number; pending?: { key: PolicyKey; value: string; season: number }; lordHead?: number }; // government (gov.ts)
   influence?: number; // the player's political voice, ✦ (gov.ts)
+  lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
   festival?: { tradition: number; mood: number; kept: number }; // harvest festival: years kept running, mood glow (faith.ts)
   loans?: Loan[]; // debts between families (finance.ts)
   asks?: FamilyAsk[]; // promises the town made to families (ambitions.ts)
@@ -373,6 +374,8 @@ export interface UIState {
   stock: Stock;
   pop: number;
   money: { delta: number; lasts: number | null; last: Partial<Ledger>; held: Record<'poor' | 'comfortable' | 'rich', [number, number]>; imports: number; leftSilver: number };
+  steward: { issues: StewardIssue[]; aim: StewardAim | null };
+  lastSummary: Card | null;
   faith: { priest: string | null; festivalYears: number; festivalMood: number; devout: number };
   mood: number;
   villagers: VillagerView[];
@@ -408,3 +411,12 @@ export const FLAG_VISIBLE = 1;
 export const FLAG_NOTABLE = 2;
 // carried good code is stored in bits 2..5 (value << 2)
 export const CARRY_CODES = { none: 0, bread: 1, flour: 2, wheat: 3, wood: 4, veg: 5, ore: 6, charcoal: 7, iron: 8, tools: 9 } as const;
+
+// ---- The steward: what's happening and what to do (computed in the worker, shown in the side panel)
+export type StewardAct =
+  | { kind: 'build'; what: Kind }
+  | { kind: 'tab'; tab: 'work' | 'laws' | 'money' | 'fam' }
+  | { kind: 'trade' }
+  | { kind: 'building'; id: number };
+export interface StewardIssue { id: string; level: 'bad' | 'warn' | 'tip'; text: string; why: string; act?: StewardAct }
+export interface StewardAim { text: string; why: string; progress: number; act?: StewardAct; n: number; of: number }

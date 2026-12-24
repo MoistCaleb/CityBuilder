@@ -4,9 +4,9 @@ import { moodLabel } from '../sim/sim';
 import { LAWS } from '../sim/people';
 import { industryBuildingLines, industryTopItem, toolLine } from './industryUi';
 import { serviceBuildingLines } from './serviceUi';
-import type { Building, Card, FamilyView, Kind, PersonRef, PolicyKey, Trade, TradeGood, UIState, VillagerView, WorkJob } from '../sim/types';
+import type { StewardAct, StewardIssue, Building, Card, FamilyView, Kind, PersonRef, PolicyKey, Trade, TradeGood, UIState, VillagerView, WorkJob } from '../sim/types';
 import { economyBuildingLines, economyTopItem, familyWealthHtml, wageLine } from './economyUi';
-import { tradeHtml } from './tradeUi';
+import { openTrade, tradeHtml } from './tradeUi';
 
 const JOB_LABEL: Record<WorkJob, string> = {
   priest: 'Priest', healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
@@ -49,6 +49,8 @@ export interface UIHandlers {
   gov(act: 'calm' | 'council' | 'assembly'): void;
   trade(good: TradeGood, qty: number): void;
   jobOrder(order: WorkJob[]): void;
+  /** Move the camera to a building and open its card (the steward points at it). */
+  look(id: number): void;
   /** The UI changed the selected villager itself (People panel, relative links); keep the map in step. */
   selected(id: number | null): void;
 }
@@ -65,6 +67,10 @@ export class UI {
   /** Villager card was opened from the People panel: show a back button. */
   fromPeople = false;
   private famOpen = new Set<number>();
+  /** Eastmere panel expanded; the steward issue whose detail is open; last season's summary shown in the info card. */
+  private eastOpen = false;
+  private stewOpen: string | null = null;
+  private showSummary = false;
   private html = new Map<string, string>();
   private toastTimer = 0;
 
@@ -113,6 +119,15 @@ export class UI {
           break;
         }
         case 'pin': h.pin(Number(v)); break;
+        case 'east': this.eastOpen = !this.eastOpen; this.render(); break;
+        case 'stew': this.stewOpen = this.stewOpen === v ? '' : v; this.render(); break;
+        case 'sact': {
+          const st = this.state?.steward;
+          const act = v === 'aim' ? st?.aim?.act : st?.issues.find((i) => i.id === v)?.act;
+          if (act) this.doAct(act);
+          break;
+        }
+        case 'lastsum': this.selVillager = null; this.selBuilding = null; this.peopleOpen = false; this.showSummary = true; this.render(); break;
       }
     });
   }
@@ -126,7 +141,7 @@ export class UI {
   title(saveLabel: string | null) {
     const el = $('title');
     el.hidden = false;
-    el.innerHTML = `<div class="box"><h1>CityBuilder</h1><p>Prototype: five families, one baker, five years.</p>
+    el.innerHTML = `<div class="box"><h1>CityBuilder</h1><p>Five families, a road, and the generations who keep the town.</p>
       ${saveLabel ? `<button data-act="continue">Continue — ${saveLabel}</button><br>` : ''}
       <button data-act="new">${saveLabel ? 'New game' : 'Begin'}</button>
       <p class="dim" style="font-size:12px">Tip: Share → Add to Home Screen for full-screen play.</p></div>`;
@@ -165,8 +180,15 @@ export class UI {
   }
 
   /** Selection from the map (or clearing it): closes the People panel. */
-  selectVillager(id: number | null) { this.selVillager = id; this.selBuilding = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
-  selectBuilding(id: number | null) { this.selBuilding = id; this.selVillager = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
+  private doAct(a: StewardAct) {
+    if (a.kind === 'build') this.h.build(a.what);
+    else if (a.kind === 'tab') { this.peopleTab = a.tab; this.openPeople(); }
+    else if (a.kind === 'trade') { this.eastOpen = true; openTrade(); this.render(); }
+    else this.h.look(a.id);
+  }
+
+  selectVillager(id: number | null) { this.showSummary = false; this.selVillager = id; this.selBuilding = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
+  selectBuilding(id: number | null) { this.showSummary = false; this.selBuilding = id; this.selVillager = null; this.peopleOpen = false; this.fromPeople = false; this.render(); }
 
   /** Selection made inside the UI (People panel rows, relative links). */
   private pickVillager(id: number, fromPeople: boolean) {
@@ -178,6 +200,7 @@ export class UI {
   }
 
   openPeople() {
+    this.showSummary = false;
     this.following = null;
     this.h.selected(null);
     this.selVillager = null; this.selBuilding = null;
@@ -193,6 +216,7 @@ export class UI {
     if (!s) return;
     this.state = s;
     this.renderTop(s);
+    this.renderSteward(s);
     this.renderEast(s);
     this.renderChron(s);
     this.renderBuild(s);
@@ -220,6 +244,22 @@ export class UI {
       </span>`);
   }
 
+  private renderSteward(s: UIState) {
+    const st = s.steward;
+    const ACT_LABEL = (a: StewardAct | undefined) => !a ? '' : a.kind === 'build' ? `Build ${DEFS[a.what].label.toLowerCase()}` : a.kind === 'trade' ? 'Trade' : a.kind === 'building' ? 'Show me'
+      : ({ work: 'Work list', laws: 'Laws', money: 'Money', fam: 'Families' } as const)[a.tab];
+    const actBtn = (id: string, a: StewardAct | undefined) => (a ? `<button class="sact" data-act="sact" data-v="${id}">${ACT_LABEL(a)} ›</button>` : '');
+    // One explanation open at a time: the first issue (or the aim, when all is well) unless the player chose another.
+    const openId = this.stewOpen === null ? (st.issues[0]?.id ?? 'aim') : this.stewOpen === 'aim' || st.issues.some((i) => i.id === this.stewOpen) ? this.stewOpen : null;
+    const aim = st.aim ? `<div class="aim"><button class="ahead" data-act="stew" data-v="aim"><small>Aim ${st.aim.n} of ${st.aim.of}</small><b>${st.aim.text}</b></button>
+      <div class="bar"><i style="width:${Math.round(st.aim.progress * 100)}%"></i></div>
+      ${openId === 'aim' ? `<div class="why">${st.aim.why}</div>${actBtn('aim', st.aim.act)}` : ''}</div>` : '<div class="aim"><b>Every aim reached.</b> The town is yours to grow.</div>';
+    const item = (i: StewardIssue) => `<li class="${i.level}${i.id === openId ? ' open' : ''}"><button class="itext" data-act="stew" data-v="${i.id}"><i class="dot"></i>${i.text}</button>
+      ${i.id === openId ? `<div class="why">${i.why}</div>${actBtn(i.id, i.act)}` : ''}</li>`;
+    const issues = st.issues.length ? `<ul class="issues">${st.issues.map(item).join('')}</ul>` : '<div class="calm">All is well. Nothing needs you right now.</div>';
+    this.set('steward', `${aim}${issues}${s.lastSummary ? '<button class="lastsum" data-act="lastsum">Last season\'s report</button>' : ''}`);
+  }
+
   private renderEast(s: UIState) {
     const e = s.east;
     const r = e.request;
@@ -227,7 +267,10 @@ export class UI {
     if (r && r.accepted) body = `<div>Promised: <b>${r.need} fine bread</b> before winter.</div><button data-act="send" ${s.canSend ? 'class="on"' : 'disabled'}>${s.canSend ? 'Send the bread' : `Need ${r.need} fine+ bread`}</button>`;
     else if (e.married) body = `<div class="dim">${e.married} married into Eastmere.</div>`;
     else body = '<div class="dim">A village to the east, along the road.</div>';
-    this.set('east', `<h3>Eastmere</h3><div class="dim">Opinion of us: ${Math.round(e.opinion)}</div><div class="bar"><i style="width:${Math.round(e.opinion)}%"></i></div>${body}${tradeHtml(s)}`);
+    const orders = s.trade?.rows.filter((x) => x.order !== 0).length ?? 0;
+    const head = `<button class="ehead" data-act="east"><b>Eastmere</b><span class="dim">opinion ${Math.round(e.opinion)}${orders ? ` · ${orders} order${orders > 1 ? 's' : ''}` : ''}</span><span class="chev">${this.eastOpen ? '▾' : '▸'}</span></button>`;
+    if (!this.eastOpen && !(r && r.accepted)) { this.set('east', head); return; }
+    this.set('east', `${head}<div class="bar"><i style="width:${Math.round(e.opinion)}%"></i></div>${body}${this.eastOpen ? tradeHtml(s) : ''}`);
   }
 
   private renderChron(s: UIState) {
@@ -247,7 +290,11 @@ export class UI {
 
   private renderInfo(s: UIState) {
     const el = $('info');
-    if (this.selVillager != null) {
+    if (this.showSummary && s.lastSummary) {
+      el.hidden = false;
+      const c = s.lastSummary;
+      this.set('info', `<div class="head"><h3>${c.title}</h3><button data-act="close">✕</button></div><div class="sumbody">${c.body}</div>`);
+    } else if (this.selVillager != null) {
       const v = s.villagers.find((x) => x.id === this.selVillager);
       if (!v) { this.selVillager = null; el.hidden = true; return; }
       el.hidden = false;

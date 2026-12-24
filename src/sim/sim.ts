@@ -20,6 +20,7 @@ import { AMBITION_LABEL, ambitionOf, asksSeason, decideAsk, promisesFor } from '
 import { propertyNewGame } from './property';
 import { debtsOf } from './finance';
 import { retired } from './care';
+import { stewardAim, stewardIssues, stewardSeason } from './steward';
 import { decideFaith, devout, faithMood, faithNewGame, faithSeason, planPriest, priestOf } from './faith';
 import { GOV, ASSEMBLY_COST, CALM_COST, REFORM_COST, callAssembly, calmCommons, callCouncil, decideGov, govMood, govNewGame, govSeason, lawCost } from './gov';
 import { council, powerMood, powerNewGame, powerSeason, reaction, stance, standing } from './power';
@@ -702,6 +703,7 @@ export class Sim {
     unrestSeason(this); // the commons: grumbling, petitions, strikes, uprisings
     asksSeason(this); // promises kept or broken; families' requests
     govSeason(this); // influence, the lord's share, proposals, changes of government
+    stewardSeason(this);
     faithSeason(this); // the festival's glow; the chapel's pride; the harvest festival card
 
     const crowdedHomes = new Set(houses.filter((b) => crowded(this, b.id)).map((b) => b.id));
@@ -744,7 +746,7 @@ export class Sim {
       }
       s.east.request = null;
     }
-    s.cards.push(this.summaryCard(season, st));
+    { const c = this.summaryCard(season, st); s.lastSummary = c; if (c.alert) s.cards.push(c); }
   }
 
   private startSeason() {
@@ -1235,6 +1237,8 @@ export class Sim {
     return {
       t: s.t, season: s.season, speed: this.speed, skipping: this.skip, paused: s.cards.length > 0 || this.speed === 0,
       money: moneyView(this),
+      lastSummary: s.lastSummary ?? null,
+      steward: (() => { const w = this.workRows(); return { issues: stewardIssues(this, w), aim: stewardAim(this) }; })(),
       faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,

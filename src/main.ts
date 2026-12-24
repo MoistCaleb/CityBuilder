@@ -62,6 +62,14 @@ const ui = new UI({
   jobOrder: (order) => send({ type: 'jobOrder', order }),
   trade: (good, qty) => send({ type: 'trade', good, qty }),
   selected: (id) => { town.selected = id; },
+  look: (id) => {
+    const b = state?.buildings.find((x) => x.id === id);
+    if (!b) return;
+    const dx = b.x - world.controls.target.x, dz = b.z - world.controls.target.z;
+    world.controls.target.x += dx; world.controls.target.z += dz;
+    world.camera.position.x += dx; world.camera.position.z += dz;
+    town.selected = null; ui.following = null; ui.selectBuilding(id);
+  },
 });
 
 function endMode() {
