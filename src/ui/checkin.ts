@@ -46,6 +46,7 @@ export class CheckIn {
   render() {
     const s = this.state;
     document.body.classList.toggle('checkin', this.open);
+    if (this.open) this.wasOpen = true;
     if (!s) { this.root.innerHTML = '<div class="ci-empty">Loading the town…</div>'; return; }
     const year = Math.floor(s.season / 4) + 1;
     const face = s.mood >= 65 ? 'happy' : s.mood >= 40 ? 'content' : 'sad';
@@ -55,7 +56,7 @@ export class CheckIn {
       <div class="ci-speed">
         <button data-act="speed" data-v="0" class="${s.speed === 0 && !s.skipping ? 'on' : ''}">${icon('pause')}</button>
         <button data-act="speed" data-v="1" class="${s.speed === 1 && !s.skipping ? 'on' : ''}">${icon('play')}</button>
-        <button data-act="skip" class="${s.skipping ? 'on' : ''}">${icon('skip')}<span>To the next event</span></button>
+        <button data-act="skip" class="${s.skipping ? 'on' : ''}">${icon('skip')}<span>Next event</span></button>
       </div>
     </header>`;
 

@@ -25,7 +25,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 
 - **Phone first** (iPhone). Touch controls are designed in from day one, not ported.
 - **Landscape first** [DECIDED]. The main target is the wide inner display of a foldable iPhone; regular iPhones also play in landscape. Layouts (town view, battles, menus) are designed horizontal from the start.
-- [PROPOSED] **Portrait "check-in" mode** on the folded outer screen or a regular phone held upright: read the chronicle, review notables, answer pending decisions and seasonal summaries, without the full town view.
+- [DECIDED 2026-12-24, built] **Portrait "check-in" mode** on the folded outer screen or a regular phone held upright: read the chronicle, review notables, answer pending decisions and seasonal summaries, without the full town view.
 - **3D with a tilted camera** [DECIDED] (Manor Lords / Banished style): pinch to zoom, two-finger rotate. Drag to draw roads, tap to place buildings, tap villagers to inspect.
   - Reason: one model per building, with seasons, eras, damage and fire handled by shaders. In 2D every state would need separate drawings. Realistic lighting is also far easier in 3D.
 - [PROPOSED] Seasons as the main pacing unit, so the game suits short sessions.
@@ -37,7 +37,7 @@ About 80% town building and economy (Banished, Manor Lords), 20% people and poli
 - [PROPOSED] **Rendering for phones:** instanced meshes for villagers and repeated props, simpler models when zoomed out, one sun with shadows, fog and a color-grading pass (13.2).
 - [PROPOSED] **Installable web app (PWA):** a manifest + service worker so players **Add to Home Screen** for full-screen play (Safari can't go full-screen otherwise), offline play, and safer storage.
 - [PROPOSED] **Saves:** stored in the browser (IndexedDB), plus **export/import to a file**, because Safari can clear website data after a week or so of not visiting.
-- [PROPOSED] **Orientation:** a web page can't force landscape on iPhone, so an upright phone shows the portrait check-in mode (or a "rotate your device" screen until that exists).
+- [DECIDED 2026-12-24] **Orientation:** opened folded with a saved town, the game skips the title and opens the check-in; with no save it asks to turn sideways. a web page can't force landscape on iPhone, so an upright phone shows the portrait check-in mode (or a "rotate your device" screen until that exists).
 - **Device test: passed** (2026-12-21). Grey-box town on the foldable: steady 60 fps with 300, 600 and 1000 villagers, shadows, seasons and snow, both in Safari and as a Home Screen app. Inner display is 951 × 669 pt in landscape (aspect ≈ 1.42, nearly tablet-shaped), so layouts can use more vertical space than a typical phone game. Device details are in `CLAUDE.md`.
 
 ## 4. Player role [DECIDED]

@@ -386,6 +386,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => send({ type: 'saveNow' }));
 const saved = localStorage.getItem(SAVE_KEY);
 ui.title(saved ? (JSON.parse(saved) as { label: string }).label : null);
+// Folded (or upright): there is no title screen in portrait. With a saved town, open it straight into the check-in;
+// without one, ask to turn sideways to found a town.
+const portrait = window.matchMedia('(orientation: portrait)');
+const openFolded = () => { const sv = localStorage.getItem(SAVE_KEY); if (portrait.matches && document.body.classList.contains('attitle') && sv) startGame(sv); };
+openFolded();
+portrait.addEventListener('change', openFolded);
 
 // Test hook: lets automated playtests find villagers on screen.
 if (location.hash === '#debug') Object.assign(window, { __dbg: { town, world, ui, send, zones, layers, layersUi } });

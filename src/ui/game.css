@@ -397,7 +397,8 @@ body.moding #layersbtn, body.moding #layers, body.attitle #layersbtn { display: 
 #checkin { position: absolute; inset: 0; display: none; z-index: 45; background: var(--wal); overflow-y: auto; -webkit-overflow-scrolling: touch;
   padding: var(--st) max(12px, env(safe-area-inset-right)) var(--sb) max(12px, env(safe-area-inset-left)); -webkit-user-select: text; user-select: text; }
 #checkin .ci-head { position: sticky; top: calc(-1 * var(--st)); z-index: 2; background: var(--wal); padding: 6px 0 8px; border-bottom: 1px solid var(--rule); margin: 0 -2px; }
-html.standalone #checkin .ci-head { padding-right: 0; }
+/* Home Screen app, folded: the clock and battery float over the top-right corner, about 80 pt wide and down to ~150 pt. */
+html.standalone #checkin .ci-head { padding-right: 84px; }
 .ci-date { display: flex; align-items: baseline; gap: 8px; }
 .ci-date .when { font: 26px/1.1 var(--serif); }
 .ci-date .yr { color: var(--bone2); font-size: 14px; }
