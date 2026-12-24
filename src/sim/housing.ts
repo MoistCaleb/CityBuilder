@@ -18,6 +18,7 @@ import { kinFamilies } from './care';
 import { BASE_PRICE, PRICE_LAW, familyTier } from './economy';
 import { ALLY, addTie, tie } from './kinship';
 import { standing } from './power';
+import { ambitionOf } from './ambitions';
 
 // ------------------------------------------------------------------ tuning
 /** Timber a house takes from the town store (DEFS.house.cost). */
@@ -37,7 +38,9 @@ const SELF_BUILD = 0.12;
 /** How often families look for homes (game seconds). */
 const STEP_SECS = 20;
 /** Overtakes: chance a season (once one is possible), and seasons of quiet after one. */
-const OUST_CHANCE = 0.3, OUST_QUIET = [6, 10] as const, OUST_FIRST = 8;
+const OUST_CHANCE = 0.35, OUST_QUIET = [8, 14] as const, OUST_FIRST = 8;
+/** A family pushes only one this much weaker (standing); rich families stop expanding at this many houses. */
+const WEAKER = 0.6, EXPAND_MAX = 3;
 /** Influence the player spends to forbid an overtake. */
 const FORBID_COST = { buy: 10, seize: 25, town: 0 } as const;
 /** Buildings whose smoke and noise families avoid, and the trades that don't mind. */
@@ -304,6 +307,12 @@ function nearestRoad(sim: Sim, x: number, z: number): [number, number] | null {
   return best;
 }
 
+/** Land price (◎): dearer near the centre of town. */
+function landPrice(sim: Sim, x: number, z: number, cx?: number, cz?: number) {
+  if (cx == null || cz == null) [cx, cz] = centre(sim);
+  return Math.round(LAND_MAX * Math.max(0, 1 - Math.hypot(x - cx, z - cz) / LAND_RADIUS));
+}
+
 /** Every plot a house could go on in the zones, squared to the zone and facing the nearest road (else the town centre). */
 function candidates(sim: Sim): Cand[] {
   const s = sim.s;
@@ -324,8 +333,7 @@ function candidates(sim: Sim): Cand[] {
       for (const rot of opts) {
         if (!fits(sim, zone, x, z, rot)) continue;
         if (placed.some((p) => feetOverlap('house', x, z, rot, 'house', p.x, p.z, p.rot, GAP))) continue; // overlapping zones
-        const dc = Math.hypot(x - cx, z - cz);
-        out.push({ zone, x, z, rot, price: Math.round(LAND_MAX * Math.max(0, 1 - dc / LAND_RADIUS)), road: !!road && Math.hypot(road[0] - x, road[1] - z) < 7 });
+        out.push({ zone, x, z, rot, price: landPrice(sim, x, z, cx, cz), road: !!road && Math.hypot(road[0] - x, road[1] - z) < 7 });
         placed.push({ x, z, rot });
         break;
       }
@@ -551,14 +559,22 @@ function findOust(sim: Sim, c: Cache): Oust | null {
   const ruler = s.power?.rulerId ?? null;
   const tyranny = s.gov?.type === 'tyrant' || s.gov?.type === 'lord';
   const debtors = new Set((s.loans ?? []).map((l) => l.borrower));
-  for (const sk of c.seekers) {
-    const P = sk.fam;
+  // Who might push: families who need room now, and rich, ambitious families who want more houses to let.
+  const takers: { P: Family; movers: Villager[] | null; why: string; room: boolean }[] = c.seekers.map((k) => ({ P: k.fam, movers: k.movers ?? members(sim, k.fam), why: k.why, room: true }));
+  const living = s.families.filter((f) => members(sim, f).length && (sim.vById(f.headId)?.age ?? 0) >= 16);
+  const top = [...living].sort((a, b) => standing(sim, b) - standing(sim, a)).slice(0, 2);
+  for (const P of top) {
+    const amb = ambitionOf(sim, P);
+    if (takers.some((t) => t.P === P) || (familyTier(sim, P) !== 'rich' && P.purse < 80) || (amb !== 'wealth' && amb !== 'power')) continue;
+    if (s.buildings.filter((b) => b.kind === 'house' && b.ownerId === P.id).length >= EXPAND_MAX) continue;
+    takers.push({ P, movers: null, why: amb === 'wealth' ? 'they want more houses to let' : 'they want the land for their own', room: false });
+  }
+  for (const { P, movers, why, room } of takers) {
     const pn = members(sim, P).length;
     if (!pn || (sim.vById(P.headId)?.age ?? 0) < 16) continue;
     const sp = standing(sim, P);
-    const movers = sk.movers ?? members(sim, P);
     // Would a free plot do just as well?
-    const freeBest = best(sim, P, movers, c.cands)[0]?.util ?? -Infinity;
+    const freeBest = room ? best(sim, P, movers!, c.cands)[0]?.util ?? -Infinity : -Infinity;
     let pick: Oust | null = null, pickU = -Infinity;
     for (const b of s.buildings) {
       if (b.kind !== 'house' || b.built < 1 || b.familyId == null || b.familyId === P.id) continue;
@@ -566,23 +582,23 @@ function findOust(sim: Sim, c: Cache): Oust | null {
       if (!T || T.id === ruler || tie(sim, P.id, T.id) >= ALLY || kinFamilies(sim, P).includes(T)) continue;
       if (bren?.alive && !bren.gone && T.id === bren.familyId) continue; // the old baker's story is the player's
       const occ = occupants(sim, b.id);
-      if (!occ.length || occ.some((v) => inCard.has(v.id) || v.job === 'envoy' || v.job === 'trader')) continue;
-      if (occ.length > HOUSE_CAP) continue;
-      const weak = standing(sim, T) < sp * 0.6;
-      if (!weak) continue;
+      if (!occ.length || occ.length > HOUSE_CAP || occ.some((v) => inCard.has(v.id) || v.job === 'envoy' || v.job === 'trader')) continue;
+      if (standing(sim, T) >= sp * WEAKER) continue;
       const struggling = familyTier(sim, T) === 'poor' || debtors.has(T.id) || T.purse < P.purse * 0.25;
       let mode: OustMode | null = null, price = 0;
-      if (b.ownerId === P.id) mode = 'evict';
+      if (b.ownerId === P.id) mode = room ? 'evict' : null; // a landlord turns tenants out only to house its own
       else if (b.ownerId === T.id && tyranny && P.id === ruler) mode = 'seize';
-      else if (b.ownerId === T.id && struggling) { mode = 'buy'; price = HOUSE_PRICE + Math.round(LAND_MAX * Math.max(0, 1 - dist(b.x, b.z, ...centre(sim)) / LAND_RADIUS)); }
-      else if (b.ownerId == null) { mode = 'town'; price = HOUSE_PRICE; } // the town's tenants: the town decides
+      else if (b.ownerId === T.id && struggling) { mode = 'buy'; price = HOUSE_PRICE + landPrice(sim, b.x, b.z); }
+      else if (b.ownerId == null && (room || struggling)) { mode = 'town'; price = HOUSE_PRICE; } // the town's tenants: the town decides
       if (!mode) continue;
       if (price && !canSpare(sim, P, price, pn)) continue;
-      const u = score(sim, P, { zone: { id: -1, x: b.x, z: b.z, w: 0, d: 0, rot: 0 }, x: b.x, z: b.z, rot: b.rot, price: 0, road: false }, movers).util;
-      if (u < freeBest + 10 && c.cands.length) continue; // they'd sooner build
+      const u = score(sim, P, { zone: { id: -1, x: b.x, z: b.z, w: 0, d: 0, rot: 0 }, x: b.x, z: b.z, rot: b.rot, price: landPrice(sim, b.x, b.z), road: !!nearestRoad(sim, b.x, b.z) }, movers ?? members(sim, P)).util;
+      if (room && c.cands.length && u < freeBest + 10) continue; // they'd sooner build
       if (u > pickU) {
         pickU = u;
-        const reason = !c.cands.length ? `There is no free land in the housing zones and the ${plural(P.name)} need room (${sk.why})` : `The ${plural(P.name)} need room (${sk.why}), and the house is better placed than any free plot`;
+        const reason = !room ? `The ${plural(P.name)} are rich, and ${why}`
+          : !c.cands.length ? `There is no free land in the housing zones and the ${plural(P.name)} need room (${why})`
+            : `The ${plural(P.name)} need room (${why}), and the house is better placed than any free plot`;
         pick = { taker: P.id, victim: T.id, house: b.id, mode, price, key: reason };
       }
     }
@@ -700,6 +716,7 @@ export function housingView(sim: Sim): HousingView {
   else if (n && c.noTimber && h.plots.length < MAX_SITES) note = `${fams} to build but the store is short of timber (each house takes ${TIMBER}).`;
   else if (building.length) note = `Building: the ${[...new Set(building)].map(plural).join(' and the ')}.${n ? ` ${n} more waiting.` : ''}`;
   else if (n) note = `${fams} a home.`;
+  else if (!c.cands.length) note = 'The housing zones are full. Mark another zone before the town needs more homes.';
   else note = `${c.cands.length} plot${c.cands.length === 1 ? '' : 's'} free in your housing zones.`;
   return { seeking, plots, note, free: c.cands.length, waitingTimber: c.noTimber ? n : 0 };
 }
