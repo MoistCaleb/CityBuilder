@@ -11,8 +11,9 @@ import { makeIndustryMesh, updateIndustryMesh } from './industryMeshes';
 import { makeHouse } from './houses';
 import { KIT_BUILD, KIT_UPDATE } from './kit/registry';
 import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
+import { People, type PersonInfo } from './people';
 
-const MAX_VILLAGERS = 400;
+const MAX_VILLAGERS = 1500;
 const flameMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5a00, emissiveIntensity: 1.6, transparent: true, opacity: 0.85, depthWrite: false });
 const flameCoreMat = new THREE.MeshStandardMaterial({ color: 0xffd060, emissive: 0xffb020, emissiveIntensity: 2, transparent: true, opacity: 0.9, depthWrite: false });
 const fireSmokeMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 1, transparent: true, opacity: 0.7, depthWrite: false });
@@ -112,8 +113,7 @@ export class TownView {
   private preview: THREE.Mesh | null = null;
   private ghost: THREE.Group | null = null;
   // villagers
-  private bodies: THREE.InstancedMesh;
-  private heads: THREE.InstancedMesh;
+  private people: People;
   private loads: THREE.InstancedMesh[] = [];
   private marks: THREE.InstancedMesh;
   private carts: THREE.InstancedMesh;
@@ -135,11 +135,8 @@ export class TownView {
 
   constructor(scene: THREE.Scene, private onNewBuilding: (b: Building) => void) {
     scene.add(this.root, this.roadsGroup);
-    const bodyGeo = new THREE.BoxGeometry(0.42, 1.2, 0.32); bodyGeo.translate(0, 0.6, 0);
-    const headGeo = new THREE.BoxGeometry(0.3, 0.3, 0.3); headGeo.translate(0, 1.38, 0);
     const markGeo = new THREE.OctahedronGeometry(0.28); markGeo.translate(0, 2.6, 0);
-    this.bodies = new THREE.InstancedMesh(bodyGeo, new THREE.MeshStandardMaterial({ roughness: 0.9 }), MAX_VILLAGERS);
-    this.heads = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xe0b48e, roughness: 0.8 }), MAX_VILLAGERS);
+    this.people = new People(scene, MAX_VILLAGERS);
     this.loads = LOAD_SHAPES.map((sh) => new THREE.InstancedMesh(sh.geo(), new THREE.MeshStandardMaterial({ roughness: 0.9, color: sh.fixed ?? 0xffffff }), MAX_VILLAGERS));
     this.marks = new THREE.InstancedMesh(markGeo, new THREE.MeshStandardMaterial({ color: 0xffd25a, emissive: 0x8a6400, emissiveIntensity: 0.6 }), MAX_VILLAGERS);
     // A trader's handcart: a box bed on two wheels with shafts forward, drawn behind the trader.
@@ -148,8 +145,7 @@ export class TownView {
       new THREE.BoxGeometry(0.07, 0.07, 1.0).translate(0.35, 0.8, -0.3), new THREE.BoxGeometry(0.07, 0.07, 1.0).translate(-0.35, 0.8, -0.3)];
     this.carts = new THREE.InstancedMesh(mergeGeos(cartParts), new THREE.MeshStandardMaterial({ color: 0x8a6440, roughness: 0.9 }), 8);
     this.carts.castShadow = true;
-    for (const m of [this.bodies, this.heads, ...this.loads, this.marks, this.carts]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
-    this.bodies.castShadow = this.heads.castShadow = true;
+    for (const m of [...this.loads, this.marks, this.carts]) { m.frustumCulled = false; m.count = 0; scene.add(m); }
     for (const m of this.loads) m.castShadow = true;
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.85, 24), new THREE.MeshBasicMaterial({ color: 0xffe08a, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -162,8 +158,9 @@ export class TownView {
     for (const f of fams) this.famHex.set(f.id, f.color);
     for (const f of fams) if (!this.famColor.has(f.id)) this.famColor.set(f.id, new THREE.Color(f.color));
   }
-  setVillagerFamilies(list: { id: number; familyId: number }[]) {
+  setVillagerFamilies(list: PersonInfo[]) {
     for (const v of list) this.villagerFam.set(v.id, v.familyId);
+    this.people.setInfo(list);
   }
 
   private roofMat(color: string) {
@@ -543,7 +540,7 @@ export class TownView {
     this.lastAt = performance.now();
   }
 
-  updateVillagers(now: number) {
+  updateVillagers(now: number, camera?: THREE.Camera) {
     // In snow, roads and paths are trodden to wet dark mud, so they stand out against the white.
     if (this.roadMat) this.roadMat.color.setRGB(1 - 0.45 * snowUniform.value, 1 - 0.48 * snowUniform.value, 1 - 0.5 * snowUniform.value);
     const curr = this.curr, ids = this.ids;
@@ -553,6 +550,7 @@ export class TownView {
     const p = same ? this.prev! : curr;
     const tmp = new THREE.Object3D();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.people.begin(now, camera);
     const bob = Math.sin(now / 300) * 0.12;
     let n = 0, carts = 0;
     const loadN = this.loads.map(() => 0);
@@ -568,25 +566,24 @@ export class TownView {
       let v = this.positions.get(id);
       if (!v) { v = new THREE.Vector3(); this.positions.set(id, v); }
       v.set(x, visible ? 0 : -100, z);
+      // Children are small, youths in between; what they carry scales with them.
+      const scale = flags & FLAG_CHILD ? 0.58 : flags & FLAG_YOUTH ? 0.8 : 1;
+      if (visible) this.people.add(id, x, z, curr[o + 2], flags, scale, this.famColor.get(this.villagerFam.get(id) ?? 0) ?? col.set(0x777777));
       tmp.position.set(x, 0, z);
       tmp.rotation.set(0, curr[o + 2], 0);
-      // Children are small, youths in between; what they carry scales with them.
-      tmp.scale.setScalar(flags & FLAG_CHILD ? 0.58 : flags & FLAG_YOUTH ? 0.8 : 1);
+      tmp.scale.setScalar(scale);
       tmp.updateMatrix();
-      this.bodies.setMatrixAt(n, visible ? tmp.matrix : zero);
-      this.heads.setMatrixAt(n, visible ? tmp.matrix : zero);
-      this.bodies.setColorAt(n, this.famColor.get(this.villagerFam.get(id) ?? 0) ?? col.set(0x777777));
       const carry = (flags >> 2) & 15;
       const cart = visible && (flags & FLAG_CART) !== 0;
       if (cart && carts < 8) this.carts.setMatrixAt(carts++, tmp.matrix); // goods ride in the cart, not on the shoulder
       if (visible && carry && !cart) LOAD_SHAPES.forEach((sh, si) => {
         if (!sh.codes.includes(carry)) return;
         const m = this.loads[si], k = loadN[si]++;
-        m.setMatrixAt(k, tmp.matrix);
+        m.setMatrixAt(k, this.people.loadMatrix); // on the figure: risen in its stride, bent with it
         if (!sh.fixed) m.setColorAt(k, col.set(CARRY_COLORS[carry]));
       });
       tmp.scale.setScalar(1);
-      tmp.position.y = bob; tmp.updateMatrix();
+      tmp.position.y = bob - (1 - scale) * 1.1; tmp.updateMatrix(); // over a child's head, lower
       this.marks.setMatrixAt(n, visible && flags & FLAG_NOTABLE ? tmp.matrix : zero);
       if (id === this.selected) { this.ring.position.set(x, 0.06, z); this.ring.visible = visible; }
       n++;
@@ -595,7 +592,8 @@ export class TownView {
     if (this.selected != null && !seen.has(this.selected)) this.ring.visible = false;
     this.carts.count = carts; this.carts.instanceMatrix.needsUpdate = true;
     this.loads.forEach((m, i) => { m.count = loadN[i]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
-    for (const m of [this.bodies, this.heads, this.marks]) {
+    this.people.end();
+    for (const m of [this.marks]) {
       m.count = n;
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;

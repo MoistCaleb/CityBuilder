@@ -335,7 +335,7 @@ function frame(now: number) {
   // While skipping ahead a day passes every second: hold the light at midday instead of strobing.
   world.update(t, t / SEASON_SECS, state?.skipping ? 0.5 : sunT((t % DAY_SECS) / DAY_SECS));
   world.controls.update();
-  town.updateVillagers(now);
+  town.updateVillagers(now, world.camera);
   bubbles.update(world.camera, world.controls.target, canvas.clientWidth, canvas.clientHeight, cardOpen);
   if (state) town.syncBuildings(state.buildings, state.families, t);
 

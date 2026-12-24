@@ -36,7 +36,7 @@ import {
 
 /** Staffs a building: (building or null for home-based work, job, how many, people who must be included). */
 export type Fill = (b: Building | null, job: Job, n: number, forced?: Villager[]) => void;
-import { CARRY_CODES, FLAG_CART, FLAG_CHILD, FLAG_NOTABLE, FLAG_VISIBLE, FLAG_YOUTH, FRAME_STRIDE } from './types';
+import { CARRY_CODES, FLAG_CART, FLAG_CHILD, FLAG_NOTABLE, FLAG_VISIBLE, FLAG_YOUTH, FRAME_STRIDE, WORK_LOOK, WORK_SHIFT } from './types';
 import type { Moment } from './types';
 
 const QUALITY = ['crude', 'fine', 'masterwork'];
@@ -1360,6 +1360,8 @@ export class Sim {
       flags |= code << 2;
       if (v.age < 8) flags |= FLAG_CHILD; else if (v.age < 14) flags |= FLAG_YOUTH;
       if (v.job === 'trader' && (this.s.trade as { trip?: { traderId: number } | null } | undefined)?.trip?.traderId === v.id) flags |= FLAG_CART;
+      const look = st0?.t === 'work' && !indoors ? WORK_LOOK[st0.op] : 0;
+      if (look) flags |= look << WORK_SHIFT;
       pos[o + 3] = flags;
     });
     this.post({ type: 'frame', t: this.s.t, ids, pos }, [ids.buffer, pos.buffer]);
@@ -1499,7 +1501,7 @@ export class Sim {
     const skills = Object.fromEntries(TRADES.map((t) => [t, Math.round(v.skills[t])])) as VillagerView['skills'];
     const roles = info.roles.get(v.id) ?? [];
     return {
-      id: v.id, name: this.fullName(v), familyId: v.familyId, age: v.age, male: v.male, traits: v.traits, job,
+      id: v.id, name: this.fullName(v), familyId: v.familyId, age: v.age, male: v.male, traits: v.traits, job, role: (v.masterId != null && master ? master.job : v.job),
       skills, mood: Math.round(v.mood), thought: this.thought(v),
       notable: info.key.includes(v.id), roles, pinned: this.s.pins.includes(v.id),
       apprentice: v.masterId != null, master: master ? this.ref(master) : null,
