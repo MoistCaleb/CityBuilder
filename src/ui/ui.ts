@@ -459,7 +459,7 @@ export class UI {
       lines.push(season === 0 ? bar('Planted', f.planted) : season === 2 ? (f.yieldTotal ? bar('Harvested', 1 - f.remaining / f.yieldTotal) + `<span class="dim">${f.remaining} wheat still in the field</span>` : 'Nothing was planted this year.') : season === 1 ? bar('Tended', f.tended / FIELD.tendMax) : 'Fallow for winter.');
     }
     lines.push(...industryBuildingLines(b, s), ...serviceBuildingLines(b, s), ...economyBuildingLines(b, s));
-    if (b.status && b.built >= 1 && b.kind !== 'house') lines.push(`<span class="dim">${b.status}</span>`);
+    if (b.status && (b.built >= 1 ? b.kind !== 'house' : true)) lines.push(`<span class="dim">${b.status}</span>`); // houses going up say who is building them
     if (b.made) lines.push(`<span class="faint">Made so far: ${b.made}</span>`);
     const slots = def.slots && b.built >= 1
       ? `<div class="kv"><span>Workers</span><span>${workers.map(name).join(', ') || '<span class="dim">none</span>'}</span>

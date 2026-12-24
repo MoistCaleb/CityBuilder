@@ -5,6 +5,8 @@ import { BOY_NAMES, EAST_EDGE, GIRL_NAMES, JOB_TRADE, TRAITS } from './data';
 import { heirOf, occupants } from './people';
 import { TRADES } from './types';
 import { BRANCH_TIE } from './kinship';
+import { landForNewcomers, newcomerSite, plotWhere } from './housing';
+import { takeHouse } from './property';
 /** Chance a year that a family comes along the road to an empty house, by the wage law: good pay draws people. */
 const NEWCOMERS = { low: 0.15, fair: 0.4, generous: 0.7 };
 
@@ -69,6 +71,7 @@ export function branchFamilies(sim: Sim) {
     for (const v of movers) v.familyId = nf.id;
     nf.headId = founder.id;
     house.familyId = nf.id;
+    if (house.ownerId === fam.id) house.ownerId = nf.id; // the branch keeps the house it lives in
     house.name = `${nf.name} house`;
     house.history += ` In Year ${sim.year} ${founder.name} of the ${plural(fam.name)} took the name ${nf.name} here and founded a family of their own.`;
     sim.log(`${founder.name} of the ${plural(fam.name)} founds a branch: the ${plural(nf.name)}, with ${share} ◎ of the family's silver.`, true);
@@ -77,20 +80,27 @@ export function branchFamilies(sim: Sim) {
   }
 }
 
-/** Spring: if the town is doing well and a house stands empty, a family from the road may settle. */
+/**
+ * Spring: if the town is doing well and a house stands empty, or there is land in a housing zone that nobody in town
+ * is waiting for, a family from the road may settle (in the empty house, or on a plot they build on).
+ */
 export function newcomers(sim: Sim) {
   const s = sim.s;
   if (living(sim).length >= MAX_FAMILIES) return;
-  const house = s.buildings.find((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null);
-  if (!house) return;
+  const empty = s.buildings.find((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null);
+  if (!empty && !landForNewcomers(sim)) return;
   const people = sim.present();
   const mood = people.length ? people.reduce((a, v) => a + v.mood, 0) / people.length : 0;
   if (mood < 50 || people.some((v) => v.hungry > 0) || (s.unrest?.stage ?? 0) >= 2 || sim.rand() > NEWCOMERS[s.policies.wages]) return;
   const trade = NEWCOMER_TRADES[Math.floor(sim.rand() * NEWCOMER_TRADES.length)];
   const f = newFamily(sim, trade, 10 + Math.floor(sim.rand() * 25));
-  house.familyId = f.id;
-  house.name = `${f.name} house`;
-  house.history += ` In Year ${sim.year} the ${plural(f.name)} came along the road and made it their home.`;
+  const house = empty ?? newcomerSite(sim, f);
+  if (!house) return;
+  if (empty) {
+    house.familyId = f.id;
+    house.name = `${f.name} house`;
+    house.history += ` In Year ${sim.year} the ${plural(f.name)} came along the road and made it their home.`;
+  }
   const living_ = new Set(people.map((v) => v.name));
   const pick = (pool: string[]) => { const free = pool.filter((n) => !living_.has(n)); const l = free.length ? free : pool; const n = l[Math.floor(sim.rand() * l.length)]; living_.add(n); return n; };
   const t = JOB_TRADE[trade];
@@ -110,6 +120,7 @@ export function newcomers(sim: Sim) {
   const kids = Math.floor(sim.rand() * 3);
   for (let i = 0; i < kids; i++) { const c = mk(sim.rand() < 0.5, 1 + Math.floor(sim.rand() * 12)); c.parents = [a.id, b.id]; }
   f.headId = a.id;
-  sim.log(`The ${plural(f.name)}, ${trade === 'builder' ? 'builders' : `a ${trade}'s family`}, come along the road and settle in the empty house.`, true);
+  const terms = empty ? takeHouse(sim, f, empty) : '';
+  sim.log(`The ${plural(f.name)}, ${trade === 'builder' ? 'builders' : `a ${trade}'s family`}, come along the road and ${empty ? `settle in the empty house${terms ? ` (${terms})` : ''}` : `stake out a plot ${plotWhere(sim, f)} to build on`}.`, true);
   s.stats.notes.push(`Newcomers: the ${plural(f.name)} settle in town.`);
 }

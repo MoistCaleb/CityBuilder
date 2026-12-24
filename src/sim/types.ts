@@ -275,6 +275,7 @@ export interface SimState {
   gov?: { type: GovType; since: number; pending?: { key: PolicyKey; value: string; season: number }; lordHead?: number }; // government (gov.ts)
   influence?: number; // the player's political voice, ✦ (gov.ts)
   zones?: Zone[]; // housing zones (housing.ts)
+  housing?: HousingState; // plots families are building on, displaced families, overtakes (housing.ts)
   wear?: string; // desire-path wear grid: 'r1:' + base64 of the N*N wear bytes, zero runs coded (paths.ts)
   stage?: number; // 0 camp, 1 hamlet, 2 village, 3 town (progress.ts); old saves: 3
   lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
@@ -449,4 +450,28 @@ export interface HousingView {
   plots: { zoneId: number; x: number; z: number; rot: number; familyId: number | null; built: number }[];
   /** One line for the UI to show near the zone tool, e.g. "3 families want land: zone more". */
   note: string;
+  /** Free house plots left in all zones (added by the housing team). */
+  free?: number;
+  /** Families waiting because the store is short of timber (each house takes 20). */
+  waitingTimber?: number;
+}
+/** A plot a family has claimed in a zone and is building on (housing.ts). */
+export interface HousePlot {
+  key: string; // 'f<familyId>' whole family, 'v<villagerId>' a couple moving out
+  bId: number; // the house construction site
+  familyId: number;
+  movers: number[] | null; // who moves in when it is finished (null: the whole family, wherever it is lodging)
+  why: string; // why they needed a home
+  zoneId: number;
+  paid: number; // silver the family paid for timber and land (0: the town built it and owns it)
+  where: string; // "near the bakehouse"
+  since: number; // season index
+}
+export interface HousingState {
+  plots: HousePlot[];
+  displaced: number[]; // families turned out of their house, lodging with kin or at the camp until they find a home
+  nextOust: number; // season index before which no family pushes another out
+  tried?: number; // season of the last overtake roll (one a season)
+  built: number; // houses families have built (lifetime)
+  ousted: number; // families displaced (lifetime)
 }

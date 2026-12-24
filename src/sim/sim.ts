@@ -21,7 +21,7 @@ import { propertyNewGame } from './property';
 import { debtsOf } from './finance';
 import { retired } from './care';
 import { POLITICS_STAGE, STAGES, WEALTH_TITHE_STAGE, kindUnlocked, lawStage, lawUnlocked, progressCheck, stage, unlockStage } from './progress';
-import { housingLoad, housingNewGame, housingSeason, housingTick, housingView, placeZone, removeZone } from './housing';
+import { decideHousing, housingBuilt, housingMood, housingLoad, housingNewGame, housingSeason, housingTick, housingView, landForNewcomers, newcomerSite, placeZone, removeZone } from './housing';
 import { pathsBeforeSave, pathsLoad, pathsNewGame, pathsStep, pathsTick } from './paths';
 import { stewardAim, stewardIssues, stewardSeason } from './steward';
 import { decideFaith, devout, faithMood, faithNewGame, faithSeason, planPriest, priestOf } from './faith';
@@ -164,7 +164,7 @@ export class Sim {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   }
 
-  private makeBuilding(kind: Kind, x: number, z: number, rot: number): Building {
+  makeBuilding(kind: Kind, x: number, z: number, rot: number): Building {
     const b: Building = {
       id: this.s.nextId++, kind, x, z, rot, built: 0, quota: DEFS[kind].quota ?? DEFS[kind].slots, name: DEFS[kind].label,
       history: '', familyId: null, inp: { wheat: 0, flour: 0, wood: 0 }, out: { flour: 0, bread: [0, 0, 0] },
@@ -571,9 +571,10 @@ export class Sim {
     if (c.tools) for (let q = 0; q < 3; q++) st.tools[q] += c.tools[q];
   }
 
-  private completeBuilding(b: Building) {
+  completeBuilding(b: Building) {
     b.built = 1;
     b.status = ''; // no more 'Waiting for builders' (buildings with no workers never overwrite it)
+    if (b.kind === 'house' && housingBuilt(this, b)) { progressCheck(this); this.assignJobs(); return; } // a family's own plot (housing.ts)
     const sameKind = this.s.buildings.filter((o) => o.kind === b.kind && o.built >= 1).length;
     b.name = sameKind > 1 ? `${DEFS[b.kind].label} ${sameKind}` : `The new ${DEFS[b.kind].label.toLowerCase()}`;
     b.history = `Built in ${this.dateLabel()}.`;
@@ -777,7 +778,7 @@ export class Sim {
     for (const b of houses) if (crowdedHomes.has(b.id)) st.notes.push(`The ${b.name} is crowded. Build a house so a young couple can move out.`);
     for (const v of people) {
       const isHungry = hungry.has(v.id);
-      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v) + govMood(this, v.familyId) + faithMood(this, v);
+      let target = 52 + qb * (isHungry ? 0 : 1) + variety - (isHungry ? 30 : 0) - (cold ? 18 : 0) - v.grief - (crowdedHomes.has(v.homeId) ? 8 : 0) + serviceMood(this, v) + economyMood(this, v) + powerMood(this, v) + unrestMood(this, v) + govMood(this, v.familyId) + faithMood(this, v) + housingMood(this, v);
       if (v.traits.includes('Cheerful')) target += 6;
       v.mood = Math.max(0, Math.min(100, v.mood * 0.5 + target * 0.5));
       v.grief *= 0.5;
@@ -1085,6 +1086,7 @@ export class Sim {
 
   place(kind: Kind, x: number, z: number, rot: number) {
     if (kind === 'camp') { this.settle(x, z, rot); return; }
+    if (kind === 'house') { this.toast('Families build their own houses: mark a housing zone and they choose their plots.'); return; }
     if (!BUILDABLE.includes(kind)) return;
     if (!kindUnlocked(this, kind)) { this.toast(`${DEFS[kind].label}: not until the town is a ${STAGES[unlockStage(kind)].label.toLowerCase()}.`); return; }
     rot = snapRot(rot);
@@ -1226,7 +1228,7 @@ export class Sim {
         s.flags.endless = true;
         break;
       default:
-        if (!decideUnrest(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option)) decidePeople(this, cardId, option);
+        if (!decideUnrest(this, cardId, option) && !decideHousing(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option)) decidePeople(this, cardId, option);
     }
   }
 
@@ -1277,12 +1279,17 @@ export class Sim {
 
   private familyArrives() {
     const s = this.s;
-    const house = s.buildings.find((b) => b.kind === 'house' && b.familyId == null);
+    const empty = s.buildings.find((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null);
+    if (!empty && !landForNewcomers(this, false)) return;
+    const fam = { ...EAST_FAMILY, headId: null, purse: 25, garden: 0, earned: 0, spent: 0 };
+    s.families.push(fam);
+    const house = empty ?? newcomerSite(this, fam, 3); // no empty house: they build on a plot in a housing zone
     if (!house) return;
-    s.families.push({ ...EAST_FAMILY, headId: null, purse: 25, garden: 0, earned: 0, spent: 0 });
-    house.familyId = EAST_FAMILY.id;
-    house.name = 'Marlow house';
-    house.history += ` In Year ${this.year} the Marlows came from Eastmere and made it their home.`;
+    if (empty) {
+      house.familyId = EAST_FAMILY.id;
+      house.name = 'Marlow house';
+      house.history += ` In Year ${this.year} the Marlows came from Eastmere and made it their home.`;
+    }
     const mk = (name: string, male: boolean, age: number, traits: string[]) => {
       const v = this.makeVillager(s.nextId++, name, EAST_FAMILY.id, male, age, house.id);
       v.traits = traits;
@@ -1296,7 +1303,7 @@ export class Sim {
     hal.spouseId = joan.id; joan.spouseId = hal.id; kit.parents = [hal.id, joan.id];
     for (const v of [hal, joan, kit]) v.plan = [this.walkB(house)];
     updateHeads(this, true);
-    this.log('The Marlows, a family from Eastmere, come to settle in the empty cottage.', true);
+    this.log(empty ? 'The Marlows, a family from Eastmere, come to settle in the empty cottage.' : 'The Marlows, a family from Eastmere, come to settle and stake out a plot to build on.', true);
   }
 
   // ---------------------------------------------------------------- output

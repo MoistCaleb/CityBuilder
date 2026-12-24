@@ -8,6 +8,7 @@ import { onLawChange } from './power';
 import { payForLaw } from './gov';
 import { branchFamilies, newcomers } from './lineage';
 import { gatherHouseholds } from './care';
+import { takeHouse } from './property';
 import { ALLY, classGap, dowryFor, marriageTies, tie } from './kinship';
 import type { Building, Card, Family, PolicyKey, Trade, Villager } from './types';
 import { TRADES } from './types';
@@ -58,7 +59,8 @@ export function crowded(sim: Sim, houseId: number) {
   return occupants(sim, houseId).length > HOUSE_CAP;
 }
 
-function emptyHouse(sim: Sim) {
+/** A finished house nobody lives in. */
+export function emptyHouse(sim: Sim) {
   return sim.s.buildings.find((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null);
 }
 
@@ -195,6 +197,33 @@ export function tidyHouseholds(sim: Sim) {
   settleCouples(sim);
 }
 
+/**
+ * Who would move out of this house: when two married couples share it (or it is crowded), the youngest married man
+ * who is not the head or heir, with his wife and their unmarried children. Null if nobody needs to or can.
+ */
+export function movingOut(sim: Sim, b: Building): { young: Villager; wife: Villager; movers: Villager[]; crowded: boolean } | null {
+  const s = sim.s;
+  if (b.kind !== 'house' || b.familyId == null) return null;
+  const occ = occupants(sim, b.id);
+  const isCrowded = occ.length > HOUSE_CAP;
+  const husbands = occ.filter((v) => v.male && v.age >= 16 && sim.vById(v.spouseId)?.alive && !sim.vById(v.spouseId)?.gone && sim.vById(v.spouseId)?.homeId === b.id);
+  if (husbands.length < 2 && !isCrowded) return null;
+  if (!husbands.length) return null;
+  const fam0 = s.families.find((f) => f.id === b.familyId);
+  const head = sim.vById(fam0?.headId ?? null);
+  const heir = fam0 ? heirOf(sim, fam0, head) : undefined;
+  const keep = new Set([head?.id, heir?.id, head?.spouseId, heir?.spouseId]);
+  const young = husbands.filter((h) => !keep.has(h.id) && h.job !== 'envoy' && h.job !== 'trader').sort((a, c) => a.age - c.age)[0];
+  if (!young) return null;
+  const wife = sim.vById(young.spouseId)!;
+  if (wife.job === 'envoy' || wife.job === 'trader') return null;
+  const kids = occ.filter((v) => v.parents.includes(young.id) && !v.spouseId && v.job !== 'envoy' && v.job !== 'trader');
+  const ids = new Set([young.id, wife.id, ...kids.map((k) => k.id)]);
+  const left = occ.filter((v) => !ids.has(v.id));
+  if (left.some((v) => v.age < 14) && !left.some((v) => v.age >= 16)) return null; // someone has to stay with the children
+  return { young, wife, movers: [young, wife, ...kids], crowded: isCrowded };
+}
+
 /** When two married couples share a house, the younger one moves into an empty house if there is one. */
 export function settleCouples(sim: Sim) {
   const s = sim.s;
@@ -204,26 +233,14 @@ export function settleCouples(sim: Sim) {
     const free = emptyHouse(sim);
     if (!free) break;
     for (const b of s.buildings) {
-      if (b.kind !== 'house' || b.familyId == null) continue;
-      const occ = occupants(sim, b.id);
-      const husbands = occ.filter((v) => v.male && v.age >= 16 && sim.vById(v.spouseId)?.alive && !sim.vById(v.spouseId)?.gone && sim.vById(v.spouseId)?.homeId === b.id);
-      if (husbands.length < 2 && occ.length <= HOUSE_CAP) continue;
-      if (!husbands.length) continue;
-      const fam0 = s.families.find((f) => f.id === b.familyId);
-      const head = sim.vById(fam0?.headId ?? null);
-      const heir = fam0 ? heirOf(sim, fam0, head) : undefined;
-      const keep = new Set([head?.id, heir?.id, head?.spouseId, heir?.spouseId]);
-      const young = husbands.filter((h) => !keep.has(h.id)).sort((a, c) => a.age - c.age)[0];
-      if (!young) continue;
-      const wife = sim.vById(young.spouseId)!;
-      const kids = occ.filter((v) => v.parents.includes(young.id) && !v.spouseId);
-      const movers = new Set([young.id, wife.id, ...kids.map((k) => k.id)]);
-      const left = occ.filter((v) => !movers.has(v.id));
-      if (left.some((v) => v.age < 14) && !left.some((v) => v.age >= 16)) continue; // someone has to stay with the children
+      const out = movingOut(sim, b);
+      if (!out) continue;
+      const { young, wife, movers } = out;
       const fam = s.families.find((f) => f.id === young.familyId)!;
       claimHouse(sim, free, fam, young);
-      moveTo(sim, [young, wife, ...kids], free);
-      sim.log(`${young.name} and ${wife.name} ${fam.name} move into ${free.name.startsWith(fam.name) ? 'a house of their own' : free.name}.`);
+      moveTo(sim, movers, free);
+      const terms = takeHouse(sim, fam, free);
+      sim.log(`${young.name} and ${wife.name} ${fam.name} move into ${free.name.startsWith(fam.name) ? 'a house of their own' : free.name}${terms ? ` (${terms})` : ''}.`);
       moved = true;
       break;
     }
