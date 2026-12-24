@@ -1,6 +1,6 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
 import {
-  BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DAYS_PER_SEASON, DEFS, EAST_EDGE, EAST_FAMILY, END_SEASON, FIELD,
+  BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DAYS_PER_SEASON, DEFS, EAST_EDGE, EAST_FAMILY, FIELD,
   EAT, GARDEN_PER_HOUSE, MILL, SPOIL, QUERN, SEASONS, SEASON_SECS, START_BUILDINGS, START_FAMILIES, START_ROADS, START_STOCK,
   START_VILLAGERS, TRAITS, WINTER_WOOD_PER_HOUSE, EAST_REQUESTS, ALLIANCE_WHEAT, WORK_END, WORK_START, JOB_TRADE, LIFE, footprint, front,
 } from './data';
@@ -120,6 +120,8 @@ export class Sim {
     if (s.version !== 5) throw new Error('old save');
     if (!Array.isArray(s.jobOrder)) s.jobOrder = [...DEFAULT_JOB_ORDER];
     s.policies.prices ??= 'fair';
+    s.cards = s.cards.filter((c) => c.kind !== 'end'); // the old year-5 prototype card: the game no longer stops there
+    s.flags.endless = true;
     s.jobOrder = [...DEFAULT_JOB_ORDER.filter((j) => !s.jobOrder.includes(j)), ...s.jobOrder.filter((j) => DEFAULT_JOB_ORDER.includes(j))]; // new jobs go on top
     this.s = s;
     this.index = new Map(s.villagers.map((v) => [v.id, v]));
@@ -782,7 +784,6 @@ export class Sim {
     if (S === 10) this.requestCard(EAST_REQUESTS[1], 'seed');
     if (S === 14) this.requestCard(EAST_REQUESTS[2], 'family');
     if (S > 0 && S < 12) this.queueApprentice();
-    if (S === END_SEASON && !s.flags.endless) s.cards.push(this.endCard());
     this.assignJobs();
   }
 
@@ -858,21 +859,6 @@ export class Sim {
       body: `<ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>${st.notes.length ? `<ul class="notes">${st.notes.map((n) => `<li>${n}</li>`).join('')}</ul>` : ''}<p class="next">Next — ${next}</p>${tips.length ? `<p class="tip">Tip: ${tips[0]}</p>` : ''}`,
       options: [{ id: 'ok', label: 'Continue' }],
       alert: !!st.alert,
-    };
-  }
-
-  private endCard(): Card {
-    const s = this.s;
-    const t = s.totals;
-    const appr = this.present().filter((v) => v.job === 'baker').sort((a, b) => b.skills.baking - a.skills.baking)[0];
-    return {
-      id: 'end', kind: 'end', title: 'Five years have passed',
-      body: `<p>The town has <b>${this.present().length}</b> people. ${t.births} were born and ${t.deaths} died.</p>
-        <p>Bread baked: ${breadSum(t.baked)} (${t.baked[0]} crude, ${t.baked[1]} fine, ${t.baked[2]} masterwork).</p>
-        <p>${appr ? `${this.fullName(appr)} keeps the ovens now, baking ${qName(appr.skills.baking)} bread.` : 'Nobody kept Bren\'s craft alive.'} Eastmere's opinion of us: ${Math.round(s.east.opinion)}.</p>
-        <p class="dim">Prototype questions:</p>
-        <ol class="dim"><li>Do you remember villagers' names?</li><li>Did the apprentice choice matter when Bren died?</li><li>Did the town feel like it was growing, or like filling a grid?</li><li>Do you want to play another year?</li></ol>`,
-      options: [{ id: 'continue', label: 'Keep playing' }, { id: 'new', label: 'New game' }],
     };
   }
 

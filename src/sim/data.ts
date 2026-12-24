@@ -14,7 +14,6 @@ export function sunT(dayT: number) {
   return 0.75 + ((dayT - WORK_END) / (1 - WORK_END)) * 0.25;
 }
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
-export const END_SEASON = 20; // the prototype ends after year 5
 
 export const WALK = { grass: 2.4, road: 3.6, field: 2.0 };
 export const CARRY_MAX = 10;
