@@ -1,4 +1,6 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { closeProd, held, tally } from './production';
+import { MINE_ORE, ORE_MIN, siteOre } from './geology';
 import { fireDuty, fireTick, fireView } from './fire';
 import {
   BAKE, BUILDABLE, CANDIDATES, CARRY_MAX, CHOP, DAY_SECS, DAYS_PER_SEASON, DEFS, EAST_EDGE, EAST_FAMILY, FIELD,
@@ -490,11 +492,11 @@ export class Sim {
           if (b.inp.flour < BAKE.flour || b.inp.wood < BAKE.wood) return;
           b.inp.flour -= BAKE.flour; b.inp.wood -= BAKE.wood;
           const q = this.qualityOf(v.skills.baking);
-          b.out.bread[q] += BAKE.out; s.stats.baked[q] += BAKE.out; s.totals.baked[q] += BAKE.out; b.made += BAKE.out;
+          b.out.bread[q] += BAKE.out; s.stats.baked[q] += BAKE.out; s.totals.baked[q] += BAKE.out; b.made += BAKE.out; tally(s, b, 'bread', BAKE.out);
         } else {
           const r = b.kind === 'house' || b.kind === 'camp' ? QUERN : MILL;
           if (b.inp.wheat < r.in) return;
-          b.inp.wheat -= r.in; b.out.flour += r.out; s.stats.flour += r.out; b.made += r.out;
+          b.inp.wheat -= r.in; b.out.flour += r.out; s.stats.flour += r.out; b.made += r.out; tally(s, b, 'flour', r.out);
         }
         break;
       case 'build':
@@ -516,14 +518,14 @@ export class Sim {
         v.carry = v.carry ?? {};
         v.carry.wheat = (v.carry.wheat ?? 0) + n;
         s.stats.wheat += n;
-        b.made += n;
+        b.made += n; tally(s, b, 'wheat', n);
         s.flags.harvested = true;
         break;
       }
       case 'chop':
         v.carry = { wood: CHOP.out };
         s.stats.wood += CHOP.out;
-        b.made += CHOP.out;
+        b.made += CHOP.out; tally(s, b, 'wood', CHOP.out);
         break;
       case 'garden': {
         s.flags.gardenWork = (s.flags.gardenWork as number) + 6;
@@ -729,6 +731,7 @@ export class Sim {
 
   // ---------------------------------------------------------------- seasons
   private endSeason() {
+    closeProd(this); // first: the season's production book closes before the season's sales and meals shift the stock
     const s = this.s;
     const season = s.season % 4;
     const st = s.stats;
@@ -738,7 +741,7 @@ export class Sim {
     if (season !== 3) {
       const veg = houses.length * GARDEN_PER_HOUSE + Math.floor((s.flags.gardenWork as number) / 25);
       for (const b of houses) { const fam = s.families.find((f) => f.id === b.familyId); if (fam) fam.garden += GARDEN_PER_HOUSE; }
-      s.stock.veg += veg;
+      s.stock.veg += veg; tally(s, null, 'veg', veg);
       st.notes.push(`Gardens gave ${veg} vegetables.`);
     }
     s.flags.gardenWork = 0;
@@ -1133,7 +1136,11 @@ export class Sim {
     const cost = DEFS[kind].cost;
     if (this.s.stock.wood < cost) { this.post({ type: 'toast', text: `Needs ${cost} wood.` }); return; }
     this.s.stock.wood -= cost;
+    const ore = MINE_ORE[kind];
+    const rich = ore ? siteOre(kind, x, z, rot) : 0;
+    if (ore && rich < ORE_MIN) { this.post({ type: 'toast', text: ore === 'silver' ? 'No silver under this ground. Look for grey rock streaked with white quartz (Layers → Ore).' : 'No bog iron here. It lies in wet ground near the river and in marshy hollows (Layers → Ore).' }); this.s.stock.wood += cost; return; }
     const b = this.makeBuilding(kind, x, z, rot);
+    if (ore) b.rich = Math.round(rich * 100) / 100;
     b.status = 'Waiting for builders';
     this.grid.foot(kind === 'field' ? this.grid.field : this.grid.block, x, z, w, d, rot, 1);
     const low = cost > 0 && this.s.stock.wood < 20;
@@ -1433,7 +1440,7 @@ export class Sim {
       faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,
-      roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies, work: this.workRows(),
+      prod: { now: s.prodNow ?? {}, held: held(s), hist: s.prodHist ?? [] }, roads: s.roads, chronicle: s.chronicle.slice(-60), east: s.east, workers, progress, canSend: this.canSend(), policies: s.policies, work: this.workRows(),
       treasury: s.treasury, prices: s.prices, ledger: s.ledger, trade: tradeView(this), wagesDue: wagesDue(this),
       council: council(this).map((f) => ({ id: f.id, seat: f.id === s.power?.rulerId ? 'ruler' as const : 'council' as const, standing: standing(this, f) })),
       rulerSince: s.power?.since ?? 0, lawReactions: this.lawReactions(),

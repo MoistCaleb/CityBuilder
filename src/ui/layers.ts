@@ -11,7 +11,7 @@ import { icon } from './icons';
 const LAYERS_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 8.2 12 12.9 3 8.2z"/><path d="M4.6 11.6 3 12.4l9 4.7 9-4.7-1.6-.8"/><path d="M4.6 15.8 3 16.6l9 4.7 9-4.7-1.6-.8"/></svg>';
 const DROP_IC = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c3 3.8 5.6 7.1 5.6 10.4a5.6 5.6 0 0 1-11.2 0c0-3.3 2.6-6.6 5.6-10.4z"/><path d="M9.4 14.6a2.7 2.7 0 0 0 2.4 2.5"/></svg>';
 const LIST: [LayerId, string, string][] = [
-  ['water', 'Water', DROP_IC], ['fire', 'Fire watch', icon('fire')], ['care', 'Care & faith', icon('healer')], ['prod', 'Production', icon('wheat')],
+  ['water', 'Water', DROP_IC], ['fire', 'Fire watch', icon('fire')], ['care', 'Care & faith', icon('healer')], ['prod', 'Production', icon('wheat')], ['ore', 'Ore', icon('diggings')],
 ];
 
 const disc = (c: string) => `<i class="lk disc" style="--c:${c}"></i>`;
@@ -100,6 +100,11 @@ export class LayersControl {
       const chapel = s.buildings.some((b) => b.kind === 'chapel' && b.built >= 1);
       return `<div>${disc(C.healer)}Healer ${HEALER_RADIUS} m <span class="sp"></span>${disc(C.shrine)}Shrine ${SHRINE_RADIUS} m${chapel ? ` <span class="sp"></span>${cov.chapel ? 'Chapel: all' : '<span class="bad">Chapel: no priest</span>'}` : ''}</div>
         <div>${dot(C.good)}both ${both} <span class="sp"></span>${dot(C.mid)}one ${n(cov.houses) - both - none} <span class="sp"></span>${dot(C.bad)}neither ${none}</div>`;
+    }
+    if (id === 'ore') {
+      const mines = s.buildings.filter((b) => b.kind === 'diggings' || b.kind === 'silvermine');
+      return `<div>${disc(C.bog)}Bog iron: wet ground by the river <span class="sp"></span>${disc(C.silver)}Silver: veins in the rock</div>
+        <div><span class="dim">Paler is poorer.</span> A mine on rich ground works up to 3× as fast as on poor${mines.length ? `; ${mines.length} mine${mines.length > 1 ? 's' : ''} marked by how rich` : ''}.</div>`;
     }
     const wait = s.buildings.filter((b) => prodTrouble(s, b) === 'wait').length, idle = s.buildings.filter((b) => prodTrouble(s, b) === 'idle').length;
     return `<div>${line(C.food)}Food <span class="sp"></span>${line(C.iron)}Wood &amp; iron <span class="sp"></span><span class="dim">all through the store</span></div>

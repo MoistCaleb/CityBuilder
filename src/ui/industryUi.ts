@@ -1,11 +1,18 @@
 // UI lines for the tools chain. (Owned by the tools-chain work.)
-import { MINE } from '../sim/industry';
+import { veinSize } from '../sim/industry';
+import { oreWord, orePace, richOf } from '../sim/geology';
 import type { Building, Tool, UIState } from '../sim/types';
 import { icon } from './icons';
 
 const QN = ['crude', 'fine', 'masterwork'];
 const n = (x: number | undefined) => Math.floor(x ?? 0);
 const spare = (s: UIState) => s.stock.tools[0] + s.stock.tools[1] + s.stock.tools[2];
+
+/** How rich the ground under a mine is, and what that does to the pace. */
+function ground(b: Building) {
+  const r = richOf(b), w = oreWord(r);
+  return `Ground: <b class="${w === 'poor' ? 'low' : ''}">${w}</b> <span class="dim">(${Math.round(r * 100)}% · works at ×${orePace(b).toFixed(1)})</span>`;
+}
 
 /** Extra rows for a tools-chain building's info card (HTML strings, one per row). */
 export function industryBuildingLines(b: Building, s: UIState): string[] {
@@ -14,14 +21,15 @@ export function industryBuildingLines(b: Building, s: UIState): string[] {
   const st = s.stock;
   switch (b.kind) {
     case 'diggings':
-      return [`Digs ore → store <span class="dim">(store: ${n(st.ore)} ore)</span>`];
+      return [`Digs ore → store <span class="dim">(store: ${n(st.ore)} ore)</span>`, ground(b)];
     case 'charcoal':
       return [`Wood ${n(b.inp.wood)} → Charcoal ${n(g.charcoal)} <span class="dim">(store: ${n(st.charcoal)})</span>`];
     case 'silvermine': {
-      const left = Math.max(0, MINE.vein - b.made);
+      const size = veinSize(b), left = Math.max(0, size - b.made);
       return [
+        ground(b),
         `Ore ${n(b.inp.ore)} · Charcoal ${n(b.inp.charcoal)} → silver for the treasury`,
-        `Vein: <b>${Math.round((left / MINE.vein) * 100)}%</b> left${left < MINE.vein / 4 ? ' <span class="low">(running out)</span>' : ''} · ${n(b.made)} ore dug`,
+        `Vein: <b>${Math.round((left / size) * 100)}%</b> left of ${size} ore${left < size / 4 ? ' <span class="low">(running out)</span>' : ''} · ${n(b.made)} ore dug`,
       ];
     }
     case 'bloomery':

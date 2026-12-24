@@ -1,6 +1,8 @@
 // The tools chain: bog iron diggings → ore; charcoal pile: wood → charcoal; bloomery: ore + charcoal → iron;
 // smithy: iron + wood → tools. Every worker carries a tool that wears out; quality sets work speed.
 // (Owned by the tools-chain work. sim.ts calls these hooks.)
+import { tally } from './production';
+import { orePace, richOf } from './geology';
 import { onToolTaken } from './economy';
 import { CARRY_MAX, DEFS, LIFE, WINTER_WOOD_PER_HOUSE, toWorldAt } from './data';
 import type { Fill, Sim } from './sim';
@@ -106,25 +108,25 @@ export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | un
   switch (op) {
     case 'dig':
       v.carry = { ...(v.carry ?? {}), ore: (v.carry?.ore ?? 0) + DIG.out };
-      b.made += DIG.out;
+      b.made += DIG.out; tally(s, b, 'ore', DIG.out);
       return true;
     case 'burn': {
       const wood = b.inp.wood;
       if (wood < BURN.wood) return true;
       b.inp.wood -= BURN.wood;
       goods(b).charcoal = outN(b, 'charcoal') + BURN.out;
-      b.made += BURN.out;
+      b.made += BURN.out; tally(s, b, 'charcoal', BURN.out);
       return true;
     }
     case 'smelt': {
       if ((b.inp.ore ?? 0) < SMELT.ore || (b.inp.charcoal ?? 0) < SMELT.charcoal) return true;
       b.inp.ore! -= SMELT.ore; b.inp.charcoal! -= SMELT.charcoal;
       goods(b).iron = outN(b, 'iron') + SMELT.out;
-      b.made += SMELT.out;
+      b.made += SMELT.out; tally(s, b, 'iron', SMELT.out);
       return true;
     }
     case 'mine': {
-      const n = Math.min(Math.max(1, Math.round(MINE.ore * Math.min(1, veinLeft(b) / (MINE.vein * 0.3)))), veinLeft(b));
+      const n = Math.min(Math.max(1, Math.round(MINE.ore * Math.min(1, veinLeft(b) / (veinSize(b) * 0.3)))), veinLeft(b));
       b.inp.ore = (b.inp.ore ?? 0) + n;
       b.made += n;
       if (veinLeft(b) <= 0) sim.log(`The ${b.name.toLowerCase()} is worked out: the vein is gone.`, true);
@@ -135,6 +137,7 @@ export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | un
       b.inp.ore! -= REFINE.ore; b.inp.charcoal! -= REFINE.charcoal;
       s.treasury = Math.round((s.treasury + REFINE.silver) * 10) / 10;
       s.ledger.mined = Math.round(((s.ledger.mined ?? 0) + REFINE.silver) * 10) / 10;
+      tally(s, b, 'silver', REFINE.silver);
       s.flags[`silverWon${b.id}`] = ((s.flags[`silverWon${b.id}`] as number) ?? 0) + REFINE.silver; // for the card
       if (!s.flags.firstSilver) { s.flags.firstSilver = true; sim.log(`${sim.fullName(v)} refines the town's first silver. The treasury grows.`, true); }
       return true;
@@ -145,7 +148,7 @@ export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | un
       b.inp.iron! -= FORGE.iron; b.inp.wood -= FORGE.wood;
       const q = sim.qualityOf(v.skills.smithing);
       (b.out.tools ??= [0, 0, 0])[q]++;
-      b.made++;
+      b.made++; tally(s, b, 'tools', 1);
       if (q > 0 && !s.flags[`firstTool${q}`]) {
         s.flags[`firstTool${q}`] = true;
         sim.log(`${sim.fullName(v)} forges the town's first ${QN[q]} tool.`, q === 2);
@@ -228,7 +231,7 @@ function planDig(sim: Sim, v: Villager, b: Building): boolean {
   if (s.stock.ore >= ENOUGH.ore) { b.status = 'Enough ore in store'; return false; }
   const store = sim.nearestStore(b.x, b.z);
   const [x, z] = besideB(sim, b);
-  v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: DIG.secs / sim.speedFactor(v), op: 'dig' }, sim.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
+  v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: DIG.secs / (sim.speedFactor(v) * orePace(b)), op: 'dig' }, sim.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
   b.status = 'Digging ore';
   return true;
 }
@@ -296,7 +299,9 @@ function planSmelt(sim: Sim, v: Villager, b: Building): boolean {
 }
 
 /** Ore still in the ground at a silver mine. */
-export function veinLeft(b: Building) { return Math.max(0, MINE.vein - b.made); }
+export function veinLeft(b: Building) { return Math.max(0, veinSize(b) - b.made); }
+/** How much ore the vein under a mine holds: a rich vein runs longer (fair ground: the old 1200). */
+export function veinSize(b: Building) { return Math.round(MINE.vein * (0.4 + 0.86 * richOf(b))); }
 
 function planMine(sim: Sim, v: Villager, b: Building): boolean {
   const s = sim.s;
@@ -315,7 +320,7 @@ function planMine(sim: Sim, v: Villager, b: Building): boolean {
   }
   if (veinLeft(b) > 0 && ore < MINE.pile) {
     const [x, z] = besideB(sim, b);
-    v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: MINE.secs / sim.speedFactor(v), op: 'mine' }];
+    v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: MINE.secs / (sim.speedFactor(v) * orePace(b)), op: 'mine' }];
     b.status = ore >= REFINE.ore ? 'Digging ore (waiting for charcoal to refine)' : 'Digging silver ore';
     return true;
   }

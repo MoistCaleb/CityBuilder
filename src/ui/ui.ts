@@ -1,5 +1,6 @@
 // DOM interface: top strip, the steward, the build bar, the ledger (people, work, laws, money, Eastmere, chronicle),
 // the info card for whatever is selected, decision cards and the title screen.
+import { MINE_ORE } from '../sim/geology';
 import { BUILD_GROUPS, DEFS, DAY_SECS, DAYS_PER_SEASON, FIELD, SEASON_SECS, SEASONS, TRAITS, sunT } from '../sim/data';
 import { moodLabel } from '../sim/sim';
 import { industryBuildingLines, industryTopItem, toolLine } from './industryUi';
@@ -207,7 +208,7 @@ export class UI {
       const d = o.what ? DEFS[o.what] : null;
       const hint = o.settle
         ? '<b>Settle</b>Where will the families make camp? Move the map until the cross is on good open ground.'
-        : `<b>${d?.label ?? ''}</b>Move the map to put it under the cross.${d?.cost ? ` Costs ${d.cost} wood.` : ''}`;
+        : `<b>${d?.label ?? ''}</b>Move the map to put it under the cross.${d?.cost ? ` Costs ${d.cost} wood.` : ''}${o.what && MINE_ORE[o.what] ? '<span class="note" id="placeinfo"></span>' : ''}`;
       el.innerHTML = `<div class="mhint">${hint}</div><div class="mrow">${rot}<span class="spacer"></span>${o.settle ? '' : '<button data-act="cancel">Cancel</button>'}<button data-act="place" class="go">${icon('check')}${o.settle ? 'Settle here' : 'Build here'}</button></div>`;
     } else {
       const note = this.state?.housing.note;
@@ -216,6 +217,8 @@ export class UI {
     }
   }
 
+  /** The ground under a mine being placed (main.ts updates it as the map moves). */
+  setPlaceInfo(html: string) { const el = document.getElementById('placeinfo'); if (el && el.innerHTML !== html) el.innerHTML = html; }
   setRotLabel(deg: number) { const el = document.getElementById('rotdeg'); if (el) el.textContent = `${deg}°`; }
   /** Zone tool: the size of the drawn rectangle and whether it can be marked. */
   setZoneDraft(w: number, d: number, ok: boolean, why = '') {

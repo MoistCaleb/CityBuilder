@@ -1,4 +1,5 @@
 // Main thread: draws the town, handles touch input and the UI. The simulation runs in a worker.
+import { MINE_ORE, ORE_MIN, oreWord, siteOre } from './sim/geology';
 import { Bubbles } from './ui/bubbles';
 import { CheckIn } from './ui/checkin';
 import * as THREE from 'three';
@@ -312,6 +313,7 @@ function placementOk(kind: Kind, x: number, z: number, rot: number) {
   if (Math.abs(x) + w / 2 > MAP_HALF - 2 || Math.abs(z) + d / 2 > MAP_HALF - 2) return false;
   if (state.stock.wood < DEFS[kind].cost) return false;
   if (footOnWater(x, z, DEFS[kind].w, DEFS[kind].d, rot)) return false; // not in the river or on its bank
+  if (MINE_ORE[kind] && siteOre(kind, x, z, rot) < ORE_MIN) return false; // a mine needs ore under it
   // Quarter-turned neighbours fit flush; anything at an angle keeps half a metre clear (the grid rounds diagonals outward).
   // Not on a road (sampled along each road every metre).
   for (const r of state.roads.slice(0, 1)) { // only the road east blocks building; paths and worn roads reroute instead
@@ -364,6 +366,12 @@ function frame(now: number) {
       mode.ok = placementOk(mode.what, mode.x, mode.z, mode.rot);
       town.showGhost(mode.what, mode.x, mode.z, mode.rot, mode.ok);
       layers.ghost(mode.what, mode.x, mode.z); // a well shows the water layer and its reach under the cross
+      const ore = MINE_ORE[mode.what];
+      if (ore) {
+        const v = siteOre(mode.what, mode.x, mode.z, mode.rot), w = oreWord(v);
+        ui.setPlaceInfo(w === 'none' ? `<b class="bad">No ${ore === 'silver' ? 'silver' : 'bog iron'} here.</b> Find the ${ore === 'silver' ? 'pale blue veins' : 'rust-red wet ground'} on the map.`
+          : `Ground: <b class="${w === 'poor' ? 'bad' : ''}">${w}</b> (${Math.round(v * 100)}%): works at ×${(0.3 + v).toFixed(1)}${ore === 'silver' ? `, about ${Math.round(1200 * (0.4 + 0.86 * v))} ore in the vein` : ''}.`);
+      }
     }
   }
   layers.update(now);

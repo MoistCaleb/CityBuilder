@@ -12,14 +12,16 @@ import { NO_BURN, POST_RADIUS, WELL_NEAR } from '../sim/fire';
 import { SHRINE_RADIUS } from '../sim/faith';
 import type { Building, Kind, UIState } from '../sim/types';
 import { icon } from '../ui/icons';
+import { MINE_ORE, oreAt, oreWord, richOf } from '../sim/geology';
 
-export type LayerId = 'water' | 'fire' | 'care' | 'prod';
+export type LayerId = 'water' | 'fire' | 'care' | 'prod' | 'ore';
 
 /** Layer colours (shared with the legend in src/ui/layers.ts). */
 export const LAYER_COLORS = {
   water: '#6cb6ea', bucket: '#9fd2f2', post: '#ee9a5c', healer: '#e79aa6', shrine: '#ecd38a',
   good: '#93d46c', mid: '#e9c45a', bad: '#ec6a48',
   food: '#f0c75e', iron: '#e7814f',
+  bog: '#d2672f', silver: '#cfe6ff',
 };
 
 const PX = 6; // ground texture pixels per metre
@@ -83,6 +85,28 @@ export function prodTrouble(s: UIState, b: Building): 'wait' | 'idle' | null {
   if (!done(b) || !FLOWS[b.kind] || b.kind === 'field') return null;
   if (!(s.workers[b.id]?.length)) return 'idle';
   return /^Waiting for/i.test(b.status) ? 'wait' : null;
+}
+
+// ------------------------------------------------------------------ the ore under the ground (fixed for the map: drawn once)
+let oreCanvas: HTMLCanvasElement | null = null;
+/** Bog iron in rust, silver in pale blue, sampled every metre and smoothed up to the layer's resolution. */
+function oreImage() {
+  if (oreCanvas) return oreCanvas;
+  const N = MAP_HALF * 2, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d')!, img = g.createImageData(N, N);
+  const rust = [0xd2, 0x67, 0x2f], silver = [0xcf, 0xe6, 0xff];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = i + 0.5 - MAP_HALF, z = j + 0.5 - MAP_HALF;
+    const fe = oreAt('iron', x, z), ag = oreAt('silver', x, z);
+    const [col, v] = ag >= fe ? [silver, ag] : [rust, fe];
+    const k = (j * N + i) * 4;
+    // Steps at the poor / fair / rich lines so the best ground reads at a glance.
+    const a = v < 0.1 ? 0 : v < 0.35 ? 0.3 : v < 0.65 ? 0.55 : 0.82;
+    img.data[k] = col[0]; img.data[k + 1] = col[1]; img.data[k + 2] = col[2]; img.data[k + 3] = Math.round(a * 255);
+  }
+  g.putImageData(img, 0, 0);
+  return (oreCanvas = c);
 }
 
 // ------------------------------------------------------------------ marks over buildings (sprites)
@@ -215,7 +239,7 @@ export class LayersView {
   ghost(kind: Kind | null, x = 0, z = 0) {
     const r = kind === 'well' ? WELL_RADIUS : kind === 'firepost' ? POST_RADIUS : kind === 'healer' ? HEALER_RADIUS : kind === 'shrine' ? SHRINE_RADIUS : 0;
     const auto: LayerId | null = kind === 'well' || kind === 'firepost' ? (kind === 'well' ? 'water' : 'fire')
-      : kind === 'healer' || kind === 'shrine' || kind === 'chapel' ? 'care' : kind && FLOWS[kind] && kind !== 'field' ? 'prod' : null;
+      : kind === 'healer' || kind === 'shrine' || kind === 'chapel' ? 'care' : kind && MINE_ORE[kind] ? 'ore' : kind && FLOWS[kind] && kind !== 'field' ? 'prod' : null;
     if (auto !== this.auto) { this.auto = auto; this.refresh(); }
     this.ghostG.visible = r > 0;
     if (r > 0) {
@@ -315,6 +339,13 @@ export class LayersView {
         if (b.kind === 'healer') mark(b, cov.huts.includes(b) ? 'healer' : '!', cov.huts.includes(b) ? C.healer : C.bad, '#16110d', 0.04);
         if (b.kind === 'shrine') mark(b, 'shrine', C.shrine, '#16110d', 0.036);
         if (b.kind === 'chapel') mark(b, s.workers[b.id]?.length ? 'chapel' : '!', s.workers[b.id]?.length ? C.shrine : C.bad, '#16110d', 0.044);
+      }
+    } else if (id === 'ore') {
+      g.drawImage(oreImage(), 0, 0, S, S);
+      for (const b of s.buildings) {
+        if (!MINE_ORE[b.kind]) continue;
+        const w = oreWord(richOf(b));
+        mark(b, b.kind, w === 'rich' ? C.good : w === 'fair' ? C.mid : C.bad, '#16110d', 0.04);
       }
     } else {
       this.production(s);

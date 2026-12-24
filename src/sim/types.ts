@@ -125,6 +125,9 @@ export interface Building {
   status: string;
   water?: boolean; // houses: a well is in reach (services)
   graves?: Grave[]; // cemeteries
+  rich?: number; // mines: how rich the ground under it is, 0..1 (geology.ts; set when placed)
+  tally?: import('./production').GoodCount; // made this season (production.ts)
+  lastTally?: import('./production').GoodCount; // made last season
 }
 
 export type Step =
@@ -289,6 +292,9 @@ export interface SimState {
   bonus: { tools: boolean; seed: boolean };
   stats: SeasonStats;
   totals: { baked: BreadQ; births: number; deaths: number };
+  prodNow?: import('./production').GoodCount; // made so far this season (production.ts)
+  prodStart?: import('./production').GoodCount; // held at the start of this season
+  prodHist?: import('./production').ProdSeason[]; // the last four seasons
   cards: Card[];
   brenDeathT: number;
   pins: number[]; // up to 2 villagers the player follows in the People panel
@@ -386,6 +392,7 @@ export interface UIState {
   stock: Stock;
   pop: number;
   forecast: import('./economy').YearForecast | null;
+  prod: { now: import('./production').GoodCount; held: import('./production').GoodCount; hist: import('./production').ProdSeason[] };
   money: { delta: number; lasts: number | null; last: Partial<Ledger>; held: Record<'poor' | 'comfortable' | 'rich', [number, number]>; imports: number; leftSilver: number };
   steward: { issues: StewardIssue[]; aim: StewardAim | null };
   settling: boolean;
