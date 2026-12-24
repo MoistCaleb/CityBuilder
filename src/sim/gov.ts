@@ -226,7 +226,7 @@ function lordCard(sim: Sim, ruler: Family) {
 function proposeCard(sim: Sim, ruler: Family) {
   const s = sim.s;
   let best: { key: PolicyKey; value: string; d: number } | null = null;
-  for (const key of ['tax', 'wages', 'prices', 'relief', 'inheritance'] as PolicyKey[]) {
+  for (const key of ['tax', 'wages', 'prices', 'toll', 'relief', 'inheritance'] as PolicyKey[]) {
     const cur = s.policies[key] as string;
     for (const value of Object.keys(LAWS[key])) {
       if (value === cur) continue;

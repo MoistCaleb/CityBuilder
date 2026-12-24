@@ -45,13 +45,14 @@ export const STAGES: StageDef[] = [
   },
   {
     id: 'village', label: 'Village', desc: 'Families with trades, a council, a voice.',
-    kinds: ['green', 'chapel', 'diggings', 'charcoal', 'bloomery', 'smithy'], laws: ['prices'],
+    kinds: ['green', 'chapel', 'diggings', 'charcoal', 'bloomery', 'smithy', 'market'], laws: ['prices', 'toll'],
     next: {
-      label: 'Become a town', why: 'A real town trades with the world, makes its own tools and keeps its festivals.',
+      label: 'Become a town', why: 'A real town holds a market, trades with the world, makes its own tools and keeps its festivals.',
       checks: (sim) => [
         { text: `35 people (${people(sim)})`, done: people(sim) >= 35, act: { kind: 'zone' } },
         { text: `Bring in 100 ◎ of silver from outside (${Math.floor(outsideSilver(sim))})`, done: outsideSilver(sim) >= 100, act: { kind: 'trade' } },
         { text: 'A smithy making tools', done: built(sim, 'smithy'), act: { kind: 'build', what: 'smithy' } },
+        { text: 'Hold a market day', done: !!sim.s.marketLast || !!sim.s.flags.firstMarket, act: { kind: 'build', what: 'market' } },
         { text: 'Keep a harvest festival', done: (sim.s.festival?.tradition ?? 0) > 0 || (sim.s.festival?.kept ?? 0) > 0, act: { kind: 'build', what: 'green' } },
       ],
     },
@@ -101,8 +102,8 @@ export function progressCheck(sim: Sim) {
 }
 
 const LABELS: Partial<Record<Kind, string>> = {
-  mill: 'mill', storehouse: 'storehouse', granary: 'granary', firepost: 'fire watch', cemetery: 'cemetery', healer: "healer's hut", shrine: 'shrine', green: 'festival green', chapel: 'chapel',
+  mill: 'mill', storehouse: 'storehouse', granary: 'granary', firepost: 'fire watch', cemetery: 'cemetery', healer: "healer's hut", shrine: 'shrine', green: 'festival green', market: 'market', chapel: 'chapel',
   diggings: 'iron diggings', charcoal: 'charcoal pile', bloomery: 'bloomery', smithy: 'smithy', silvermine: 'silver mine',
 };
 const labelOf = (k: Kind) => LABELS[k] ?? k;
-const LAW_TITLE: Partial<Record<PolicyKey, string>> = { tax: 'taxes', residence: 'marriage customs', inheritance: 'inheritance', prices: 'prices at the town store' };
+const LAW_TITLE: Partial<Record<PolicyKey, string>> = { tax: 'taxes', residence: 'marriage customs', inheritance: 'inheritance', prices: 'prices at the town store', toll: 'the market toll' };

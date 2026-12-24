@@ -11,7 +11,7 @@ import { glyphs, icon, kindIcon, TITLE_ART } from './icons';
 import { LEDGER_TABS, type LedgerTab, type LedgerView, ledgerBody, ledgerTitle } from './ledger';
 
 /** Short build-bar labels so a group fits in one row on the phone. */
-const SHORT: Partial<Record<Kind, string>> = { silvermine: 'Silver mine', field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer', green: 'Green', storehouse: 'Store', bakehouse: 'Bakehouse' };
+const SHORT: Partial<Record<Kind, string>> = { silvermine: 'Silver mine', field: 'Field', diggings: 'Diggings', charcoal: 'Charcoal', woodcutter: 'Woodcutter', healer: 'Healer', green: 'Green', market: 'Market', storehouse: 'Store', bakehouse: 'Bakehouse' };
 const $ = (id: string) => document.getElementById(id)!;
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 /** Quality word for a skill level: bread quality for baking, a rank for other trades. */

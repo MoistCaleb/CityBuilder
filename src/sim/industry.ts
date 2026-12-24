@@ -1,6 +1,7 @@
 // The tools chain: bog iron diggings → ore; charcoal pile: wood → charcoal; bloomery: ore + charcoal → iron;
 // smithy: iron + wood → tools. Every worker carries a tool that wears out; quality sets work speed.
 // (Owned by the tools-chain work. sim.ts calls these hooks.)
+import { noteMade } from './market';
 import { SHELF, carting, waitForCarter } from './carting';
 import { tally } from './production';
 import { orePace, richOf } from './geology';
@@ -153,6 +154,7 @@ export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | un
       b.inp.iron! -= FORGE.iron; b.inp.wood -= FORGE.wood;
       const q = sim.qualityOf(v.skills.smithing);
       (b.out.tools ??= [0, 0, 0])[q]++;
+      if (q > 0) noteMade(sim, v, q === 1 ? 'tool1' : 'tool2', 1);
       b.made++; tally(s, b, 'tools', 1);
       if (q > 0 && !s.flags[`firstTool${q}`]) {
         s.flags[`firstTool${q}`] = true;

@@ -8,8 +8,9 @@
 // Generic parts are in servicesParts.ts.
 import * as THREE from 'three';
 import { graveLocal, isNotableGrave } from '../../sim/services';
+import { MARKET_STALLS } from '../../sim/market';
 import type { Building } from '../../sim/types';
-import { SEASON_SECS } from '../../sim/data';
+import { DAYS_PER_SEASON, DAY_SECS, SEASON_SECS, WORK_START, WORK_END } from '../../sim/data';
 import { KIT, Kit, paint, rng, std, wash } from '../kit';
 import type { BView, MeshCtx } from '../town';
 import type { KitBuilders, KitUpdaters } from './registry';
@@ -519,9 +520,60 @@ function makeFirepost(b: Building, ctx: MeshCtx) {
   anim(ctx.view).bell = bell;
 }
 
+
+// ------------------------------------------------------------------ market (10 × 8)
+// A gravelled square round a stone market cross, ringed by six stall frames. On market day (the last day of each
+// season, in daylight) the stalls are dressed: striped awnings, trestles and goods; the rest of the season they stand bare.
+const STALL_GOODS = [0x8a5a2e, 0xc9a25a, 0x6d8a3a, 0xb04a32, 0x7a7a72, 0xd8c08a].map((c) => std(c, 1, true, 0.12));
+function makeMarket(b: Building, ctx: MeshCtx) {
+  const r = rng(b.id * 31 + 7), k = new Kit(), kd = new Kit();
+  k.box(SV.gravel, 9.8, 0.05, 7.8, 0, 0.025, 0);
+  // Kerb stones round the square, so it reads in snow; the way in to the south.
+  for (let i = 0; i < 28; i++) {
+    const side = i % 4, u = -1 + ((Math.floor(i / 4) + 0.5) / 7) * 2;
+    const [x, z] = side === 0 ? [u * 4.8, -3.85] : side === 1 ? [4.85, u * 3.8] : side === 2 ? [u * 4.8, 3.85] : [-4.85, u * 3.8];
+    if (side === 2 && Math.abs(x) < 1.2) continue;
+    k.box(KIT.stone, 0.4, 0.14, 0.3, x, 0.07, z, side % 2 ? Math.PI / 2 : 0);
+  }
+  // The market cross: three stepped courses, a tapering shaft and a cross head.
+  for (let i = 0; i < 3; i++) k.box(SV.lime, 1.9 - i * 0.5, 0.22, 1.9 - i * 0.5, 0.6, 0.11 + i * 0.22, 0.4, 0.785 * (i % 2) * 0);
+  k.cyl(SV.limeLight, 0.12, 0.17, 2.6, 0.6, 0.66 + 1.3, 0.4, 6);
+  k.box(SV.limeLight, 0.16, 0.7, 0.16, 0.6, 3.2, 0.4);
+  k.box(SV.limeLight, 0.6, 0.15, 0.16, 0.6, 3.25, 0.4);
+  // Stalls.
+  MARKET_STALLS.forEach(([x, z, ry], i) => {
+    const t = at(k, x, 0, z, ry), d = at(kd, x, 0, z, ry);
+    // The frame: four posts and a ridge, always there.
+    for (const sx of [-0.95, 0.95]) for (const sz of [-0.5, 0.5]) t.box(KIT.timber, 0.09, sz < 0 ? 2.15 : 1.85, 0.09, sx, sz < 0 ? 1.07 : 0.92, sz);
+    t.box(KIT.timber, 2.0, 0.08, 0.08, 0, 2.15, -0.5); t.box(KIT.timber, 2.0, 0.08, 0.08, 0, 1.85, 0.5);
+    // Off days: a bare trestle board leant against the back.
+    // Market day: the counter, a striped awning sloping to the front, and goods.
+    d.box(KIT.timberLight, 1.85, 0.07, 0.75, 0, 0.82, 0.1);
+    for (const sx of [-0.8, 0.8]) d.box(KIT.timber, 0.07, 0.8, 0.6, sx, 0.4, 0.1);
+    const a = SV.ribbons[i % 4], w = SV.canvas;
+    for (let s = 0; s < 6; s++) d.box(s % 2 ? w : a, 0.34, 0.03, 1.25, -0.85 + s * 0.34, 2.03, 0.02, 0, 0.24);
+    d.box(a, 2.04, 0.18, 0.02, 0, 1.78, 0.66); // the scalloped valance, simplified
+    const g = (j: number) => STALL_GOODS[(i * 2 + j + Math.floor(r() * 3)) % STALL_GOODS.length];
+    for (let j = 0; j < 3; j++) {
+      const gx = -0.55 + j * 0.55;
+      d.cyl(SV.skep, 0.2, 0.15, 0.14, gx, 0.92, 0.1, 7);
+      for (let q = 0; q < 4; q++) d.box(g(j), 0.1, 0.09, 0.1, gx + (r() - 0.5) * 0.2, 1.02, 0.1 + (r() - 0.5) * 0.2, r());
+    }
+    d.box(SV.sack, 0.38, 0.5, 0.32, -1.25, 0.25, -0.1, 0.3);
+    if (i % 2) k.barrel(x + Math.cos(ry) * 1.3, z - Math.sin(ry) * 1.3 - 0.2, 0.7);
+  });
+  // A pair of handcarts that bring the goods in.
+  const cart = at(kd, -3.6, 0, 2.6, 0.5);
+  cart.box(KIT.timberLight, 1.0, 0.25, 0.7, 0, 0.55, 0); cart.box(STALL_GOODS[1], 0.8, 0.2, 0.5, 0, 0.75, 0);
+  cart.beam(KIT.timber, [0.5, 0.5, -0.2], [1.3, 0.2, -0.2], 0.05); cart.beam(KIT.timber, [0.5, 0.5, 0.2], [1.3, 0.2, 0.2], 0.05);
+  finish(k, ctx);
+  anim(ctx.view).bloom = finish(kd, ctx); // the market-day dressing (shown by update.market)
+  void r;
+}
+
 export const build: KitBuilders = {
   well: makeWell, shrine: makeShrine, healer: makeHealer, cemetery: makeCemetery, chapel: makeChapel,
-  green: makeGreen, camp: makeCamp, firepost: makeFirepost,
+  green: makeGreen, camp: makeCamp, firepost: makeFirepost, market: makeMarket,
 };
 
 /** Candlelit glass glows as the light goes: read from the scene's sun (found once per scene). */
@@ -540,6 +592,12 @@ const bloomSeason = (view: BView, t: number) => { const a = anims.get(view); if 
 export const update: KitUpdaters = {
   shrine(_b, view, t) { glow(view); bloomSeason(view, t); },
   healer(_b, view, t) { bloomSeason(view, t); },
+  // Stalls dressed on market day: the last day of the season, dawn to dusk.
+  market(b, view, t) {
+    const a = anims.get(view); if (!a?.bloom) return;
+    const st = t % SEASON_SECS, dt = (t % DAY_SECS) / DAY_SECS;
+    a.bloom.visible = b.built >= 1 && st >= (DAYS_PER_SEASON - 1) * DAY_SECS && dt >= WORK_START - 0.03 && dt <= WORK_END + 0.03;
+  },
   cemetery(b, view) {
     const a = anims.get(view); if (!a?.graves) return;
     const n = b.graves?.length ?? 0;

@@ -25,7 +25,7 @@ const JOB_ICON: Record<WorkJob, string> = {
   gravedigger: 'cemetery', smith: 'smithy', smelter: 'bloomery', burner: 'charcoal', digger: 'diggings', miner: 'silvermine', carter: 'storehouse',
 };
 const LAW_TITLE: Record<PolicyKey, string> = {
-  wages: 'Wages', prices: 'Prices at the town store', tax: 'Taxes', relief: 'Families who cannot pay for food',
+  wages: 'Wages', prices: 'Prices at the town store', toll: 'Market toll', tax: 'Taxes', relief: 'Families who cannot pay for food',
   residence: 'Marriage: whose family?', inheritance: 'When a head of family dies',
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -164,7 +164,7 @@ function lawsHtml(s: UIState, lv: LedgerView) {
     <div class="bar${u.stage >= 2 ? ' bad' : ''}"><i style="width:${u.level}%"></i></div>
     <div class="govacts">${acts}</div>
     ${g.pending ? `<div class="note">The assembly is debating <b>${g.pending}</b>; it passes at the end of the season.</div>` : ''}
-    ${(['wages', 'prices', 'tax', 'relief', 'residence', 'inheritance'] as PolicyKey[]).map(group).join('')}
+    ${(['wages', 'prices', 'toll', 'tax', 'relief', 'residence', 'inheritance'] as PolicyKey[]).map(group).join('')}
     <div class="note">Tap a law to see what it does and who would welcome or resent it. ${changed ? 'The laws were changed this year; they can change again next year.' : 'Laws can change once a year.'}</div>`;
 }
 
@@ -189,6 +189,16 @@ export function yearAhead(s: UIState) {
     <div class="fcrow">${bars}</div>${verdict}
     <div class="dim" style="font-size:12.5px;margin-top:4px">Spring and summer pay everyone, farmers too; autumn and winter sell the harvest. A spring dip is normal: watch the lowest point.</div>
     ${levers ? `<div class="sec"><h3>What the laws would change</h3></div>${levers}<div class="dim" style="font-size:12.5px;margin-top:4px">Silver only. Lower wages and dearer bread leave families poorer (more poor relief, unrest); taxes fall on every household.</div>` : ''}`;
+}
+function marketBlock(s: UIState) {
+  const mk = s.market, L = mk.last;
+  if (!mk.built) return '';
+  const head = `<div class="sec"><h3>Market day</h3></div>`;
+  if (!L) return `${head}<div class="dim">The first market is ${mk.today ? 'today' : `in ${mk.nextIn} day${mk.nextIn === 1 ? '' : 's'}`}. Families will sell to each other; the town keeps ${Math.round(mk.toll * 100)}% as toll.</div>`;
+  return `${head}<div class="mrow"><span>Taken at the stalls <small>to the families who sold</small></span><b>${Math.round(L.sales)}</b></div>
+    <div class="mrow"><span>Toll to the treasury <small>Market toll law</small></span><b>${Math.round(L.toll)}</b></div>
+    ${L.stalls.slice(0, 4).map((x) => `<div class="mrow"><span>${x.name} <small>${x.goods}</small></span><b>${Math.round(x.take)}</b></div>`).join('')}
+    ${L.leftoverVeg >= 1 ? `<div class="dim" style="font-size:12.5px">${Math.round(L.leftoverVeg)} vegetables went unsold${L.storeBought >= 0.5 ? `; the store bought them cheap for ${Math.round(L.storeBought)} ◎` : ''}.</div>` : ''}`;
 }
 function moneyHtml(s: UIState) {
   const m = s.money;
@@ -217,6 +227,7 @@ function moneyHtml(s: UIState) {
     <div class="sec"><h3>Where the silver is</h3></div>
     <div class="mbar">${shares.map(([, x, c]) => `<span style="width:${pct(x)};background:${c}"></span>`).join('')}</div>
     ${shares.map(([l, x, c]) => `<div class="mrow"><span><span class="dot" style="background:${c}"></span>${l}</span><b>${Math.round(x)}</b></div>`).join('')}
+    ${marketBlock(s)}
     ${m.imports >= 0.5 ? `<div class="dim" style="margin-top:4px">Families spent ${Math.round(m.imports)} ◎ on goods from away last season: that silver has left town.</div>` : ''}
     <div class="note">You pay wages; families buy food and firewood from the town store. Silver leaks out on goods from away and with families who leave. Only <b>trade with Eastmere</b> and a <b>silver mine</b> bring new silver in.</div>`.replace(/◎/g, icon('silver', 'g'));
 }

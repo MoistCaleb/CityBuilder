@@ -131,6 +131,11 @@ export const LAWS = {
     high: { label: 'High hearth tax', desc: 'Fills the treasury; poor families feel it first.' },
     wealth: { label: 'Tithe on wealth', desc: 'Once a year each family gives a tenth of its silver above 20 ◎ a head. The rich pay and resent it; the poor pay nothing.' },
   },
+  toll: {
+    none: { label: 'No market toll', desc: 'Stallholders keep every penny: families who sell grow richer, the treasury gets nothing from the market.' },
+    low: { label: 'Low market toll', desc: 'The town takes a tenth of every stall sale.' },
+    high: { label: 'High market toll', desc: 'The town takes a quarter. Good for the treasury; the families who sell, often the richest, resent it.' },
+  },
   relief: {
     yes: { label: 'Poor relief', desc: 'Poor families are fed and get alms: 1.5 ◎ a head each season from the treasury.' },
     no: { label: 'No poor relief', desc: 'Saves the silver. Families who cannot pay go hungry.' },

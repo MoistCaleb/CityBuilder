@@ -5,6 +5,7 @@
 // Every payment goes through pay(), rounded to 0.1 ◎, and is booked in s.ledger from the treasury's side,
 // so the ledger always adds up to the change in the treasury.
 import { propertySeason } from './property';
+import { marketBuilt, marketDay, soldFine, soldVeg } from './market';
 import { financeSeason } from './finance';
 import { careSeason } from './care';
 import type { Sim } from './sim';
@@ -57,6 +58,8 @@ const PRICE_MIN = 0.5, PRICE_MAX = 3, PRICE_SMOOTH = 0.5; // share of last seaso
 const BREAD_RESERVE = [0, 4, 14];
 /** Market day: families spend this share of their silver above COMFORT_ABOVE per member on comforts. */
 const COMFORT_ABOVE = 15, COMFORT_SHARE = 0.1;
+/** With a market: household goods a family buys each market day, per member, if it holds more than HOUSEHOLD_ABOVE a head. */
+const HOUSEHOLD_PER_HEAD = 0.4, HOUSEHOLD_ABOVE = 3;
 /** Wealth tiers: silver per member. */
 export const TIER = { poor: 5, rich: 30 };
 const MOOD = { rich: 4, poor: -6, unpaid: -10, noFood: -5 };
@@ -205,12 +208,15 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
   for (const { f, vs } of fams) {
     const n = vs.length;
     /** Buy up to qty of a good at a unit price; returns how much the family gets. */
+    let lastPaid = 0;
     const buy = (qty: number, unit: number): number => {
+      lastPaid = 0;
       if (qty <= 0) return 0;
       if (!f) return qty; // nobody to bill (shouldn't happen)
       const cost = qty * unit;
-      if (f.purse >= cost - 0.05) { pay(sim, f, cost, 'food'); return qty; }
+      if (f.purse >= cost - 0.05) { lastPaid = pay(sim, f, cost, 'food'); return qty; }
       const paid = pay(sim, f, Math.max(0, f.purse), 'food');
+      lastPaid = paid;
       if (relief) { relieve(sim, cost - paid, 'food'); helped.set(f.id, (helped.get(f.id) ?? 0) + cost - paid); return qty; }
       // No relief: the store sells on credit, down to a limit; the debt is repaid from wages (the purse goes negative).
       const room = Math.max(0, f.purse + DEBT_PER_HEAD * n);
@@ -230,6 +236,7 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
       let need = v.age < LIFE.adult ? EAT.child : EAT.adult;
       // Vegetables for variety, then bread (finest the family can afford while keeping a reserve), then more vegetables.
       const vg = buy(Math.min(need * EAT.vegShare, st.veg), vegPrice);
+      soldVeg(sim, vg, lastPaid); // with a market, the growers are paid
       st.veg -= vg; need -= vg; vegEaten += vg;
       const order: number[] = [];
       for (let q = 2; q >= 0; q--) if (f && st.bread[q] >= 1 && f.purse - need * price[q] >= BREAD_RESERVE[q] * n) order.push(q);
@@ -238,10 +245,11 @@ export function eatSeason(sim: Sim, people: Villager[]): EatResult {
         if (need <= 0.01) break;
         const want = Math.min(need, st.bread[q]);
         const got = buy(want, price[q]);
+        if (q > 0) soldFine(sim, q === 1 ? 'bread1' : 'bread2', got, lastPaid, price[0] / price[q]); // the bakers' families take the premium
         st.bread[q] -= got; need -= got; breadEaten += got; qualityPts += got * [0, 8, 15][q];
         if (got < want - 0.01) break; // out of silver
       }
-      if (need > 0.01) { const got = buy(Math.min(need, st.veg), vegPrice); st.veg -= got; need -= got; vegEaten += got; }
+      if (need > 0.01) { const got = buy(Math.min(need, st.veg), vegPrice); soldVeg(sim, got, lastPaid); st.veg -= got; need -= got; vegEaten += got; }
       if (need > 0.01) hungry.add(v.id);
     }
   }
@@ -335,24 +343,33 @@ export function economySeason(sim: Sim, winterWood: number) {
   const offered = s.families.reduce((a, f) => a + Math.max(0, f.garden) * s.prices.veg, 0);
   const budget = Math.max(0, s.treasury - wagesDue(sim) * MARKET_RESERVE);
   const part = offered > 0 ? Math.min(1, budget / offered) : 1;
-  for (const f of s.families) {
-    if (f.garden > 0) pay(sim, f, -f.garden * s.prices.veg * part, 'market');
-    f.garden = 0;
-  }
+  const market = marketBuilt(sim);
+  if (!market) for (const f of s.families) if (f.garden > 0) pay(sim, f, -f.garden * s.prices.veg * part, 'market');
   // ...and families with silver to spare buy comforts at the stalls (ale, cloth, candles, a new pot): a share of what
   // they hold above COMFORT_ABOVE per member. The town's own stalls take part of it (to the treasury); the rest buys
   // goods brought in from away (salt, cloth, spice), and that silver leaves town. Only trade and the mine bring it back.
+  const spendBy = new Map<number, number>();
   for (const f of s.families) {
     const n = members(sim, f).length;
     const spare = f.purse - COMFORT_ABOVE * n;
-    if (!n || spare <= 1) continue;
-    const spend = spare * COMFORT_SHARE;
+    // With a market, every family also buys a few household goods (pots, cloth, candles) when it can afford them.
+    const household = market ? Math.min(HOUSEHOLD_PER_HEAD * n, Math.max(0, f.purse - HOUSEHOLD_ABOVE * n)) : 0;
+    const comfort = spare > 1 ? spare * COMFORT_SHARE : 0;
+    if (!n || household + comfort <= 0.05) continue;
+    spendBy.set(f.id, household + comfort);
+  }
+  // With a market, families buy home wares at each other's stalls first; what's left buys goods from away as before.
+  const rest = market ? marketDay(sim, spendBy, budget, notes) : spendBy;
+  for (const f of s.families) f.garden = 0;
+  for (const [id, spend] of rest) {
+    const f = s.families.find((x) => x.id === id);
+    if (!f || spend <= 0.05) continue;
     pay(sim, f, spend * (1 - IMPORT_SHARE), 'market');
-    const away = r1(spend * IMPORT_SHARE);
+    const away = r1(Math.min(spend * IMPORT_SHARE, Math.max(0, f.purse)));
     f.purse = r1(f.purse - away); f.spent = r1(f.spent + away);
     s.flags.importsSeason = r1(num(s, 'importsSeason') + away);
   }
-  if (part < 0.95 && offered > 5) notes.push(part < 0.05 ? 'The treasury had no silver to spare on market day.' : `The treasury could buy only ${Math.round(part * 100)}% of the garden vegetables on market day.`);
+  if (!market && part < 0.95 && offered > 5) notes.push(part < 0.05 ? 'The treasury had no silver to spare on market day.' : `The treasury could buy only ${Math.round(part * 100)}% of the garden vegetables on market day.`);
 
   // A family line that has ended (nobody left in town, nobody who left with the silver): its silver passes to the town.
   for (const f of s.families) {
@@ -540,6 +557,7 @@ export function onToolTaken(sim: Sim, v: Villager, q: 0 | 1 | 2) {
   const price = s.prices[(['tool0', 'tool1', 'tool2'] as const)[q]] * storePrice(sim);
   const before = f.spent;
   const paid = pay(sim, f, price, 'tools');
+  if (q > 0) soldFine(sim, q === 1 ? 'tool1' : 'tool2', 1, paid, s.prices.tool0 / s.prices[(['tool0', 'tool1', 'tool2'] as const)[q]]);
   // f.spent is reset when the season's books open; carry this season's tool spending over to then.
   f.spent = before;
   s.flags[`toolSpent${f.id}`] = r1(num(s, `toolSpent${f.id}`) + paid);

@@ -51,16 +51,17 @@ export const DEFS: Record<Kind, Def> = {
   chapel: { label: 'Chapel', w: 6, d: 8, cost: 40, work: 60, slots: 1, desc: 'A priest holds services and visits the faithful: the whole town is comforted, the devout most of all. The town takes pride in it (✦), and the priest blesses festivals.' },
   granary: { label: 'Granary', w: 5, d: 5, cost: 20, work: 25, slots: 0, desc: 'A raised, dry store for food: keeps 150 bread, vegetables, flour and grain from spoiling (to a quarter of the usual rate). No workers.' },
   firepost: { label: 'Fire watch', w: 4, d: 3, cost: 10, work: 15, slots: 0, desc: 'Buckets, hooks, ladders and a bell. Fires within 55 m are fought far faster, by people from twice as far away. Needs a well near the houses to draw water.' },
+  market: { label: 'Market', w: 10, d: 8, cost: 12, work: 20, slots: 0, desc: 'Stalls round a market cross. On the last day of each season families sell to each other: vegetables, fine bread and good tools from their makers, home wares. The town takes a toll. Without it, the treasury buys the garden produce.' },
   green: { label: 'Festival green', w: 8, d: 8, cost: 8, work: 10, slots: 0, desc: 'Where the town holds its harvest festival each autumn. Each year it is kept, the tradition means more.' },
   camp: { label: 'Camp', w: 8, d: 6, cost: 0, work: 1, slots: 0, desc: 'The cart and tents the families came with. Goods are kept here; families sleep here until they have houses. Tents are cold and crowded in winter.' },
   healer: { label: "Healer's hut", w: 4, d: 4, cost: 15, work: 25, slots: 1, desc: 'A healer cares for the sick and helps at births for houses within 40 m. A skilled healer saves more lives.' },
 };
 
 /** What the player can place. Houses aren't here: families build them in housing zones (housing.ts). */
-export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost'];
+export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost', 'market'];
 /** Build menu groups. */
 export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
-  { label: 'Food & stores', kinds: ['field', 'mill', 'bakehouse', 'storehouse', 'granary'] },
+  { label: 'Food & stores', kinds: ['field', 'mill', 'bakehouse', 'storehouse', 'granary', 'market'] },
   { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
   { label: 'Services', kinds: ['well', 'firepost', 'cemetery', 'healer', 'shrine', 'chapel', 'green'] },
 ];

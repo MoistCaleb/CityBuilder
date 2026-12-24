@@ -10,6 +10,7 @@ export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'wo
   | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' | 'silvermine' // tools chain and silver (src/sim/industry.ts)
   | 'well' | 'cemetery' | 'healer' // services (src/sim/services.ts)
   | 'shrine' | 'chapel' | 'green' // faith and festivals (src/sim/faith.ts)
+  | 'market' // market day: families' stalls (src/sim/market.ts)
   | 'granary' | 'firepost' // food keeping and fire (granary: sim.ts spoilage; firepost: src/sim/fire.ts)
   | 'camp'; // where the settlers live and keep their goods until houses and a storehouse go up
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
@@ -75,11 +76,12 @@ export interface Policies {
   inheritance: 'seniority' | 'eldestChild' | 'eldestSon'; // who becomes head of a family (and keeps the family house)
   wages: 'low' | 'fair' | 'generous'; // what the treasury pays workers each season (economy.ts)
   prices: 'cheap' | 'fair' | 'dear'; // what the town's store charges families for food, firewood and tools (economy.ts)
+  toll?: 'none' | 'low' | 'high'; // the town's cut of every stall sale on market day (market.ts)
   tax: 'none' | 'low' | 'high' | 'wealth'; // hearth tax per household per year, or a tithe on wealth
   relief: 'yes' | 'no'; // the treasury buys food for families who can't pay
   changedYear: number; // laws can change once a year
 }
-export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'prices' | 'tax' | 'relief';
+export type PolicyKey = 'residence' | 'inheritance' | 'wages' | 'prices' | 'tax' | 'relief' | 'toll';
 
 // ------------------------------------------------------------------ money (GAME_DESIGN 11.10.3)
 /** Goods with a market price, in silver (◎) per unit. bread0..2 = crude/fine/masterwork; tool0..2 likewise. */
@@ -270,6 +272,19 @@ export interface SeasonStats {
   alert?: boolean; // something went wrong this season: skip-ahead stops on its summary
 }
 
+/** Market day's books for the season (market.ts): who made fine things, home wares on hand, what each stall took. */
+export interface MarketState {
+  made: Partial<Record<'bread1' | 'bread2' | 'tool1' | 'tool2', Record<number, number>>>;
+  wares: Record<number, number>;
+  sold: Record<number, { take: number; goods: Record<string, number> }>;
+  veg?: Record<number, number>;
+  tollFood?: number;
+}
+export interface MarketReport {
+  season: number; stalls: { fam: number; name: string; goods: string; take: number }[]; sales: number; toll: number;
+  waresPrice: number; waresOffered: number; waresSold: number; leftoverVeg: number; storeBought: number;
+}
+
 export interface SimState {
   version: 5;
   t: number;
@@ -293,6 +308,8 @@ export interface SimState {
   wear?: string; // desire-path wear grid: 'r1:' + base64 of the N*N wear bytes, zero runs coded (paths.ts)
   stage?: number; // 0 camp, 1 hamlet, 2 village, 3 town (progress.ts); old saves: 3
   lastSummary?: Card; // the last routine season summary (shown on request, doesn't stop the game)
+  market?: MarketState;
+  marketLast?: MarketReport;
   festival?: { tradition: number; mood: number; kept: number; until?: number }; // until: game time the town is gathered on the green // harvest festival: years kept running, mood glow (faith.ts)
   loans?: Loan[]; // debts between families (finance.ts)
   asks?: FamilyAsk[]; // promises the town made to families (ambitions.ts)
@@ -416,6 +433,7 @@ export interface UIState {
   stage: { n: number; label: string; locked: Partial<Record<Kind, string>>; lawsLocked: Partial<Record<PolicyKey, string>>; tithe: boolean; politics: boolean }; // a new game: waiting for the player to choose where the camp goes
   lastSummary: Card | null;
   fires: { b: number; heat: number }[]; // what is burning, heat 0..1 (1: burned down)
+  market: { last: MarketReport | null; toll: number; built: boolean; nextIn: number; today: boolean; ready: { name: string; goods: string }[] };
   faith: { priest: string | null; festivalYears: number; festivalMood: number; devout: number };
   mood: number;
   villagers: VillagerView[];

@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { marketMorning, marketView, noteGarden, noteMade, planMarket } from './market';
 import { keepList, noteDay, woodShort } from './staffing';
 import { chopTree, growStands, pickTree, treeWorkSpot } from './woodland';
 import { CART_MAX, SHELF, carterPlaces, carterPut, carting, delivered, hasWorkshops, planCarter, timeUse, waitForCarter } from './carting';
@@ -75,7 +76,7 @@ export class Sim {
       chronicle: [], east: { opinion: 40, request: null, married: null },
       flags: { gardenWork: 0 }, bonus: { tools: false, seed: false }, stats: emptyStats(),
       totals: { baked: [0, 0, 0], births: 0, deaths: 0 }, cards: [], brenDeathT: 0, pins: [],
-      policies: { residence: 'husband', inheritance: 'seniority', wages: 'fair', prices: 'fair', tax: 'low', relief: 'yes', changedYear: 0 }, burials: [], jobOrder: [...DEFAULT_JOB_ORDER],
+      policies: { residence: 'husband', inheritance: 'seniority', wages: 'fair', prices: 'fair', tax: 'low', relief: 'yes', toll: 'low', changedYear: 0 }, burials: [], jobOrder: [...DEFAULT_JOB_ORDER],
       treasury: 0, prices: {} as SimState['prices'], ledger: { wages: 0, food: 0, firewood: 0, tools: 0, tax: 0, relief: 0, market: 0, trade: 0, mined: 0 }, unpaid: 0,
       trade: { orders: [], traderId: null, nextTrip: 0, log: [] },
     };
@@ -143,6 +144,7 @@ export class Sim {
     if (s.version !== 5) throw new Error('old save');
     if (!Array.isArray(s.jobOrder)) s.jobOrder = [...DEFAULT_JOB_ORDER];
     s.policies.prices ??= 'fair';
+    s.policies.toll ??= 'low';
     s.stage ??= STAGES.length - 1; // saves from before progression keep everything
     s.cards = s.cards.filter((c) => c.kind !== 'end'); // the old year-5 prototype card: the game no longer stops there
     s.flags.endless = true;
@@ -285,7 +287,7 @@ export class Sim {
     }
     // Each morning, people move to where work is needed (the Work list and idle workplaces).
     const day = Math.floor(s.t / DAY_SECS);
-    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
+    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
@@ -393,6 +395,7 @@ export class Sim {
         return;
       }
     }
+    if (planMarket(this, v)) return; // market day: stalls and shoppers
     if (fetchTool(this, v)) return;
     const b = this.bById(v.jobB);
     switch (v.job) {
@@ -511,6 +514,7 @@ export class Sim {
           if (b.inp.flour < BAKE.flour || b.inp.wood < BAKE.wood) return;
           b.inp.flour -= BAKE.flour; b.inp.wood -= BAKE.wood;
           const q = this.qualityOf(v.skills.baking);
+          if (q > 0) noteMade(this, v, q === 1 ? 'bread1' : 'bread2', BAKE.out);
           b.out.bread[q] += BAKE.out; s.stats.baked[q] += BAKE.out; s.totals.baked[q] += BAKE.out; b.made += BAKE.out; tally(s, b, 'bread', BAKE.out);
         } else {
           const r = b.kind === 'house' || b.kind === 'camp' ? QUERN : MILL;
@@ -550,6 +554,7 @@ export class Sim {
         s.flags.gardenWork = (s.flags.gardenWork as number) + 6;
         const fam = s.families.find((f) => f.id === v.familyId);
         if (fam) fam.garden += 6 / 25; // the family's own vegetables, sold on market day
+        noteGarden(this, v); // and home wares from their craft
         break;
       }
         break;
@@ -1467,7 +1472,7 @@ export class Sim {
       stage: {
         n: stage(this), label: STAGES[stage(this)].label,
         locked: Object.fromEntries(BUILDABLE.filter((k) => !kindUnlocked(this, k)).map((k) => [k, STAGES[unlockStage(k)].label])),
-        lawsLocked: Object.fromEntries((['wages', 'prices', 'tax', 'relief', 'residence', 'inheritance'] as PolicyKey[]).filter((k) => !lawUnlocked(this, k)).map((k) => [k, STAGES[lawStage(k)].label])),
+        lawsLocked: Object.fromEntries((['wages', 'prices', 'toll', 'tax', 'relief', 'residence', 'inheritance'] as PolicyKey[]).filter((k) => !lawUnlocked(this, k)).map((k) => [k, STAGES[lawStage(k)].label])),
         tithe: stage(this) >= WEALTH_TITHE_STAGE, politics: stage(this) >= POLITICS_STAGE,
       },
       money: moneyView(this), forecast: forecastYear(this),
@@ -1478,6 +1483,7 @@ export class Sim {
       steward: s.flags.settled === false
         ? { issues: [], aim: { text: 'Choose where to settle', why: 'Near the road, with woods for timber and open ground for fields. Move the map and tap Settle here.', progress: 0, n: 1, of: 1 } }
         : (() => { const w = this.workRows(); return { issues: stewardIssues(this, w), aim: stewardAim(this) }; })(),
+      market: marketView(this),
       faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,
