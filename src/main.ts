@@ -1,20 +1,31 @@
 // Main thread: draws the town, handles touch input and the UI. The simulation runs in a worker.
 import * as THREE from 'three';
-import { DAY_SECS, DEFS, MAP_HALF, SEASON_SECS, START_ROADS, ROT_STEP, feetOverlap, front, footprint, insideFoot, isQuarter, snapRot, sunT } from './sim/data';
+import '@fontsource/im-fell-english/latin-400.css';
+import '@fontsource/im-fell-english/latin-400-italic.css';
+import '@fontsource/alegreya-sans/latin-400.css';
+import '@fontsource/alegreya-sans/latin-500.css';
+import '@fontsource/alegreya-sans/latin-700.css';
+import { DAY_SECS, DEFS, MAP_HALF, SEASON_SECS, START_ROADS, ROT_STEP, feetOverlap, footprint, insideFoot, isQuarter, snapRot, sunT, toLocalAt, toWorldAt } from './sim/data';
 import { segDist } from './sim/grid';
 import type { FromSim, Kind, ToSim, UIState } from './sim/types';
 import { createWorld } from './render/world';
 import { TownView } from './render/town';
+import { ZonesView, type ZoneRect } from './render/zones';
 import { UI } from './ui/ui';
 
 const SAVE_KEY = 'citybuilder-proto-5';
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
+// Home Screen app: the status pill floats over the top-right corner, so the UI keeps clear of it (?pill forces it for testing).
+const standalone = (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia('(display-mode: standalone)').matches || location.search.includes('pill');
+document.documentElement.classList.toggle('standalone', standalone);
 
 // Keep trees off the road east (buildings clear their own ground as they appear).
 const avoid = (x: number, z: number) =>
   START_ROADS.slice(0, 1).some((r) => { for (let i = 0; i + 3 < r.length; i += 2) if (segDist(x, z, r[i], r[i + 1], r[i + 2], r[i + 3]) < 3) return true; return false; });
 const world = createWorld(canvas, avoid);
 const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
+const zones = new ZonesView(world.scene);
+const TOUCHES = { ...world.controls.touches }, MOUSE = { ...world.controls.mouseButtons };
 
 const worker = new Worker(new URL('./sim/worker.ts', import.meta.url), { type: 'module' });
 const send = (m: ToSim) => worker.postMessage(m);
@@ -25,17 +36,25 @@ let speed = 1;
 let cardOpen = false;
 
 // ------------------------------------------------------------------ input modes
-type Mode = { kind: 'none' } | { kind: 'place'; what: Kind; rot: number; x: number; z: number; ok: boolean } | { kind: 'road'; pts: number[] | null };
+/** Zone tool drag: drawing a new rectangle or a corner (from a fixed anchor), or moving it. */
+type ZoneDrag = { kind: 'anchor'; ax: number; az: number } | { kind: 'move'; ox: number; oz: number };
+type Mode = { kind: 'none' }
+  | { kind: 'place'; what: Kind; rot: number; x: number; z: number; ok: boolean }
+  | { kind: 'zone'; rot: number; draft: ZoneRect | null; drag: ZoneDrag | null };
 let mode: Mode = { kind: 'none' };
+const ZONE_MIN = 6, ZONE_MAX = 60;
 
 const ui = new UI({
   speed: (v) => { speed = v; send({ type: 'speed', value: v }); },
   skip: () => send({ type: 'skip', on: !state?.skipping }),
   build: (k) => {
-    if (k === 'road') { mode = { kind: 'road', pts: null }; world.controls.enabled = false; ui.setMode('road'); }
-    else { mode = { kind: 'place', what: k, rot: 0, x: 0, z: 0, ok: false }; ui.setMode('place', `${DEFS[k].label}: move the map to position it.`); }
     closeInfo();
+    if (mode.kind === 'zone') endMode();
+    mode = { kind: 'place', what: k, rot: 0, x: 0, z: 0, ok: false };
+    ui.setMode('place', { what: k });
   },
+  zone: () => startZone(),
+  unzone: (id) => send({ type: 'unzone', id }),
   decide: (card, option) => {
     send({ type: 'decide', card, option });
     if (card === 'end' && option === 'new') localStorage.removeItem(SAVE_KEY);
@@ -45,14 +64,28 @@ const ui = new UI({
   follow: (id) => { ui.following = id; ui.render(); },
   closeInfo: () => closeInfo(),
   placeConfirm: () => {
+    if (mode.kind === 'zone') {
+      const r = mode.draft;
+      if (!r || !zoneOk(r)) { ui.toast(`Mark at least ${ZONE_MIN} × ${ZONE_MIN} m of open land.`); return; }
+      send({ type: 'zone', x: r.x, z: r.z, w: r.w, d: r.d, rot: r.rot });
+      endMode();
+      return;
+    }
     if (mode.kind !== 'place') return;
-    if (!mode.ok) { ui.toast("Can't build there."); return; }
+    if (!mode.ok) { ui.toast(state && state.stock.wood < DEFS[mode.what].cost ? 'Not enough wood.' : "Can't build there: something is in the way."); return; }
     send({ type: 'place', kind: mode.what, x: mode.x, z: mode.z, rot: mode.rot });
     endMode();
   },
-  placeRotate: (dir) => { if (mode.kind === 'place') { mode.rot = snapRot(mode.rot + dir * ROT_STEP); ui.setRotLabel(Math.round(mode.rot * 90) % 360); } },
+  placeRotate: (dir) => {
+    if (mode.kind === 'place') { mode.rot = snapRot(mode.rot + dir * ROT_STEP); ui.setRotLabel(Math.round(mode.rot * 90) % 360); }
+    else if (mode.kind === 'zone') {
+      mode.rot = snapRot(mode.rot + dir * ROT_STEP);
+      if (mode.draft) mode.draft.rot = mode.rot;
+      ui.setRotLabel(Math.round(mode.rot * 90) % 360);
+      showDraft();
+    }
+  },
   modeCancel: () => { if (!state?.settling) endMode(); },
-  roadUndo: () => send({ type: 'undoRoad' }),
   newGame: () => { localStorage.removeItem(SAVE_KEY); startGame(null); },
   continueGame: () => startGame(localStorage.getItem(SAVE_KEY)),
   pin: (id) => send({ type: 'pin', id }),
@@ -74,16 +107,78 @@ const ui = new UI({
 
 function endMode() {
   mode = { kind: 'none' };
-  ui.roadErase = false;
-  world.controls.enabled = true;
+  world.controls.touches = { ...TOUCHES };
+  world.controls.mouseButtons = { ...MOUSE };
   town.showGhost(null);
-  town.showRoadPreview(null);
+  zones.setDraft(null);
   ui.setMode('none');
 }
 function closeInfo() {
   ui.following = null;
   town.selected = null;
+  zones.selected = null;
+  if (state) zones.sync(state.zones, state.housing);
   ui.selectVillager(null);
+}
+
+/** The zone tool: one finger draws, resizes or moves the rectangle; two fingers still move the map. */
+function startZone() {
+  closeInfo();
+  if (mode.kind !== 'none') endMode();
+  const g = groundAt(window.innerWidth / 2, window.innerHeight / 2);
+  const draft = g ? { x: Math.round(g.x), z: Math.round(g.z), w: 16, d: 12, rot: 0 } : null;
+  mode = { kind: 'zone', rot: 0, draft, drag: null };
+  world.controls.touches = { ONE: -1 as unknown as THREE.TOUCH, TWO: THREE.TOUCH.DOLLY_PAN };
+  world.controls.mouseButtons = { ...MOUSE, LEFT: -1 as unknown as THREE.MOUSE };
+  ui.setMode('zone');
+  showDraft();
+}
+function zoneOk(r: ZoneRect) {
+  if (r.w < ZONE_MIN || r.d < ZONE_MIN) return false;
+  const a = (r.rot * Math.PI) / 2, c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+  const hw = (r.w * c + r.d * s) / 2, hd = (r.w * s + r.d * c) / 2;
+  return Math.abs(r.x) + hw < MAP_HALF - 2 && Math.abs(r.z) + hd < MAP_HALF - 2;
+}
+function showDraft() {
+  if (mode.kind !== 'zone') return;
+  const r = mode.draft, ok = !!r && zoneOk(r);
+  zones.setDraft(r, ok);
+  ui.setZoneDraft(r?.w ?? 0, r?.d ?? 0, ok, r && !ok ? (r.w < ZONE_MIN || r.d < ZONE_MIN ? 'Too small' : 'Too close to the edge of the map') : '');
+}
+/** A rectangle with one corner fixed at the anchor and the opposite corner at p, in the zone's turned frame. */
+function rectFrom(ax: number, az: number, px: number, pz: number, rot: number): ZoneRect {
+  const [lx, lz] = toLocalAt(ax, az, rot, px, pz);
+  const w = Math.min(ZONE_MAX, Math.round(Math.abs(lx))), d = Math.min(ZONE_MAX, Math.round(Math.abs(lz)));
+  const [x, z] = toWorldAt(ax, az, rot, (Math.sign(lx) || 1) * w / 2, (Math.sign(lz) || 1) * d / 2);
+  return { x, z, w, d, rot };
+}
+function zoneDown(cx: number, cy: number) {
+  if (mode.kind !== 'zone') return;
+  const p = groundAt(cx, cy);
+  if (!p) return;
+  const r = mode.draft;
+  if (r) {
+    const [lx, lz] = toLocalAt(r.x, r.z, r.rot, p.x, p.z);
+    const reach = Math.max(1.8, world.camera.position.distanceTo(world.controls.target) * 0.045); // about a finger's width
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      if (Math.hypot(lx - (sx * r.w) / 2, lz - (sz * r.d) / 2) < reach) {
+        const [ax, az] = toWorldAt(r.x, r.z, r.rot, (-sx * r.w) / 2, (-sz * r.d) / 2);
+        mode.drag = { kind: 'anchor', ax, az };
+        return;
+      }
+    }
+    if (Math.abs(lx) <= r.w / 2 && Math.abs(lz) <= r.d / 2) { mode.drag = { kind: 'move', ox: p.x - r.x, oz: p.z - r.z }; return; }
+  }
+  mode.drag = { kind: 'anchor', ax: Math.round(p.x), az: Math.round(p.z) };
+}
+function zoneMove(cx: number, cy: number) {
+  if (mode.kind !== 'zone' || !mode.drag) return;
+  const p = groundAt(cx, cy);
+  if (!p) return;
+  const dg = mode.drag;
+  if (dg.kind === 'move' && mode.draft) { mode.draft.x = Math.round((p.x - dg.ox) * 2) / 2; mode.draft.z = Math.round((p.z - dg.oz) * 2) / 2; }
+  else if (dg.kind === 'anchor') mode.draft = rectFrom(dg.ax, dg.az, p.x, p.z, mode.rot);
+  showDraft();
 }
 
 function startGame(save: string | null) {
@@ -107,11 +202,13 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       town.setVillagerFamilies(state.villagers);
       town.syncBuildings(state.buildings, state.families, state.t);
       town.syncRoads(state.roads);
+      zones.selected = ui.selZone;
+      zones.sync(state.zones ?? [], state.housing);
       ui.render(state);
       // A new game: once the intro is read, the player places the camp.
       if (state.settling && !cardOpen && mode.kind === 'none') {
         mode = { kind: 'place', what: 'camp', rot: 0, x: 0, z: 0, ok: false };
-        ui.setMode('place', 'Choose where the families settle: move the map, then tap Settle here.', true);
+        ui.setMode('place', { what: 'camp', settle: true });
       } else if (!state.settling && mode.kind === 'place' && mode.what === 'camp') endMode();
       break;
     case 'card':
@@ -145,34 +242,17 @@ let pointers = 0;
 canvas.addEventListener('pointerdown', (e) => {
   pointers++;
   down = pointers === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId } : null;
-  if (mode.kind === 'road' && pointers === 1) {
-    const p = groundAt(e.clientX, e.clientY);
-    if (p && ui.roadErase) { send({ type: 'eraseRoad', x: p.x, z: p.z }); return; }
-    if (p) mode.pts = [...snapRoad(p.x, p.z)];
+  if (mode.kind === 'zone') {
+    if (pointers === 1) zoneDown(e.clientX, e.clientY);
+    else mode.drag = null; // a second finger: the map moves instead
   }
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (mode.kind === 'road' && mode.pts && pointers === 1) {
-    const p = groundAt(e.clientX, e.clientY);
-    if (!p) return;
-    const n = mode.pts.length;
-    if (Math.hypot(p.x - mode.pts[n - 2], p.z - mode.pts[n - 1]) >= 1.5) {
-      mode.pts.push(clampMap(p.x), clampMap(p.z));
-      town.showRoadPreview(mode.pts);
-    }
-  }
+  if (mode.kind === 'zone' && pointers === 1) zoneMove(e.clientX, e.clientY);
 });
 const endPointer = (e: PointerEvent) => {
   pointers = Math.max(0, pointers - 1);
-  if (mode.kind === 'road' && mode.pts) {
-    if (mode.pts.length >= 4) {
-      const n = mode.pts.length, [ex, ez] = snapRoad(mode.pts[n - 2], mode.pts[n - 1]);
-      mode.pts[n - 2] = ex; mode.pts[n - 1] = ez;
-      send({ type: 'road', pts: simplify(mode.pts) });
-    }
-    mode.pts = null;
-    town.showRoadPreview(null);
-  }
+  if (mode.kind === 'zone') mode.drag = null;
   if (down && down.id === e.pointerId && mode.kind === 'none') {
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     if (moved < 10 && performance.now() - down.t < 450) pick(e.clientX, e.clientY);
@@ -198,51 +278,11 @@ function pick(cx: number, cy: number) {
   const g = groundAt(cx, cy);
   if (g) {
     const b = state.buildings.find((b) => insideFoot(b.kind, b.x, b.z, b.rot, g.x, g.z, 0.5));
-    if (b) { town.selected = null; ui.following = null; ui.selectBuilding(b.id); return; }
+    if (b) { town.selected = null; ui.following = null; zones.selected = null; ui.selectBuilding(b.id); return; }
+    const z = (state.zones ?? []).find((z) => { const [lx, lz] = toLocalAt(z.x, z.z, z.rot, g.x, g.z); return Math.abs(lx) <= z.w / 2 && Math.abs(lz) <= z.d / 2; });
+    if (z) { town.selected = null; ui.following = null; ui.selectZone(z.id); zones.selected = z.id; zones.sync(state.zones, state.housing); return; }
   }
   closeInfo();
-}
-
-/** Road ends join what's already there: an existing road (its end or the nearest point along it), or a building's door. */
-function snapRoad(x: number, z: number): [number, number] {
-  if (!state) return [x, z];
-  let best: [number, number] = [x, z], bd = 3;
-  for (const r of state.roads) {
-    const p = r.pts;
-    for (let i = 0; i + 1 < p.length; i += 2) { // vertices first: ends and bends are the natural joints
-      const d = Math.hypot(p[i] - x, p[i + 1] - z);
-      if (d < bd) { bd = d; best = [p[i], p[i + 1]]; }
-    }
-  }
-  if (bd < 3) return best;
-  for (const r of state.roads) {
-    const p = r.pts;
-    for (let i = 0; i + 3 < p.length; i += 2) {
-      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz;
-      const t = l2 ? Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l2)) : 0;
-      const qx = p[i] + t * dx, qz = p[i + 1] + t * dz, d = Math.hypot(qx - x, qz - z);
-      if (d < bd) { bd = d; best = [qx, qz]; }
-    }
-  }
-  if (bd < 3) return best;
-  bd = 3.5;
-  for (const b of state.buildings) {
-    if (b.kind === 'field') continue;
-    const [fx, fz] = front(b.rot), dd = DEFS[b.kind].d / 2 + 1;
-    const dx = b.x + fx * dd, dz = b.z + fz * dd, d = Math.hypot(dx - x, dz - z);
-    if (d < bd) { bd = d; best = [dx, dz]; }
-  }
-  return best;
-}
-
-function clampMap(v: number) { return Math.max(-MAP_HALF + 2, Math.min(MAP_HALF - 2, v)); }
-function simplify(pts: number[]) {
-  const out = [pts[0], pts[1]];
-  for (let i = 2; i + 1 < pts.length; i += 2) {
-    const n = out.length;
-    if (Math.hypot(pts[i] - out[n - 2], pts[i + 1] - out[n - 1]) >= 3 || i + 2 >= pts.length) out.push(pts[i], pts[i + 1]);
-  }
-  return out;
 }
 
 function placementOk(kind: Kind, x: number, z: number, rot: number) {
@@ -313,4 +353,4 @@ const saved = localStorage.getItem(SAVE_KEY);
 ui.title(saved ? (JSON.parse(saved) as { label: string }).label : null);
 
 // Test hook: lets automated playtests find villagers on screen.
-if (location.hash === '#debug') Object.assign(window, { __dbg: { town, world, ui, send } });
+if (location.hash === '#debug') Object.assign(window, { __dbg: { town, world, ui, send, zones } });

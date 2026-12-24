@@ -11,7 +11,7 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
   switch (b.kind) {
     case 'house':
       if (b.water === undefined) break;
-      lines.push(b.water ? 'Water: from the well' : '<span style="color:var(--bad)">No well nearby</span> <span class="dim">— they drink from the stream</span>');
+      lines.push(b.water ? 'Water: from the well' : '<span class="bad">No well nearby</span> <span class="dim">— they drink from the stream</span>');
       break;
     case 'well': {
       if (b.built < 1) break;
@@ -22,9 +22,9 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
     case 'cemetery': {
       const graves = b.graves ?? [];
       const cap = graveCapacity(b);
-      lines.push(`Graves: <b>${graves.length}</b> / ${cap}${graves.length >= cap ? ' <span style="color:var(--bad)">— full</span>' : ''}`);
+      lines.push(`Graves: <b>${graves.length}</b> / ${cap}${graves.length >= cap ? ' <span class="bad">— full</span>' : ''}`);
       for (const g of [...graves].reverse().slice(0, SHOW_GRAVES)) {
-        const name = isNotableGrave(g) ? `<b style="color:var(--accent)">✝ ${g.name}</b>` : g.name;
+        const name = isNotableGrave(g) ? `<b>† ${g.name}</b>` : g.name;
         lines.push(`${name}, <span class="dim">${graveDates(g)}${g.note ? ` · ${g.note}` : ''}</span>`);
       }
       if (graves.length > SHOW_GRAVES) lines.push(`<span class="dim">…and ${graves.length - SHOW_GRAVES} older graves</span>`);
@@ -38,7 +38,7 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
     }
     case 'chapel': {
       if (b.built < 1) break;
-      lines.push(s.faith.priest ? `Priest: ${s.faith.priest}` : '<span style="color:var(--bad)">No priest</span> <span class="dim">— put Priest higher in the Work list</span>');
+      lines.push(s.faith.priest ? `Priest: ${s.faith.priest}` : '<span class="bad">No priest</span> <span class="dim">— put Priest higher in the Work list</span>');
       lines.push(`<span class="dim">${s.faith.devout} devout ${s.faith.devout === 1 ? 'soul' : 'souls'} in town; the whole town is comforted while a priest serves</span>`);
       break;
     }
@@ -54,7 +54,7 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
       const inReach = s.villagers.filter((v) => { const h = byId.get(v.homeId); return h && dist(h, b) <= HEALER_RADIUS; });
       const sick = inReach.filter((v) => v.sick);
       const healer = s.villagers.find((v) => (s.workers[b.id] ?? []).includes(v.id));
-      lines.push(healer ? `Healer: ${healer.name.split(' ')[0]} <span class="dim">(healing ${healer.skills.healing})</span>` : '<span style="color:var(--bad)">No healer</span>');
+      lines.push(healer ? `Healer: ${healer.name.split(' ')[0]} <span class="dim">(healing ${healer.skills.healing})</span>` : '<span class="bad">No healer</span>');
       lines.push(`Patients in reach: <b>${sick.length}</b> sick <span class="dim">of ${inReach.length} people within ${HEALER_RADIUS} m</span>`);
       if (sick.length) lines.push(`<span class="dim">${sick.map((v) => v.name.split(' ')[0]).join(', ')}</span>`);
       break;
