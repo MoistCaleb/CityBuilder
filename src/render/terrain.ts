@@ -57,6 +57,9 @@ export function farField(x: number, z: number, slopeY: number): [number[], numbe
   return kind < 0.3 ? [F_WHEAT, 0.25] : kind < 0.5 ? [F_PLOUGH, 0] : kind < 0.75 ? [F_HAY, 0.6] : [F_PASTURE, 1];
 }
 
+/** The meadow's seasonal tint (shared: the grass by the paths takes it too). */
+export const grassTint = { value: new THREE.Vector3(1, 1, 1) };
+
 export function buildTerrain() {
   const xs = axis([[86, 118, 1.8]]), zs = axis([[-82, -40, 1.4]]);
   const nx = xs.length, nz = zs.length;
@@ -126,7 +129,7 @@ export function buildTerrain() {
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
 
-  const uTint = { value: new THREE.Vector3(1, 1, 1) };
+  const uTint = grassTint;
   const mat = withSnow(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true, flatShading: true }));
   const snowCompile = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {

@@ -1,6 +1,7 @@
 // Draws what the simulation describes: buildings, fields, roads and villagers.
+import { PathEdges, patchPathMaterial } from './pathDetail';
 import * as THREE from 'three';
-import { DAY_SECS, DEFS, MAP_HALF, footprint, SEASON_SECS } from '../sim/data';
+import { DAY_SECS, DEFS, MAP_HALF, footprint, insideFoot, SEASON_SECS } from '../sim/data';
 import type { Building, Family, Kind, Road } from '../sim/types';
 import { FLAG_CART, FLAG_CHILD, FLAG_NOTABLE, FLAG_VISIBLE, FLAG_YOUTH, FRAME_STRIDE } from '../sim/types';
 import { snowUniform, withSnow } from './world';
@@ -101,6 +102,10 @@ export class TownView {
   private views = new Map<number, BView>();
   private roofMats = new Map<string, THREE.MeshStandardMaterial>();
   private roadsGroup = new THREE.Group();
+  /** Grass tufts and stones along the paths (pathDetail.ts), and what they were built from. */
+  private edges = new PathEdges();
+  private pathField: Float32Array | null = null;
+  private lastBuildings: Building[] = [];
   private roadCanvas: HTMLCanvasElement | null = null;
   private roadTex: THREE.CanvasTexture | null = null;
   private roadKey = '';
@@ -175,6 +180,7 @@ export class TownView {
 
   // ------------------------------------------------------------ buildings
   syncBuildings(list: Building[], fams: Family[], t: number) {
+    this.lastBuildings = list;
     for (const b of list) {
       let v = this.views.get(b.id);
       const famColor = fams.find((f) => f.id === b.familyId)?.color ?? null;
@@ -410,8 +416,9 @@ export class TownView {
       if (ci < i0b) i0b = ci; if (ci > i1b) i1b = ci; if (cj < j0b) j0b = cj; if (cj > j1b) j1b = cj;
       if (b >= ROAD_BYTE) { pv[k] = 1; rv[k] = 1; } else pv[k] = smooth(PATH_OFF_BYTE * 0.5, PATH_ON_BYTE * 3, b);
     }
-    if (!any) { this.wearCanvas = null; this.redrawGround(); return; }
+    if (!any) { this.wearCanvas = null; this.pathField = null; this.rebuildEdges(); this.redrawGround(); return; }
     blur121(pv, tmp, n, 1); blur121(rv, tmp, n, 2); // paths: thin lines must still show; roads: wider and rounder
+    this.pathField = pv; this.rebuildEdges();
     // Upsample (bilinear) to WEAR_PX per metre.
     const W = n * WEAR_PX;
     if (!this.wearCanvas) { this.wearCanvas = document.createElement('canvas'); this.wearCanvas.width = this.wearCanvas.height = W; }
@@ -441,8 +448,13 @@ export class TownView {
           // Worn road: a darker rim, then the packed surface (the laid roads' colours).
           const rim = smooth(0.15, 0.19, rr + 0.03 * nz), top = smooth(0.23, 0.27, rr + 0.03 * nz);
           const cr = RIM_RGB[0] + (TOP_RGB[0] - RIM_RGB[0]) * top, cg = RIM_RGB[1] + (TOP_RGB[1] - RIM_RGB[1]) * top, cb = RIM_RGB[2] + (TOP_RGB[2] - RIM_RGB[2]) * top;
+          // Wheel ruts: two darker grooves either side of the crown, following the road (bands of equal wear run along it).
+          const rut = top * Math.max(0, 1 - Math.abs(rr - 0.46 - 0.02 * nz) / 0.035);
+          const crown = top * smooth(0.58, 0.7, rr);
+          const k = (1 - 0.2 * rut) * (1 + 0.05 * crown);
+          const cr2 = cr * k, cg2 = cg * k, cb2 = cb * k;
           const na = rim + a * (1 - rim);
-          if (na > 0) { r = (cr * rim + r * a * (1 - rim)) / na; g = (cg * rim + g * a * (1 - rim)) / na; bl = (cb * rim + bl * a * (1 - rim)) / na; }
+          if (na > 0) { r = (cr2 * rim + r * a * (1 - rim)) / na; g = (cg2 * rim + g * a * (1 - rim)) / na; bl = (cb2 * rim + bl * a * (1 - rim)) / na; }
           a = na;
         }
         if (a <= 0.004) continue;
@@ -459,7 +471,15 @@ export class TownView {
     if (key === this.roadKey) return;
     this.roadKey = key;
     this.roadLines = roads.map((r) => smoothRoad(r.pts).map(([x, z]) => [(x + MAP_HALF) * ROAD_PX, (z + MAP_HALF) * ROAD_PX] as [number, number]));
+    this.rebuildEdges();
     this.redrawGround();
+  }
+
+  /** Tufts and stones along the paths' edges and the laid roads' verges (not inside buildings). */
+  private rebuildEdges() {
+    const bs = this.lastBuildings;
+    const blocked = (x: number, z: number) => bs.some((b) => Math.abs(b.x - x) < 9 && Math.abs(b.z - z) < 9 && insideFoot(b.kind, b.x, b.z, b.rot, x, z, 0.3));
+    this.edges.rebuild(this.pathField, MAP_HALF * 2, MAP_HALF, this.roadLines.map((l) => l.map(([x, y]) => [x / ROAD_PX - MAP_HALF, y / ROAD_PX - MAP_HALF] as [number, number])), blocked);
   }
 
   /** Paint paths, worn roads and laid roads into the one ground texture. */
@@ -479,7 +499,9 @@ export class TownView {
         blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       });
+      patchPathMaterial(mat, MAP_HALF * 2);
       this.roadMat = mat;
+      this.roadsGroup.add(this.edges.group);
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(MAP_HALF * 2, MAP_HALF * 2), mat);
       plane.rotation.x = -Math.PI / 2; plane.position.y = 0.03; plane.receiveShadow = true;
       plane.renderOrder = -1; // ground decal: first of the see-through things
@@ -499,6 +521,9 @@ export class TownView {
     if (this.wearCanvas) { c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(this.wearCanvas, 0, 0, S, S); c.drawImage(this.wearCanvas, 0, 0, S, S); }
     stroke(2.3, '#8a7255');
     stroke(0.9, '#937b5d'); // the trodden middle
+    // Wheel ruts: two darker grooves 0.6 m either side of the middle.
+    c.strokeStyle = 'rgba(78, 60, 42, 0.55)'; c.lineWidth = 0.22 * ROAD_PX;
+    for (const l of this.roadLines) for (const side of [-1, 1]) { const o = offsetLine(l, side * 0.6 * ROAD_PX); c.beginPath(); o.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
     this.roadTex!.needsUpdate = true;
   }
 
@@ -638,6 +663,14 @@ function wearNoise(W: number) {
     }
   }
   return out;
+}
+/** A polyline moved sideways by d (in its own units), for ruts beside a road's middle. */
+function offsetLine(l: [number, number][], d: number): [number, number][] {
+  return l.map(([x, y], i) => {
+    const [ax, ay] = l[Math.max(0, i - 1)], [bx, by] = l[Math.min(l.length - 1, i + 1)];
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+    return [x - (dy / len) * d, y + (dx / len) * d];
+  });
 }
 /** A road's drawn line: the same centripetal curve the preview ribbon uses. */
 function smoothRoad(pts: number[]): [number, number][] {
