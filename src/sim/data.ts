@@ -55,6 +55,7 @@ export const DEFS: Record<Kind, Def> = {
   brewhouse: { label: 'Brewhouse', w: 5, d: 4, cost: 15, work: 25, slots: 2, quota: 1, desc: 'Brews wheat into ale for the tavern. Bread comes first: the brewer leaves 4 wheat a head in store.' },
   tavern: { label: 'Tavern', w: 6, d: 5, cost: 25, work: 40, slots: 1, desc: 'A taverner keeps it; in the evening townsfolk drop in for a cup of ale on the way home. Lifts spirits and calms a contented town, but it is where grumbling spreads when the commons are angry.' },
   palisade: { label: 'Palisade', w: 4, d: 2, cost: 0, work: 100, slots: 0, desc: 'A ring of sharpened stakes round the houses, with gates where the paths run. Planned by the town (fields and far-off mines stay outside); half a wood a metre, raised by the builders. In war the town is fought over at its walls, and enemies may besiege it instead.' },
+  barracks: { label: 'Barracks', w: 7, d: 5, cost: 30, work: 45, slots: 4, quota: 2, desc: 'Full-time men-at-arms, paid from the treasury and taken from other work. They drill every day (hardened in a season or two), stand guard at the gates, and fight as one unit in war. Only men of fighting age serve.' },
   watchtower: { label: 'Watchtower', w: 3, d: 3, cost: 12, work: 20, slots: 0, desc: 'A tall timber tower on the edge of town. Armies on the road are seen a day sooner, and fires are seen at once.' },
   drillyard: { label: 'Training ground', w: 8, d: 6, cost: 10, work: 15, slots: 0, desc: 'Archery butts, pells and a rack of spears. Twice a season, men of fighting age leave work early to drill here. Drilled men fight better and make archers; skill fades without practice.' },
   green: { label: 'Festival green', w: 8, d: 8, cost: 8, work: 10, slots: 0, desc: 'Where the town holds its harvest festival each autumn. Each year it is kept, the tradition means more.' },
@@ -63,12 +64,12 @@ export const DEFS: Record<Kind, Def> = {
 };
 
 /** What the player can place. Houses aren't here: families build them in housing zones (housing.ts). */
-export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost', 'market', 'brewhouse', 'tavern', 'drillyard', 'palisade', 'watchtower'];
+export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost', 'market', 'brewhouse', 'tavern', 'drillyard', 'palisade', 'watchtower', 'barracks'];
 /** Build menu groups. */
 export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
   { label: 'Food & stores', kinds: ['field', 'mill', 'bakehouse', 'storehouse', 'granary', 'market', 'brewhouse'] },
   { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
-  { label: 'Services', kinds: ['well', 'firepost', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'tavern', 'drillyard', 'watchtower', 'palisade'] },
+  { label: 'Services', kinds: ['well', 'firepost', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'tavern', 'drillyard', 'watchtower', 'palisade', 'barracks'] },
 ];
 
 // People and generations

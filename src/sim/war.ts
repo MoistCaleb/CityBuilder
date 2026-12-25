@@ -35,13 +35,15 @@ function rnd(b: Battle) { b.seed = (b.seed * 16807) % 2147483647; return b.seed 
 
 // ------------------------------------------------------------------ armies
 function ourArmy(sim: Sim, w: War, n: Neighbour): Unit[] {
-  const men = levyPeople(sim).filter((v) => !w.exempt.includes(v.id));
+  const all = levyPeople(sim).filter((v) => !w.exempt.includes(v.id));
+  const soldiers = all.filter((v) => v.job === 'soldier'), men = all.filter((v) => v.job !== 'soldier');
   const ground = hasGround(sim);
   const outdoors = (v: Villager) => ['woodcutter', 'burner', 'carter', 'digger', 'gravedigger'].includes(v.job ?? '') || (ground && (v.drill ?? 0) >= DRILL_ARCHER);
   let archers = men.filter(outdoors).sort((a, b) => (b.drill ?? 0) - (a.drill ?? 0)).slice(0, Math.round(men.length * 0.35));
   if (archers.length < 3) archers = [];
   const rest = men.filter((v) => !archers.includes(v));
   const groups: [UnitKind, Villager[], string][] = [];
+  if (soldiers.length) groups.push(['warriors', soldiers, 'Men-at-arms']); // the barracks: first into the line
   if (rest.length > 12) { const h = Math.ceil(rest.length / 2); groups.push(['levy', rest.slice(0, h), 'Levy'], ['levy', rest.slice(h), 'Second levy']); }
   else if (rest.length) groups.push(['levy', rest, 'Levy']);
   if (archers.length) groups.push(['archers', archers, 'Archers']);
@@ -50,8 +52,8 @@ function ourArmy(sim: Sim, w: War, n: Neighbour): Unit[] {
   const units: Unit[] = groups.map(([kind, vs, name]) => {
     const cap = [...vs].sort((a, b) => (keyRank(sim, b) - keyRank(sim, a)) || b.age - a.age)[0];
     const drill = vs.reduce((a, v) => a + drillOf(v), 0) / vs.length;
-    const q = Math.min(3, 1 + (drill >= 40 ? 1 : 0) + (drill >= 80 ? 1 : 0) + (fine >= men.length ? 1 : 0));
-    const ab = cap.traits.map((t) => ABILITY[t]).find(Boolean) ?? null;
+    const q = Math.min(3, 1 + (drill >= 40 ? 1 : 0) + (drill >= 80 ? 1 : 0) + (fine >= all.length ? 1 : 0));
+    const ab = cap.traits.map((t) => ABILITY[t]).find(Boolean) ?? (kind === 'warriors' ? 'Shield wall' : null);
     return mkUnit(id++, 0, kind, name, vs.length, q, sim.fullName(cap), cap.id, ab, vs.map((v) => v.id));
   });
   // Sellswords, if hired: they fight in the line.
@@ -330,7 +332,7 @@ function siegeDay(sim: Sim) {
   sg.day++;
   const ring = palisade(sim)?.ring;
   const outside = s.buildings.filter((b) => b.built >= 1 && !NO_BURN.includes(b.kind) && ring && !insideRing(ring, b.x, b.z));
-  if (outside.length && sim.rand() < 0.5) { const b = outside[Math.floor(sim.rand() * outside.length)]; burnFor(sim, b, `The besiegers set fire to the ${b.name} outside the palisade!`); }
+  if (outside.length && sim.rand() < 0.5) { const b = outside[Math.floor(sim.rand() * outside.length)]; s.region!.raidFx = { town: n.id, x: b.x, z: b.z, t: s.t }; burnFor(sim, b, `The besiegers set fire to the ${b.name} outside the palisade!`); }
   const food = s.stock.bread[0] + s.stock.bread[1] + s.stock.bread[2] + s.stock.veg + s.stock.flour + s.stock.wheat * 0.5;
   const starving = food < sim.present().length * 1.5;
   if (starving || sg.day >= sg.of) {

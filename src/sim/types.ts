@@ -13,7 +13,7 @@ export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'wo
   | 'market' // market day: families' stalls (src/sim/market.ts)
   | 'brewhouse' | 'tavern' // ale and the tavern (src/sim/tavern.ts)
   | 'drillyard' // the training ground (src/sim/drill.ts)
-  | 'palisade' | 'watchtower' // defences (src/sim/walls.ts)
+  | 'palisade' | 'watchtower' | 'barracks' // defences (src/sim/walls.ts; barracks: drill.ts)
   | 'granary' | 'firepost' // food keeping and fire (granary: sim.ts spoilage; firepost: src/sim/fire.ts)
   | 'camp'; // where the settlers live and keep their goods until houses and a storehouse go up
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
@@ -23,7 +23,8 @@ export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'ga
   | 'miner' // silver mine
   | 'priest' // chapel (faith.ts)
   | 'carter' // moves goods between the stores and the workshops (carting.ts)
-  | 'brewer' | 'taverner'; // ale and the tavern (tavern.ts)
+  | 'brewer' | 'taverner' // ale and the tavern (tavern.ts)
+  | 'soldier'; // the barracks (drill.ts): full-time men-at-arms
 /** Skills grow with work and are taught master → apprentice. */
 export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building' | 'smithing' | 'healing';
 export const TRADES: Trade[] = ['baking', 'milling', 'farming', 'woodcutting', 'building', 'smithing', 'healing'];
@@ -69,10 +70,10 @@ export interface Grave {
 
 /** Laws the player sets (6: policies run the masses). */
 /** Jobs the player can rank (everyone else gardens, plays or follows a master). */
-export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner' | 'carter' | 'brewer' | 'taverner';
+export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner' | 'carter' | 'brewer' | 'taverner' | 'soldier';
 // Every workplace stands idle when it has nothing to do (enough in store, or nothing to work with),
 // so its workers drop down the list; whoever is left tends their gardens.
-export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'taverner', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'brewer', 'carter', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
+export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'soldier', 'taverner', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'brewer', 'carter', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
 /** One row of the Work list: workers now and places that want workers. */
 export interface WorkRow { job: WorkJob; workers: number; places: number; shown: boolean; keep: boolean } // shown: the town has this kind of work at all
 
@@ -167,7 +168,7 @@ export type WorkOp = 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' |
   | 'dig' | 'digpile' | 'burn' | 'smelt' | 'forge' // tools chain (digpile: onto the diggings' pile, for the carters)
   | 'mine' | 'refine' // silver
   | 'bury' | 'heal' | 'tend-graves' // services
-  | 'pray' | 'brew' | 'serve' | 'drink' | 'drill'; // faith
+  | 'pray' | 'brew' | 'serve' | 'drink' | 'drill' | 'guard'; // faith
 /** Work done indoors: the worker is hidden while doing it. */
 export const INDOOR_OPS: WorkOp[] = ['batch', 'smelt', 'forge', 'heal', 'refine', 'pray'];
 
@@ -282,7 +283,7 @@ export interface Neighbour {
   news: string[];
 }
 export interface Envoy { town: TownId; aim: EnvoyAim; who: number; phase: 'out' | 'held' | 'back'; result?: string; heldSince?: number }
-export interface RegionState { towns: Neighbour[]; envoys: Envoy[]; lastGift?: Partial<Record<TownId, number>> }
+export interface RegionState { towns: Neighbour[]; envoys: Envoy[]; lastGift?: Partial<Record<TownId, number>>; raidFx?: { town: TownId; x: number; z: number; t: number } }
 export interface AimView { aim: EnvoyAim; label: string; ok: boolean; why: string; odds?: string }
 export interface NeighbourView {
   id: TownId; name: string; dir: string; x: number; y: number; days: number;
@@ -292,6 +293,7 @@ export interface NeighbourView {
 }
 export interface RegionView { towns: NeighbourView[]; levy: number; march?: { town: TownId; frac: number; days: number; men: number };
   siege?: { town: TownId; day: number; of: number; men: number; ask: number; canPay: boolean };
+  raid?: { town: TownId; x: number; z: number; age: number }; // raiders in the town just now (drawn by render/army.ts)
   walls?: { built: number; share: number; walled: boolean; outside: number; length: number; gates: number } | null; envoys: { id: number; name: string; traits: string[]; score: number }[] }
 
 // ---- war (war.ts): one war at a time; a battle on three lanes

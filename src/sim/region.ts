@@ -524,6 +524,7 @@ function raid(sim: Sim, n: Neighbour, harsh = false) {
   const b0 = Math.floor(s.stock.bread[0] * share); if (b0 >= 3) { s.stock.bread[0] -= b0; took.push(`${b0} bread`); }
   // Fire on the outskirts: the building furthest from the middle of town (a field or house).
   const outer = s.buildings.filter((b) => b.built >= 1 && (b.kind === 'field' || b.kind === 'house') && (harsh || out(b))).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0];
+  if (outer) R(sim).raidFx = { town: n.id, x: outer.x, z: outer.z, t: s.t };
   if (outer) burnFor(sim, outer, `Raiders from ${n.name} set fire to the ${outer.kind === 'field' ? 'field' : outer.name}!`);
   if (harsh) { const second = s.buildings.filter((b) => b.built >= 1 && b !== outer && (b.kind === 'field' || b.kind === 'house' || b.kind === 'storehouse')).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0]; if (second) burnFor(sim, second, `The men of ${n.name} fire the ${second.kind === 'field' ? 'field' : second.name}!`); }
   n.wealth += 20;
@@ -554,7 +555,8 @@ export function regionView(sim: Sim): RegionView {
   const sw = w?.phase === 'siege' && w.siege ? w : null;
   const siege = sw ? { town: sw.town, day: sw.siege!.day, of: sw.siege!.of, men: marchMen(sim), ask: sw.ask, canPay: s.treasury >= sw.ask } : undefined;
   const wc = wallCover(sim), walls = palisade(sim) ? wc : null;
-  return { towns, levy: levy(sim), march, siege, walls, envoys: envoyCandidates(sim).map((v) => ({ id: v.id, name: sim.fullName(v), traits: v.traits, score: envoyScore(v) })) };
+  const fx = r.raidFx, raid = fx && s.t - fx.t < 30 ? { town: fx.town, x: fx.x, z: fx.z, age: s.t - fx.t } : undefined;
+  return { towns, levy: levy(sim), march, siege, walls, raid, envoys: envoyCandidates(sim).map((v) => ({ id: v.id, name: sim.fullName(v), traits: v.traits, score: envoyScore(v) })) };
 }
 
 export function regionIssues(sim: Sim): StewardIssue[] {

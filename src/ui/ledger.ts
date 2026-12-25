@@ -19,11 +19,11 @@ export interface LedgerView { famOpen: Set<number>; lawOpen: string | null; foll
 
 const JOB_LABEL: Record<WorkJob, string> = {
   priest: 'Priest', healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
-  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers', miner: 'Silver miners', carter: 'Carters', brewer: 'Brewers', taverner: 'Taverner',
+  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers', miner: 'Silver miners', carter: 'Carters', brewer: 'Brewers', taverner: 'Taverner', soldier: 'Soldiers',
 };
 const JOB_ICON: Record<WorkJob, string> = {
   priest: 'chapel', healer: 'healer', baker: 'bakehouse', miller: 'mill', farmer: 'field', woodcutter: 'woodcutter', builder: 'tools',
-  gravedigger: 'cemetery', smith: 'smithy', smelter: 'bloomery', burner: 'charcoal', digger: 'diggings', miner: 'silvermine', carter: 'storehouse', brewer: 'brewhouse', taverner: 'tavern',
+  gravedigger: 'cemetery', smith: 'smithy', smelter: 'bloomery', burner: 'charcoal', digger: 'diggings', miner: 'silvermine', carter: 'storehouse', brewer: 'brewhouse', taverner: 'tavern', soldier: 'barracks',
 };
 const LAW_TITLE: Record<PolicyKey, string> = {
   wages: 'Wages', prices: 'Prices at the town store', toll: 'Market toll', tax: 'Taxes', relief: 'Families who cannot pay for food',

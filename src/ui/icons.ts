@@ -80,6 +80,7 @@ const P: Record<string, string> = {
   healer: '<path d="M4 11h16c0 4.6-3.6 8.2-8 8.2S4 15.6 4 11z"/><path d="M9.2 19.2l-.9 1.8h7.4l-.9-1.8"/><path d="M13 11l5-7"/>',
   shrine: '<path d="M6.8 9.2 12 5l5.2 4.2"/><path d="M8.4 9.2v6h7.2v-6"/><path d="M12 15.2v5.6M9 20.8h6"/><path d="M12 10.4v3"/>',
   chapel: '<path d="M3 21v-8.6l5-4 5 4V21z"/><path d="M13 21h8v-8.6l-4-3.4-4 3.4"/><path d="M8 8.4V3.4M6.4 5h3.2"/><path d="M7 21v-4h2v4"/>',
+  barracks: '<path d="M3 20V10l9-5 9 5v10z"/><circle cx="9" cy="14.5" r="2.2"/><circle cx="15" cy="14.5" r="2.2"/><path d="M12 20v-3"/>',
   palisade: '<path d="M4 21V8l1.5-2L7 8v13M10.5 21V6l1.5-2 1.5 2v15M17 21V8l1.5-2L20 8v13"/><path d="M3 12h18M3 17h18"/>',
   watchtower: '<path d="M8 21l1.5-12h5L16 21"/><path d="M6.5 9h11M7 9V6.5h10V9"/><path d="M6 6.5 12 3l6 3.5"/><path d="M9 15h6"/>',
   drillyard: '<circle cx="11" cy="13" r="7.5"/><circle cx="11" cy="13" r="4"/><circle cx="11" cy="13" r="0.8"/><path d="M11 13 20.5 3.5M17.5 3.5h3v3"/>',

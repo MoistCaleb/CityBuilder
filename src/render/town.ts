@@ -12,6 +12,7 @@ import { makeIndustryMesh, updateIndustryMesh } from './industryMeshes';
 import { makeHouse } from './houses';
 import { KIT_BUILD, KIT_UPDATE } from './kit/registry';
 import { makeServiceMesh, updateServiceMesh } from './serviceMeshes';
+import { ArmyView } from './army';
 import { People, type PersonInfo } from './people';
 
 const MAX_VILLAGERS = 1500;
@@ -143,10 +144,13 @@ export class TownView {
   get selected() { return this.sel; }
   set selected(id: number | null) { this.sel = id; if (id == null) this.ring.visible = false; }
 
+  /** Enemy soldiers in the town: an army marching in, a siege camp, raiders (army.ts). */
+  readonly army: ArmyView;
   constructor(scene: THREE.Scene, private onNewBuilding: (b: Building) => void) {
     scene.add(this.root, this.roadsGroup);
     const markGeo = new THREE.OctahedronGeometry(0.28); markGeo.translate(0, 2.6, 0);
-    this.people = new People(scene, MAX_VILLAGERS);
+    this.people = new People(scene, MAX_VILLAGERS + 32);
+    this.army = new ArmyView(scene, this.people);
     this.loads = LOAD_SHAPES.map((sh) => new THREE.InstancedMesh(sh.geo(), new THREE.MeshStandardMaterial({ roughness: 0.9, color: sh.fixed ?? 0xffffff }), MAX_VILLAGERS));
     this.marks = new THREE.InstancedMesh(markGeo, new THREE.MeshStandardMaterial({ color: 0xffd25a, emissive: 0x8a6400, emissiveIntensity: 0.6 }), MAX_VILLAGERS);
     // A trader's handcart: a box bed on two wheels with shafts forward, drawn behind the trader.
@@ -628,6 +632,7 @@ export class TownView {
     if (this.selected == null || !seen.has(this.selected)) this.ring.visible = false;
     this.carts.count = carts; this.carts.instanceMatrix.needsUpdate = true;
     this.loads.forEach((m, i) => { m.count = loadN[i]; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; });
+    this.army.draw(now);
     this.people.end();
     for (const m of [this.marks]) {
       m.count = n;

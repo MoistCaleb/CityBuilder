@@ -33,10 +33,10 @@ export const APPRENTICE_SHARE = 1 / 3;
 /** Skill used for jobs without a trade (diggers, burners, gravediggers). */
 const PLAIN_SKILL = 40;
 /** Jobs the treasury pays for (gardeners, children, envoys and traders earn nothing here). */
-const PAID_JOBS: Job[] = ['baker', 'miller', 'farmer', 'woodcutter', 'builder', 'digger', 'burner', 'smelter', 'smith', 'gravedigger', 'healer', 'miner', 'brewer', 'taverner']; // the priest lives on offerings (faith.ts)
+const PAID_JOBS: Job[] = ['baker', 'miller', 'farmer', 'woodcutter', 'builder', 'digger', 'burner', 'smelter', 'smith', 'gravedigger', 'healer', 'miner', 'brewer', 'taverner', 'soldier']; // the priest lives on offerings (faith.ts)
 const JOB_PLURAL: Partial<Record<Job, string>> = {
   baker: 'bakers', miller: 'millers', farmer: 'farmers', woodcutter: 'woodcutters', builder: 'builders', digger: 'ore diggers',
-  burner: 'charcoal burners', smelter: 'smelters', smith: 'smiths', gravedigger: 'gravediggers', healer: 'healers', miner: 'silver miners', brewer: 'brewers', taverner: 'taverners',
+  burner: 'charcoal burners', smelter: 'smelters', smith: 'smiths', gravedigger: 'gravediggers', healer: 'healers', miner: 'silver miners', brewer: 'brewers', taverner: 'taverners', soldier: 'soldiers',
 };
 /** Poor relief: silver alms per member of a poor family, each season (the law's real cost). */
 const ALMS_PER_HEAD = 1.5;

@@ -92,4 +92,36 @@ function makeWatchtower(b: Building, ctx: MeshCtx) {
   finish(k, ctx);
 }
 
-export const build: KitBuilders = { palisade: makePalisade, watchtower: makeWatchtower };
+// ------------------------------------------------------------------ barracks (7 × 5)
+// A long timber hall on a stone footing, its door in the middle of the front; round shields hung along the front
+// wall under the eaves, a spear rack by the door, a mounting block, and a trodden yard out front where they drill.
+const SHIELDS = [0x7a2a22, 0x2e4f7a, 0xc8a040, 0x3e5a32].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true }));
+function makeBarracks(b: Building, ctx: MeshCtx) {
+  const k = new Kit(), r = rng(b.id * 71 + 9);
+  const W = 6.4, D = 3.8, z0 = -0.5; // the hall sits back; the yard is in front
+  const kk = new Kit(), base = kk.footing(W, D, 0.3);
+  const top = kk.framedWalls(W, D, base, 2.3, KIT.plaster);
+  kk.thatchRoof(W, D, top, 1.7, KIT.plaster, 0.5, 0.3);
+  kk.door(0, D / 2, base, KIT.timber, 1.85, 1.1);
+  for (const x of [-2.2, -1.2, 1.2, 2.2]) kk.window(x, base + 1.5, D / 2, KIT.timber, r() < 0.5);
+  for (const x of [-2.2, 2.2]) kk.window(x, base + 1.5, -D / 2, KIT.timber, false, -1);
+  // shields along the front wall, under the eaves
+  for (let i = 0; i < 6; i++) {
+    const x = -2.75 + i * 1.1;
+    if (Math.abs(x) < 0.8) continue;
+    kk.add(SHIELDS[i % 4], new THREE.CylinderGeometry(0.3, 0.3, 0.05, 10).rotateX(Math.PI / 2).translate(x, base + 0.75, D / 2 + 0.12));
+    kk.add(KIT.stone, new THREE.CylinderGeometry(0.07, 0.07, 0.07, 6).rotateX(Math.PI / 2).translate(x, base + 0.75, D / 2 + 0.16));
+  }
+  finish(kk, ctx).position.z = z0;
+  // the yard: trodden earth, a spear rack, a pell
+  k.box(KIT.earth, 6.6, 0.04, 1.4, 0, 0.02, 1.85);
+  const rx = 2.6, rz = 1.9;
+  k.beam(KIT.timber, [rx - 0.6, 1.0, rz], [rx + 0.6, 1.0, rz], 0.06);
+  for (const sx of [-0.6, 0.6]) k.beam(KIT.timber, [rx + sx, 0, rz], [rx + sx, 1.05, rz], 0.07);
+  for (let i = 0; i < 5; i++) { const x = rx - 0.45 + i * 0.22; k.beam(KIT.timberLight, [x, 0, rz + 0.25], [x + 0.02, 2.2, rz - 0.1], 0.025); k.add(KIT.stone, new THREE.ConeGeometry(0.035, 0.18, 4).translate(x + 0.025, 2.3, rz - 0.12)); }
+  k.cyl(KIT.log, 0.14, 0.16, 1.6, -2.7, 0.8, 1.9, 8);
+  k.barrel(-2.0, 2.1, 0.7);
+  finish(k, ctx);
+}
+
+export const build: KitBuilders = { palisade: makePalisade, watchtower: makeWatchtower, barracks: makeBarracks };

@@ -51,6 +51,13 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
       if (b.built >= 1 && w.outside) lines.push(`<button class="ghost sm" data-act="build" data-v="palisade">Extend it round the new houses</button>`);
       break;
     }
+    case 'barracks': {
+      if (b.built < 1) break;
+      const men = s.villagers.filter((v) => (s.workers[b.id] ?? []).includes(v.id));
+      lines.push(men.length ? `Men-at-arms: ${men.map((v) => v.name.split(' ')[0]).join(', ')}` : '<span class="bad">No soldiers</span> <span class="dim">— put Soldiers higher in the Work list (men 18–45)</span>');
+      lines.push('<span class="dim">Paid a wage from the treasury. They drill all day (seasoned in a season, hardened in two), take turns guarding the gates, and fight as one unit, first into the line.</span>');
+      break;
+    }
     case 'drillyard': {
       if (b.built < 1 || !s.drill) break;
       const d = s.drill;

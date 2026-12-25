@@ -305,7 +305,7 @@ export interface PersonInfo { id: number; familyId: number; age?: number; male?:
 /** Per instance: style = summer pieces, winter pieces, head scale, stoop; look = packed palette indices (see COLOR_GLSL). */
 interface Look { style: [number, number, number, number]; look: [number, number, number, number]; tool: number }
 
-const ROLE_TOOL: Record<string, number> = { woodcutter: G.axe, builder: G.hammer, miner: G.pick, digger: G.pick, burner: G.axe, gravedigger: G.spade };
+const ROLE_TOOL: Record<string, number> = { soldier: G.axe, woodcutter: G.axe, builder: G.hammer, miner: G.pick, digger: G.pick, burner: G.axe, gravedigger: G.spade };
 
 /** How someone looks, from who they are (deterministic by id). */
 function lookOf(id: number, p: PersonInfo | undefined, flags: number): Look {
@@ -348,6 +348,7 @@ function lookOf(id: number, p: PersonInfo | undefined, flags: number): Look {
     case 'priest': gown = true; body = r() < 0.6 ? 25 : 26; head = G.hood; hat = 0; m &= ~bit(G.beard); break;
     case 'trader': head = G.cap; hat = 29; break;
     case 'carter': head = male ? G.cap : G.coif; hat = male ? 29 : 20; m |= bit(G.apron); apron = 23; break;
+    case 'soldier': head = G.cap; hat = 17; body = 0; legs = 28; m |= bit(G.apron); apron = 23; if (r() < 0.6) m |= bit(G.beard); break; // an iron cap, a leather jerkin over a tunic in their town's colour (army.ts)
   }
   if (head === G.straw) hat = pick([21, 22]);
   m |= bit(gown ? G.gown : G.tunic);

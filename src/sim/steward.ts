@@ -13,7 +13,7 @@ import { kindUnlocked, stageAim } from './progress';
 const plural = (name: string) => (/(s|sh|ch|x)$/.test(name) ? name + 'es' : name + 's');
 const JOB_NAME: Record<string, string> = {
   priest: 'Priest', healer: 'Healer', baker: 'Bakers', miller: 'Millers', farmer: 'Farmers', woodcutter: 'Woodcutters', builder: 'Builders',
-  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers', miner: 'Silver miners', brewer: 'Brewers', taverner: 'Taverner',
+  gravedigger: 'Gravedigger', smith: 'Smiths', smelter: 'Smelters', burner: 'Charcoal burners', digger: 'Ore diggers', miner: 'Silver miners', soldier: 'Soldiers', brewer: 'Brewers', taverner: 'Taverner',
 };
 
 /** Food the town eats in a season. */

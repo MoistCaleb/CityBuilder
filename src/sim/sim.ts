@@ -1,6 +1,6 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
 import { raisePalisade, wallSpot, wallsSeason } from './walls';
-import { drillSeason, drillView, drillWork, eveningDrill } from './drill';
+import { drillSeason, drillView, drillWork, eveningDrill, planSoldier, soldierWork } from './drill';
 import { arrive, decideWar, warDaily, warAct, warHolds, warTick } from './war';
 import { decideRegion, envoyHome, regionDaily, regionLoad, regionNewGame, regionSeason, regionView, sendEnvoy } from './region';
 import { eveningTavern, tavernView, brewhouseIdle, tavernSeason, drink, eveningAle, planTavern, tavernMood, tavernWork } from './tavern';
@@ -456,7 +456,7 @@ export class Sim {
         }
         break;
       default:
-        if (planIndustry(this, v, b) || planService(this, v, b) || planPriest(this, v, b) || planTavern(this, v, b)) return;
+        if (planIndustry(this, v, b) || planService(this, v, b) || planPriest(this, v, b) || planTavern(this, v, b) || planSoldier(this, v, b)) return;
     }
     this.planGarden(v);
   }
@@ -582,7 +582,7 @@ export class Sim {
         break;
       default:
         if (op === 'drink') { drink(this, v); break; }
-        industryWork(this, v, op, b) || serviceWork(this, v, op, b) || tavernWork(this, v, op, b) || drillWork(this, v, op);
+        industryWork(this, v, op, b) || serviceWork(this, v, op, b) || tavernWork(this, v, op, b) || drillWork(this, v, op) || soldierWork(this, v, op);
     }
   }
 
@@ -709,14 +709,14 @@ export class Sim {
     // Without this the first trades in the list take everyone and nobody is left to cut wood or build.
     let round = 1;
     const got = new Map<string, number>();
-    const fill = (b: Building | null, job: Job, want: number, forced: Villager[] = []) => {
+    const fill = (b: Building | null, job: Job, want: number, forced: Villager[] = [], ok?: (v: Villager) => boolean) => {
       const key = `${b?.id ?? 'home'}:${job}`;
       let n = (round === 1 ? Math.min(want, 1) : want) - (got.get(key) ?? 0);
       const add = (v: Villager) => { taken.add(v.id); this.setJob(v, job, b?.id ?? v.homeId); n--; got.set(key, (got.get(key) ?? 0) + 1); };
       for (const v of forced) { if (n <= 0) break; if (taken.has(v.id)) continue; add(v); }
       const p = pref(job);
       const score = (v: Villager) => (v.job === job && v.jobB === (b?.id ?? v.homeId) ? -30 : 0) + p(v);
-      const cands = pool.filter((v) => !taken.has(v.id)).sort((a, c) => score(a) - score(c));
+      const cands = pool.filter((v) => !taken.has(v.id) && (!ok || ok(v))).sort((a, c) => score(a) - score(c));
       for (const v of cands.slice(0, Math.max(0, n))) add(v);
     };
     // Workplaces with nothing to do (enough of their good in store) let their workers go down the list.
@@ -753,6 +753,7 @@ export class Sim {
       carter: () => { const st = this.nearestStore(0, 0); if (st) fill(st, 'carter', carterPlaces(this)); },
       brewer: () => { for (const b of built('brewhouse')) fill(b, 'brewer', b.quota); },
       taverner: () => { for (const b of built('tavern')) fill(b, 'taverner', 1); },
+      soldier: () => { for (const b of built('barracks')) fill(b, 'soldier', b.quota, [], (v) => v.male && v.age >= 18 && v.age <= 45); },
     };
     // Shortages first: when bread or firewood runs low, each working bakehouse (and mill) and woodcutter gets one worker
     // before the list, so a town can't starve with flour in store because the fields took everyone.
@@ -1473,13 +1474,13 @@ export class Sim {
       builder: Math.min(MAX_BUILDERS, s.buildings.filter((b) => b.built < 1).length * 2),
       gravedigger: built('cemetery').length && s.burials.length ? 1 : 0,
       smith: quota('smithy'), smelter: quota('bloomery'), burner: quota('charcoal'), digger: quota('diggings'), miner: quota('silvermine'),
-      carter: carterPlaces(this), brewer: quota('brewhouse'), taverner: built('tavern').length,
+      carter: carterPlaces(this), brewer: quota('brewhouse'), taverner: built('tavern').length, soldier: quota('barracks'),
     };
     // A job shows in the list only once the town has its kind of work (builders and millers, who can grind by hand, always).
     const has = (k: Kind) => built(k).length > 0;
     const shown: Record<WorkJob, boolean> = {
       priest: has('chapel'), healer: has('healer'), gravedigger: has('cemetery'), builder: true, farmer: has('field'), baker: has('bakehouse'), miller: true,
-      woodcutter: has('woodcutter'), smith: has('smithy'), smelter: has('bloomery'), burner: has('charcoal'), digger: has('diggings'), miner: has('silvermine'), carter: hasWorkshops(this), brewer: has('brewhouse'), taverner: has('tavern'),
+      woodcutter: has('woodcutter'), smith: has('smithy'), smelter: has('bloomery'), burner: has('charcoal'), digger: has('diggings'), miner: has('silvermine'), carter: hasWorkshops(this), brewer: has('brewhouse'), taverner: has('tavern'), soldier: has('barracks'),
     };
     const count: Record<string, number> = {};
     for (const v of this.present()) if (v.job && v.masterId == null) count[v.job] = (count[v.job] ?? 0) + 1;

@@ -41,6 +41,7 @@ const town = new TownView(world.scene, (b) => {
 const zones = new ZonesView(world.scene);
 const layers = new LayersView(world.scene);
 const battle = new BattleView((act, id, v) => send({ type: 'war', act: act as 'fight', id, v }));
+town.army.onCamp = (x, z) => world.clearTrees(x, z, 22, 22);
 const layersUi = new LayersControl((id) => { layers.layer = id === 'zones' ? null : id; });
 const TOUCHES = { ...world.controls.touches }, MOUSE = { ...world.controls.mouseButtons };
 
@@ -240,6 +241,7 @@ worker.onmessage = (e: MessageEvent<FromSim>) => {
       town.syncBuildings(state.buildings, state.families, state.t);
       stands.sync(state.buildings);
       town.syncRoads(state.roads);
+      town.army.set(state);
       zones.selected = ui.selZone;
       town.selected = ui.selVillager; // the ring follows the UI: closing or switching panels clears it
       zones.sync(state.zones ?? [], state.housing);

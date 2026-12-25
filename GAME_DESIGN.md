@@ -896,6 +896,21 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
   - Raids on a walled town take 40% as much and only burn what lies outside (a lost battle at home still breaks in).
   - **Watchtower** (village stage, 12 wood, no workers): a marching army is seen a day sooner.
 
+### Enemies in the town [DECIDED 2026-12-25, built]
+- **Marching in:** for the last ~45% of its march, the enemy army is drawn as a column three abreast, in its town's colour (Wulfstead red, Brackwater blue, Coldridge olive, Eastmere ochre), walking from the map edge along its road to its camp spot.
+- **Siege camp:** out from the town toward its own road, past the palisade and the last buildings, on dry ground. It has four ridge tents round a fire and a banner in the town's colour, and the trees are cleared for it. Men mill round the fire, and one in seven paces as a sentry facing the walls.
+- **Burning:** when the besiegers burn a building outside the ring, a party runs from the camp to strike at it, then runs back.
+- **Raids:** raiders run in from the map edge to the building they fire, strike at it for ~10 s, then run off (30 s in all).
+- Drawn on the main thread only (`render/army.ts`), with the villagers' figures in an iron cap and jerkin, carrying an axe. The sim keeps no positions for them, only `region.raidFx` (what was struck, and when).
+
+### Barracks [DECIDED 2026-12-25, built]
+- A town-stage building (7×5, cost 30). It holds 2 soldiers by default, up to 4.
+- **Soldiers:** a ranked job in the Work list, taken from other work and paid a wage like any job. Only men aged 18–45 serve.
+- **Their day:**
+  - They drill in the yard all day, which adds +3 drill each turn. They are seasoned (40) within a season and hardened (80+) in about two.
+  - About a third of turns are spent standing guard at a gate of the palisade.
+- **In war:** they form their own **Men-at-arms** unit (warriors, quality from their drill, Shield wall unless their captain has a trait), first into the line. The levy is made from everyone else.
+
 ### 12.8 Captives [PROPOSED]
 - Double-edged: captives bring skills and knowledge from their homeland, but carry loyalty to it.
 - Integration over generations (intermarriage, shared faith, fair treatment) reduces restoration risk; mistreatment or segregation raises it.
