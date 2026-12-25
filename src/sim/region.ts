@@ -12,6 +12,7 @@ import { priestOf } from './faith';
 import { familyComes } from './lineage';
 import { burnFor } from './fire';
 import { canDeclare, marchMen, startWar } from './war';
+import { inside, palisade, wallCover } from './walls';
 
 // ------------------------------------------------------------------ tuning
 export const GIFT_COST = 25;
@@ -514,12 +515,15 @@ export function raidTown(sim: Sim, n: Neighbour, harsh = false) { raid(sim, n, h
 function raid(sim: Sim, n: Neighbour, harsh = false) {
   const s = sim.s;
   const took: string[] = [];
-  const share = harsh ? 0.4 : 0.25;
+  // Behind a finished palisade the stores are safe(ish): they take less, and burn only what lies outside.
+  const cover = wallCover(sim), ring = palisade(sim)?.ring;
+  const share = (harsh ? 0.4 : 0.25) * (cover.walled && !harsh ? 0.4 : 1);
+  const out = (b: { x: number; z: number }) => !cover.walled || !ring || !inside(ring, b.x, b.z);
   const steal = (k: 'wheat' | 'veg' | 'flour') => { const x = Math.floor(s.stock[k] * share); if (x >= 3) { s.stock[k] -= x; took.push(`${x} ${k === 'veg' ? 'vegetables' : k}`); } };
   steal('wheat'); steal('veg'); steal('flour');
   const b0 = Math.floor(s.stock.bread[0] * share); if (b0 >= 3) { s.stock.bread[0] -= b0; took.push(`${b0} bread`); }
   // Fire on the outskirts: the building furthest from the middle of town (a field or house).
-  const outer = s.buildings.filter((b) => b.built >= 1 && (b.kind === 'field' || b.kind === 'house')).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0];
+  const outer = s.buildings.filter((b) => b.built >= 1 && (b.kind === 'field' || b.kind === 'house') && (harsh || out(b))).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0];
   if (outer) burnFor(sim, outer, `Raiders from ${n.name} set fire to the ${outer.kind === 'field' ? 'field' : outer.name}!`);
   if (harsh) { const second = s.buildings.filter((b) => b.built >= 1 && b !== outer && (b.kind === 'field' || b.kind === 'house' || b.kind === 'storehouse')).sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z))[0]; if (second) burnFor(sim, second, `The men of ${n.name} fire the ${second.kind === 'field' ? 'field' : second.name}!`); }
   n.wealth += 20;
@@ -547,13 +551,17 @@ export function regionView(sim: Sim): RegionView {
   });
   const w = s.war, wt = w?.phase === 'march' ? town(sim, w.town) : null;
   const march = w && wt && w.arrive != null && w.from != null ? { town: wt.id, frac: Math.min(1, (s.t - w.from) / Math.max(1, w.arrive - w.from)), days: Math.max(1, Math.ceil((w.arrive - s.t) / DAY_SECS)), men: marchMen(sim) } : undefined;
-  return { towns, levy: levy(sim), march, envoys: envoyCandidates(sim).map((v) => ({ id: v.id, name: sim.fullName(v), traits: v.traits, score: envoyScore(v) })) };
+  const sw = w?.phase === 'siege' && w.siege ? w : null;
+  const siege = sw ? { town: sw.town, day: sw.siege!.day, of: sw.siege!.of, men: marchMen(sim), ask: sw.ask, canPay: s.treasury >= sw.ask } : undefined;
+  const wc = wallCover(sim), walls = palisade(sim) ? wc : null;
+  return { towns, levy: levy(sim), march, siege, walls, envoys: envoyCandidates(sim).map((v) => ({ id: v.id, name: sim.fullName(v), traits: v.traits, score: envoyScore(v) })) };
 }
 
 export function regionIssues(sim: Sim): StewardIssue[] {
   const out: StewardIssue[] = [];
   for (const n of R(sim).towns) if (n.plan) out.push({ id: `war-${n.id}`, level: 'warn', text: `${n.name} is considering war`, why: `${titleOf(n)} ${n.leader.name} may come in ${Math.max(0, n.plan.due - sim.s.season)} season(s). An envoy with a gift may turn them; a marriage binds them.`, act: { kind: 'region', town: n.id } });
   const w = sim.s.war;
+  if (w?.phase === 'siege') { const n = town(sim, w.town); out.push({ id: 'siege', level: 'warn', text: `${n.name} besieges the town`, why: `Day ${w.siege!.day} of the siege. They burn what lies outside the palisade and wait for us to starve. Sally out, pay them off, or hold.`, act: { kind: 'region', town: n.id } }); }
   if (w?.phase === 'march') { const n = town(sim, w.town); out.push({ id: 'march', level: 'warn', text: `${n.name}'s army is on the road`, why: `About ${marchMen(sim)} men, here in ${Math.max(1, Math.ceil(((w.arrive ?? 0) - sim.s.t) / DAY_SECS))} day(s). Hire sellswords when they come, pay them off, or meet them.`, act: { kind: 'region', town: n.id } }); }
   for (const e of R(sim).envoys) if (e.phase === 'held' && e.result === 'known') { const v = sim.vById(e.who); if (v) out.push({ id: `held-${e.who}`, level: 'warn', text: `${v.name} is held in ${town(sim, e.town).name}`, why: 'They may be let go in time, or not.', act: { kind: 'region', town: e.town } }); }
   return out;

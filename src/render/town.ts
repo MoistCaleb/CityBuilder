@@ -71,6 +71,7 @@ const fieldBankMat = withSnow(new THREE.MeshStandardMaterial({ color: 0x4a3a28, 
 export interface BView {
   group: THREE.Group;
   body: THREE.Group;
+  wallSig?: string; // palisade: what its mesh was built from (rebuilt when the ring or gates change)
   yard?: string | null; // houses: the family's backyard, drawn behind the house (rebuilt when it changes)
   scaffold: THREE.LineSegments;
   sails?: THREE.Object3D;
@@ -189,15 +190,18 @@ export class TownView {
       let v = this.views.get(b.id);
       const famColor = fams.find((f) => f.id === b.familyId)?.color ?? null;
       const owner = b.kind === 'house' && b.ownerId != null && b.ownerId !== b.familyId ? b.ownerId : null;
+      const wallSig = b.kind === 'palisade' ? JSON.stringify([b.ring, b.gates, b.wet, b.x, b.z]) : null;
+      if (v && wallSig != null && v.wallSig !== wallSig) { this.root.remove(v.group); this.views.delete(b.id); v = undefined; }
       if (v && v.kind === 'house' && (v.fam !== b.familyId || (v.owner ?? null) !== owner || (v.yard ?? null) !== (b.yard ?? null))) { this.root.remove(v.group); this.views.delete(b.id); v = undefined; }
       if (!v) {
         v = this.makeBuilding(b, famColor);
+        if (wallSig != null) v.wallSig = wallSig;
         this.views.set(b.id, v);
         this.root.add(v.group);
         this.onNewBuilding(b);
       }
       const built = b.built >= 1;
-      v.scaffold.visible = !built;
+      v.scaffold.visible = !built && b.kind !== 'palisade';
       v.body.scale.y = built ? 1 : 0.12 + 0.88 * b.built;
       const working = t - b.lastWork < 1.5;
       if (v.sails && working) v.sails.rotation.z -= 0.04;

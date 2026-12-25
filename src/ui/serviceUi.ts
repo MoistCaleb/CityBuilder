@@ -42,6 +42,15 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
       lines.push(`<span class="dim">${s.faith.devout} devout ${s.faith.devout === 1 ? 'soul' : 'souls'} in town; the whole town is comforted while a priest serves</span>`);
       break;
     }
+    case 'palisade': {
+      const w = s.region?.walls;
+      if (!w) break;
+      lines.push(b.built < 1 ? `Going up: <b>${Math.round(b.built * 100)}%</b> of ${w.length} m <span class="dim">· the builders raise it all round</span>` : `${w.length} m of stakes, ${w.gates} gate${w.gates === 1 ? '' : 's'} <span class="dim">(gates follow the paths)</span>`);
+      lines.push(`${Math.round(w.share * 100)}% of houses inside${w.outside ? ` · <span class="${w.walled ? 'dim' : 'bad'}">${w.outside} outside</span>` : ''}`);
+      lines.push(w.walled ? '<span class="dim">The town counts as walled: attackers must storm the palisade or lay siege, and raiders take less.</span>' : `<span class="dim">Counts as walled when finished with three houses in four inside.</span>`);
+      if (b.built >= 1 && w.outside) lines.push(`<button class="ghost sm" data-act="build" data-v="palisade">Extend it round the new houses</button>`);
+      break;
+    }
     case 'drillyard': {
       if (b.built < 1 || !s.drill) break;
       const d = s.drill;

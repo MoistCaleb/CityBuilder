@@ -21,7 +21,7 @@ function mapSvg(s: UIState, sel: TownId) {
       ${t.envoy ? `<circle cx="${(50 + t.x) / 2}" cy="${(50 + t.y) / 2}" r="1.6" class="envoy"/>` : ''}
       <text x="${t.x}" y="${below ? t.y + 10 : t.y - 7}" class="lbl">${t.name}</text></g>`;
   }).join('');
-  return `<svg class="regionmap" viewBox="-4 0 108 100" preserveAspectRatio="xMidYMid meet">${roads}
+  return `<svg class="regionmap" viewBox="-4 0 108 100" preserveAspectRatio="xMidYMid meet">${roads}${s.region?.siege ? '<circle cx="50" cy="50" r="8" class="besieged"/>' : ''}
     <rect x="46.5" y="46.5" width="7" height="7" class="us"/><text x="50" y="61" class="lbl us">The town</text>${marks}${marchMark(s)}</svg>`;
 }
 
@@ -63,8 +63,26 @@ function townHtml(s: UIState, t: NeighbourView, who: number | null) {
   </div>`;
 }
 
+function siegeHtml(s: UIState) {
+  const g = s.region!.siege;
+  if (!g) return '';
+  const n = s.region!.towns.find((x) => x.id === g.town)!;
+  return `<div class="siege"><b>${n.name} besieges the town</b> <span class="dim">· day ${g.day} · about ${g.men} men camped outside the palisade</span>
+    <p class="dim">They burn what lies outside the walls and wait for hunger to open the gates. When their own food runs low they storm the walls, or go home.</p>
+    <div class="btns"><button data-act="war" data-v="sally">Sally out and fight</button><button data-act="war" data-v="pay" ${g.canPay ? '' : 'disabled'}>Pay them off (${g.ask} ◎)</button></div></div>`;
+}
+
+function defenceHtml(s: UIState) {
+  const w = s.region!.walls;
+  const line = !w ? 'No palisade. A ring of stakes round the houses makes the town fight at its walls, and lets it sit out a siege.'
+    : w.built < 1 ? `Palisade going up: ${Math.round(w.built * 100)}% of ${w.length} m.`
+    : `Palisade: ${w.length} m, ${w.gates} gate${w.gates === 1 ? '' : 's'}, ${Math.round(w.share * 100)}% of houses inside${w.walled ? '' : ' <span class="bad">(too many outside to count as walled)</span>'}.`;
+  const btn = !w ? '<button class="ghost sm" data-act="build" data-v="palisade">Raise a palisade</button>' : w.built >= 1 && w.outside > 0 ? `<button class="ghost sm" data-act="build" data-v="palisade">Extend it round ${w.outside} house${w.outside === 1 ? '' : 's'}</button>` : '';
+  return `<div class="sect">The town's defences</div><div class="row">${line}</div>${btn ? `<div class="row">${btn}</div>` : ''}`;
+}
+
 export function regionHtml(s: UIState, sel: TownId, who: number | null, eastExtra: () => string) {
   if (!s.region) return '<p class="dim">The road leads on to other towns.</p>';
   const t = s.region.towns.find((x) => x.id === sel) ?? s.region.towns[0];
-  return `${mapSvg(s, t.id)}${townHtml(s, t, who)}${t.id === 'eastmere' ? `<div class="sect">Trade and requests</div>${eastExtra()}` : ''}`;
+  return `${siegeHtml(s)}${mapSvg(s, t.id)}${townHtml(s, t, who)}${defenceHtml(s)}${t.id === 'eastmere' ? `<div class="sect">Trade and requests</div>${eastExtra()}` : ''}`;
 }

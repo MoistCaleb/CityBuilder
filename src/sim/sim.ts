@@ -1,4 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
+import { raisePalisade, wallSpot, wallsSeason } from './walls';
 import { drillSeason, drillView, drillWork, eveningDrill } from './drill';
 import { arrive, decideWar, warDaily, warAct, warHolds, warTick } from './war';
 import { decideRegion, envoyHome, regionDaily, regionLoad, regionNewGame, regionSeason, regionView, sendEnvoy } from './region';
@@ -216,6 +217,7 @@ export class Sim {
     const g = this.grid;
     g.block.fill(0); g.road.fill(0); g.field.fill(0); g.fixed.fill(0);
     for (const b of this.s.buildings) {
+      if (b.kind === 'palisade') continue; // stakes, with gates on every path: it blocks nobody
       g.foot(b.kind === 'field' ? g.field : g.block, b.x, b.z, DEFS[b.kind].w, DEFS[b.kind].d, b.rot, 1);
     }
     this.s.roads.forEach((r, i) => g.rasterRoad(r.pts, 1, i === 0)); // the road east is fixed
@@ -302,7 +304,7 @@ export class Sim {
     }
     // Each morning, people move to where work is needed (the Work list and idle workplaces).
     const day = Math.floor(s.t / DAY_SECS);
-    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); regionDaily(this); warDaily(this); updateYards(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
+    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); regionDaily(this); warDaily(this); wallsSeason(this); updateYards(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
@@ -447,6 +449,7 @@ export class Sim {
         break;
       case 'builder':
         if (b && b.built < 1) {
+          if (b.kind === 'palisade' && b.ring) { const w: Step = { t: 'work', b: b.id, secs: 6, op: 'build' }; v.plan = [this.walkTo(...wallSpot(this, b, v)), w, { ...w }, { ...w }]; return; } // a stretch of stakes at a time
           const target: Step = b.kind === 'field' ? this.walkTo(...this.randInField(b)) : this.walkB(b);
           v.plan = [target, { t: 'work', b: b.id, secs: 6, op: 'build' }];
           return;
@@ -543,7 +546,7 @@ export class Sim {
         break;
       case 'build':
         if (b.built < 1) {
-          b.built = Math.min(1, b.built + (6 * this.speedFactor(v)) / DEFS[b.kind].work);
+          b.built = Math.min(1, b.built + (6 * this.speedFactor(v)) / (b.work ?? DEFS[b.kind].work));
           if (b.built >= 1) this.completeBuilding(b);
         }
         break;
@@ -739,7 +742,7 @@ export class Sim {
       woodcutter: () => { for (const b of built('woodcutter')) fill(b, 'woodcutter', short ? DEFS.woodcutter.slots : b.quota); }, // short of wood: past "Wanted", to every place
       builder: () => {
         let builders = MAX_BUILDERS;
-        for (const b of s.buildings.filter((o) => o.built < 1)) { const n = Math.min(builders, 2); fill(b, 'builder', n); builders -= n; if (builders <= 0) break; }
+        for (const b of s.buildings.filter((o) => o.built < 1)) { const n = Math.min(builders, b.kind === 'palisade' ? 3 : 2); fill(b, 'builder', n); builders -= n; if (builders <= 0) break; }
       },
       gravedigger: () => assignServices(this, fill), // only while someone waits for burial
       smith: () => { for (const b of built('smithy')) fill(b, 'smith', b.quota, bestSmith(this)); },
@@ -851,7 +854,7 @@ export class Sim {
     const variety = breadEaten > 0 && vegEaten > 0 ? 5 : 0;
     const fedShare = people.length ? 1 - hungry.size / people.length : 1;
     if (hungry.size) this.log(`${hungry.size} went hungry this ${SEASONS[season].toLowerCase()}.`);
-    drillSeason(this);
+    drillSeason(this); wallsSeason(this);
     tavernSeason(this, st.notes); // the tavern's book closes before the season's money
     economySeason(this, winterWood); // wages, firewood, taxes, market day, prices
     powerSeason(this); // standing, feasts and gifts, the ruling family
@@ -1165,6 +1168,7 @@ export class Sim {
         break;
       }
       case 'sendBread': this.sendBread(); break;
+      case 'palisade': raisePalisade(this); break;
       case 'envoy': sendEnvoy(this, msg.town, msg.aim, msg.who); break;
       case 'war': warAct(this, msg.act, msg.id, msg.v, msg.town); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;

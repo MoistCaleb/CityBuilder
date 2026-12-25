@@ -6,9 +6,10 @@ import type { BView, MeshCtx } from '../town';
 import * as food from './food';
 import * as industry from './industry';
 import * as services from './services';
+import * as defence from './defence';
 
 export type KitBuilders = Partial<Record<Kind, (b: Building, ctx: MeshCtx) => void>>;
 export type KitUpdaters = Partial<Record<Kind, (b: Building, view: BView, t: number) => void>>;
 
-export const KIT_BUILD: KitBuilders = { ...food.build, ...industry.build, ...services.build };
+export const KIT_BUILD: KitBuilders = { ...food.build, ...industry.build, ...services.build, ...defence.build };
 export const KIT_UPDATE: KitUpdaters = { ...food.update, ...industry.update, ...services.update };

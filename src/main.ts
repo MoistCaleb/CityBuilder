@@ -21,6 +21,7 @@ import { UI } from './ui/ui';
 import { LayersView } from './render/layers';
 import { LayersControl } from './ui/layers';
 import { BattleView } from './ui/battle';
+import { ringAt, ringLength } from './sim/walls';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 // Home Screen app: the status pill floats over the top-right corner, so the UI keeps clear of it (?pill forces it for testing).
@@ -33,7 +34,10 @@ const avoid = (x: number, z: number) =>
 const world = createWorld(canvas, avoid);
 const stands = new Stands(world.veg);
 world.scene.add(stands.group);
-const town = new TownView(world.scene, (b) => { const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d); });
+const town = new TownView(world.scene, (b) => {
+  if (b.kind === 'palisade' && b.ring) { const L = ringLength(b.ring); for (let d = 0; d < L; d += 1.5) { const [x, z] = ringAt(b.ring, d); world.clearTrees(x, z, 3, 3); } return; } // the line of stakes
+  const [w, d] = footprint(b.kind, b.rot); world.clearTrees(b.x, b.z, w, d);
+});
 const zones = new ZonesView(world.scene);
 const layers = new LayersView(world.scene);
 const battle = new BattleView((act, id, v) => send({ type: 'war', act: act as 'fight', id, v }));
@@ -64,6 +68,7 @@ const ui = new UI({
   skip: () => send({ type: 'skip', on: !state?.skipping }),
   build: (k) => {
     closeInfo();
+    if (k === 'palisade') { send({ type: 'palisade' }); return; } // the town plans the ring itself
     if (mode.kind === 'zone') endMode();
     mode = { kind: 'place', what: k, rot: 0, x: 0, z: 0, ok: false };
     ui.setMode('place', { what: k });
@@ -78,6 +83,7 @@ const ui = new UI({
   sendBread: () => send({ type: 'sendBread' }),
   envoy: (town, aim, who) => send({ type: 'envoy', town, aim, who }),
   declare: (town) => send({ type: 'war', act: 'declare', town }),
+  warAct: (act) => send({ type: 'war', act }),
   follow: (id) => { ui.following = id; ui.render(); },
   closeInfo: () => closeInfo(),
   placeConfirm: () => {

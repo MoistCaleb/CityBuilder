@@ -10,8 +10,9 @@ const ABILITY_HINT: Record<string, string> = { Charge: 'Hits much harder for a f
 
 type Send = (act: string, id?: number, v?: string) => void;
 const W = 10;
-const TERRAIN: Record<string, string> = { open: 'Open ground', hill: 'Hill: the defenders hold it', forest: 'Forest: arrows do half', ford: 'Ford: attackers wade slowly' };
+const TERRAIN: Record<string, string> = { open: 'Open ground', hill: 'Hill: the defenders hold it', forest: 'Forest: arrows do half', ford: 'Ford: attackers wade slowly', wall: 'Palisade: they climb, our archers shoot from above', gate: 'The gate: they must force it' };
 const KIND: Record<string, string> = { levy: 'Levy', archers: 'Archers', warriors: 'Warriors', allies: 'Allies' };
+const kindOf = (u: Unit) => (u.name === 'Sellswords' ? 'Hired' : KIND[u.kind]);
 const ORDERS: [string, string][] = [['advance', 'Advance'], ['hold', 'Hold'], ['flank', 'Flank'], ['retreat', 'Retreat']];
 const marks = (q: number) => '●'.repeat(q) + '○'.repeat(3 - q);
 
@@ -67,11 +68,11 @@ export class BattleView {
   private previewHtml(w: War) {
     const b = w.battle!, ours = b.units.filter((u) => u.side === 0), theirs = b.units.filter((u) => u.side === 1);
     const n = (us: Unit[]) => us.reduce((a, u) => a + u.max, 0);
-    const row = (u: Unit) => `<div class="pu ${u.side ? 'them' : 'us'}"><b>${u.name}</b> <span class="dim">${KIND[u.kind]} · ${u.max} · ${marks(u.q)}</span><small>${u.lane == null ? 'in reserve' : `${LANE_NAMES[u.lane]} lane`} · led by ${u.captain}${u.ability ? ` · ${u.ability}` : ''}</small></div>`;
+    const row = (u: Unit) => `<div class="pu ${u.side ? 'them' : 'us'}"><b>${u.name}</b> <span class="dim">${kindOf(u)} · ${u.max} · ${marks(u.q)}</span><small>${u.lane == null ? 'in reserve' : `${LANE_NAMES[u.lane]} lane`} · led by ${u.captain}${u.ability ? ` · ${u.ability}` : ''}</small></div>`;
     const risk = w.atRisk.length ? `<div class="sect">Who's at risk</div><div class="risk">${w.atRisk.map((r) => `<button data-w="exempt" data-id="${r.id}" class="${w.exempt.includes(r.id) ? 'on' : ''}"><b>${r.name}</b><small>${r.why}</small><i>${w.exempt.includes(r.id) ? 'Stays home' : 'Marches'}</i></button>`).join('')}</div><p class="dim sm">Tap to keep someone home: the army is weaker, and other families may resent it.</p>` : '';
     const defending = w.attacker === 1;
     return `<div class="bbox">
-      <h2>${defending ? 'An army marches on the town' : 'The town marches to war'}</h2>
+      <h2>${w.walls ? 'They come at the palisade' : defending ? 'An army marches on the town' : 'The town marches to war'}</h2>
       <p class="dim">${b.name.charAt(0).toUpperCase() + b.name.slice(1)} · ${defending ? 'they must break us by sunset, or go home' : 'we must break them by sunset, or turn back'}</p>
       <div class="cols"><div><div class="sect">Our army · ${n(ours)}</div>${ours.map(row).join('') || '<p class="dim">Nobody to fight.</p>'}</div>
       <div><div class="sect">Theirs · ${n(theirs)}</div>${theirs.map(row).join('')}</div></div>
@@ -149,7 +150,7 @@ export class BattleView {
     const u = b.units.find((x) => x.id === this.sel && x.side === 0 && x.lane != null);
     if (!u) return `${res}<div class="hint dim">Tap one of our units to give it an order.</div>`;
     if (u.state !== 'ok') return `${res}<div class="hint"><b>${u.name}</b> <span class="bad">${u.state === 'broken' ? 'is broken and running' : 'has left the field'}</span>${u.ability === 'Rally' && !u.used && u.state === 'broken' ? ` <button data-w="ability" data-id="${u.id}">Rally!</button>` : ''}</div>`;
-    return `${res}<div class="ord"><span class="un"><b>${u.name}</b><small>${KIND[u.kind]} · ${u.captain}${u.fallen ? ' (fallen)' : ''}</small></span>
+    return `${res}<div class="ord"><span class="un"><b>${u.name}</b><small>${kindOf(u)} · ${u.captain}${u.fallen ? ' (fallen)' : ''}</small></span>
       ${ORDERS.map(([o, l]) => `<button data-w="order" data-id="${u.id}" data-v="${o}" class="${u.order === o ? 'on' : ''}">${l}</button>`).join('')}
       ${u.ability ? `<button class="ab" data-w="ability" data-id="${u.id}" ${u.used ? 'disabled' : ''} title="${ABILITY_HINT[u.ability] ?? ''}">${u.ability}${u.used ? ' (used)' : ''}<small>${ABILITY_HINT[u.ability] ?? ''}</small></button>` : ''}</div>`;
   }

@@ -54,6 +54,8 @@ export const DEFS: Record<Kind, Def> = {
   market: { label: 'Market', w: 10, d: 8, cost: 12, work: 20, slots: 0, desc: 'Stalls round a market cross. On the last day of each season families sell to each other: vegetables, fine bread and good tools from their makers, home wares. The town takes a toll. Without it, the treasury buys the garden produce.' },
   brewhouse: { label: 'Brewhouse', w: 5, d: 4, cost: 15, work: 25, slots: 2, quota: 1, desc: 'Brews wheat into ale for the tavern. Bread comes first: the brewer leaves 4 wheat a head in store.' },
   tavern: { label: 'Tavern', w: 6, d: 5, cost: 25, work: 40, slots: 1, desc: 'A taverner keeps it; in the evening townsfolk drop in for a cup of ale on the way home. Lifts spirits and calms a contented town, but it is where grumbling spreads when the commons are angry.' },
+  palisade: { label: 'Palisade', w: 4, d: 2, cost: 0, work: 100, slots: 0, desc: 'A ring of sharpened stakes round the houses, with gates where the paths run. Planned by the town (fields and far-off mines stay outside); half a wood a metre, raised by the builders. In war the town is fought over at its walls, and enemies may besiege it instead.' },
+  watchtower: { label: 'Watchtower', w: 3, d: 3, cost: 12, work: 20, slots: 0, desc: 'A tall timber tower on the edge of town. Armies on the road are seen a day sooner, and fires are seen at once.' },
   drillyard: { label: 'Training ground', w: 8, d: 6, cost: 10, work: 15, slots: 0, desc: 'Archery butts, pells and a rack of spears. Twice a season, men of fighting age leave work early to drill here. Drilled men fight better and make archers; skill fades without practice.' },
   green: { label: 'Festival green', w: 8, d: 8, cost: 8, work: 10, slots: 0, desc: 'Where the town holds its harvest festival each autumn. Each year it is kept, the tradition means more.' },
   camp: { label: 'Camp', w: 8, d: 6, cost: 0, work: 1, slots: 0, desc: 'The cart and tents the families came with. Goods are kept here; families sleep here until they have houses. Tents are cold and crowded in winter.' },
@@ -61,12 +63,12 @@ export const DEFS: Record<Kind, Def> = {
 };
 
 /** What the player can place. Houses aren't here: families build them in housing zones (housing.ts). */
-export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost', 'market', 'brewhouse', 'tavern', 'drillyard'];
+export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost', 'market', 'brewhouse', 'tavern', 'drillyard', 'palisade', 'watchtower'];
 /** Build menu groups. */
 export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
   { label: 'Food & stores', kinds: ['field', 'mill', 'bakehouse', 'storehouse', 'granary', 'market', 'brewhouse'] },
   { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
-  { label: 'Services', kinds: ['well', 'firepost', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'tavern', 'drillyard'] },
+  { label: 'Services', kinds: ['well', 'firepost', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'tavern', 'drillyard', 'watchtower', 'palisade'] },
 ];
 
 // People and generations

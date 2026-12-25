@@ -635,7 +635,12 @@ function makeDrillyard(b: Building, ctx: MeshCtx) {
   { const t = at(k, -1.4, 0, 0.6, 0);
     t.box(KIT.timberLight, 1.6, 0.07, 0.36, 0, 0.45, 0);
     for (const sx of [-0.65, 0.65]) t.box(KIT.timber, 0.07, 0.42, 0.3, sx, 0.21, 0);
-    for (const sx of [-0.4, 0.15]) t.add(KIT.timber, new THREE.TorusGeometry(0.55, 0.018, 3, 14, Math.PI * 0.75).rotateX(Math.PI / 2).rotateY(0.2).translate(sx, 0.5, 0.25));
+    // Two bows laid on the bench: a bent stave (four short pieces along an arc) and its string.
+    for (const sx of [-0.45, 0.05]) {
+      const arc = (u: number): [number, number, number] => [sx + Math.sin(u) * 0.62, 0.52, 0.02 - (Math.cos(u) - Math.cos(0.75)) * 0.32];
+      for (let i = 0; i < 4; i++) t.beam(KIT.timber, arc(-0.75 + (i * 1.5) / 4), arc(-0.75 + ((i + 1) * 1.5) / 4), 0.035);
+      t.beam(KIT.plaster, arc(-0.75), arc(0.75), 0.008);
+    }
     t.cyl(SV.leather, 0.08, 0.07, 0.5, 0.6, 0.72, 0, 8, 0.3);
   }
   k.barrel(3.3, 1.2, 0.75);

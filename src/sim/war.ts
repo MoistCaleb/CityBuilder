@@ -13,6 +13,8 @@ import { afterLoss, keyInfo } from './people';
 import { familyComes } from './lineage';
 import { levyPeople, raidTown, soldiersOf, titleOf, warEnded } from './region';
 import { DRILL_ARCHER, drillOf, hasGround } from './drill';
+import { inside as insideRing, palisade, wallCover } from './walls';
+import { NO_BURN, burnFor } from './fire';
 
 // ------------------------------------------------------------------ tuning
 /** Field width in columns; our units start on the left. */
@@ -103,7 +105,9 @@ export function startWar(sim: Sim, n: Neighbour, attacker: 0 | 1) {
   s.war = w;
   if (attacker === 1) {
     // Their army takes half a day per day of road; the town sees it coming.
-    w.phase = 'march'; w.from = s.t; w.arrive = s.t + Math.max(1, n.days) * DAY_SECS * 0.5;
+    const tower = s.buildings.some((b) => b.kind === 'watchtower' && b.built >= 1);
+    w.phase = 'march'; w.from = s.t; w.arrive = s.t + (Math.max(1, n.days) * 0.5 + (tower ? 1 : 0)) * DAY_SECS;
+    if (tower) sim.log(`From the watchtower, the army of ${n.name} is seen on the road a day off.`);
     sim.stopSkip(`${n.name}'s army is on the road`);
     sim.log(`${titleOf(n)} ${n.leader.name} of ${n.name} marches on the town with about ${marchMen(sim)} men!`, true);
     return;
@@ -123,7 +127,14 @@ function setup(sim: Sim) {
   const pool: Terrain[] = ['open', 'open', 'hill', 'forest', 'ford'];
   b.lanes = [0, 1, 2].map(() => pool[Math.floor(rnd(b) * pool.length)]);
   if (old) { b.name = old.name; b.lanes = old.lanes; b.seed = seed; } // re-planning (someone exempted): same field
+  else if (w.walls) { b.lanes = ['wall', 'gate', 'wall']; b.name = `the Assault on the Palisade`; }
   b.units = [...ourArmy(sim, w, n), ...enemyArmy(sim, n)];
+  // At the palisade our men stand on the wall and the gate and hold; archers shoot from the walls.
+  if (w.walls) for (const u of b.units) if (u.side === 0 && u.lane != null) {
+    u.order = 'hold';
+    if (u.kind === 'archers') { u.lane = b.units.some((o) => o.side === 0 && o.lane === 0 && o.kind !== 'archers') ? 2 : 0; u.x = WALL_X - 0.4; }
+    else u.x = WALL_X;
+  }
   w.battle = b;
   // Who is at risk: key people and anyone in the levy who is the best at a craft.
   const roles = keyInfo(sim).roles;
@@ -138,6 +149,9 @@ function setup(sim: Sim) {
 }
 
 // ------------------------------------------------------------------ the battle
+/** Where our men stand at the palisade, and whether a unit is defending from it. */
+const WALL_X = 2.2;
+const atWall = (b: Battle, u: Unit) => u.side === b.home && u.lane != null && (b.lanes[u.lane] === 'wall' || b.lanes[u.lane] === 'gate') && Math.abs(u.x - (u.side === 0 ? WALL_X : W - WALL_X)) < 0.9;
 const alive = (u: Unit) => u.state !== 'fled' && u.men > 0.5;
 const fighting = (u: Unit) => u.state === 'ok' && u.lane != null && u.men > 0.5;
 const ahead = (u: Unit, o: Unit) => (u.side === 0 ? o.x - u.x : u.x - o.x);
@@ -174,11 +188,13 @@ function battleStep(b: Battle, dt: number) {
       if (u.kind === 'warriors' && f.kind === 'levy') k *= 1.2;
       if (u.target === f.id) k *= 1.5;
       if (terr === 'hill' && u.side === b.home && u.order === 'hold') k *= 1.2;
+      if (atWall(b, f)) k *= terr === 'wall' ? 0.45 : 0.75; // up ladders, or through the gate
+      if (atWall(b, u) && u.order === 'hold') k *= terr === 'gate' ? 1.2 : 1.1;
       if (f.state === 'broken') { k *= 0.6; f.caught += k * dt * 0.5; }
       hurt(f, k * dt, 0);
       if (u.target === f.id) shake.set(f, (shake.get(f) ?? 0) + 0.4 * dt);
-    } else if (u.kind === 'archers' && f && gap <= RANGE + (terr === 'hill' ? 1 : 0) && f.state !== 'fled') {
-      hurt(f, ARROW * u.men * qm * (u.luck ?? 1) * (terr === 'forest' ? 0.5 : 1) * dt, 0);
+    } else if (u.kind === 'archers' && f && gap <= RANGE + (terr === 'hill' ? 1 : 0) + (atWall(b, u) ? 1.5 : 0) && f.state !== 'fled') {
+      hurt(f, ARROW * u.men * qm * (u.luck ?? 1) * (terr === 'forest' ? 0.5 : 1) * (atWall(b, u) ? 1.4 : 1) * dt, 0);
     }
     // Moving.
     if (!engaged) {
@@ -188,6 +204,7 @@ function battleStep(b: Battle, dt: number) {
       else if (u.order === 'retreat') { u.x -= dir * sp; if (u.x < -0.5 || u.x > W + 0.5) { u.state = 'fled'; u.lane = null; } }
     }
     // Flank: once no enemy stands in its own lane, turn into the neighbouring lane that is fighting.
+    if (engaged && atWall(b, f) && terr === 'wall') shake.set(u, (shake.get(u) ?? 0) + 0.25 * dt); // men falling from ladders
     if (u.order === 'flank' && !us.some((o) => o.side !== u.side && fighting(o) && o.lane === u.lane)) {
       const ln = u.lane as number;
       const next = [ln - 1, ln + 1].filter((l) => l >= 0 && l < 3 && us.some((o) => o.side !== u.side && fighting(o) && o.lane === l))[0];
@@ -245,7 +262,8 @@ function autoOrders(b: Battle) {
     if (u.side !== 0 || u.state !== 'ok') continue;
     if (u.lane == null && u.toLane == null) { const l = [1, 0, 2].find((x) => b.units.some((o) => o.side === 1 && fighting(o) && o.lane === x)); if (l != null) { u.toLane = l; u.laneT = 2; u.x = 0.8; } }
     const theirs = b.units.some((o) => o.side === 1 && fighting(o) && o.lane === u.lane);
-    if (!theirs && u.kind !== 'archers') u.order = 'flank';
+    const walls = b.lanes.includes('gate');
+    if (!theirs && u.kind !== 'archers' && !walls) u.order = 'flank';
     if (u.ability && !u.used && ((u.ability === 'Rally' && u.morale < 40) || (u.ability === 'Charge' && b.units.some((o) => o.side === 1 && fighting(o) && o.lane === u.lane && Math.abs(o.x - u.x) <= CONTACT)))) useAbility(b, u);
   }
 }
@@ -282,15 +300,51 @@ export const warHolds = (sim: Sim) => !!sim.s.war && (sim.s.war.phase === 'previ
 export function marchMen(sim: Sim) { const w = sim.s.war; return w ? Math.max(4, Math.round(soldiersOf(town(sim, w.town)) * 0.85)) : 0; }
 
 /** Each morning (and each tick check is cheap): an army on the road arrives. */
-export function warDaily(sim: Sim) { arrive(sim); }
+export function warDaily(sim: Sim) { arrive(sim); if (sim.s.war?.phase === 'siege') siegeDay(sim); }
 export function arrive(sim: Sim) {
   const w = war(sim);
   if (!w || w.phase !== 'march' || sim.s.t < (w.arrive ?? 0)) return;
   const n = town(sim, w.town);
+  // A walled town: they storm it if they are many, or camp outside and wait for it to starve.
+  if (wallCover(sim).walled) {
+    const theirs = marchMen(sim), ours = levyPeople(sim).length;
+    if (theirs < ours * 2.2) {
+      w.phase = 'siege'; w.siege = { day: 0, of: 2 + Math.floor(sim.rand() * 3) };
+      sim.stopSkip(`${n.name} lays siege to the town`);
+      sim.log(`${n.name}'s army finds the gates shut. They camp outside the palisade and lay siege.`, true);
+      return;
+    }
+    w.walls = true;
+    sim.log(`${n.name}'s army comes up to the palisade with ladders.`, true);
+  }
   w.phase = 'preview';
   setup(sim);
   sim.stopSkip(`${n.name}'s army is at the edge of town`);
-  sim.log(`${n.name}'s army is at the edge of town.`, true);
+  if (!w.walls) sim.log(`${n.name}'s army is at the edge of town.`, true);
+}
+
+/** Each day of a siege: they pillage outside the walls; when their supplies run low they storm the walls or go home.
+ *  If the town's own food runs out first, it can hold out no longer. */
+function siegeDay(sim: Sim) {
+  const w = war(sim)!, n = town(sim, w.town), s = sim.s, sg = w.siege!;
+  sg.day++;
+  const ring = palisade(sim)?.ring;
+  const outside = s.buildings.filter((b) => b.built >= 1 && !NO_BURN.includes(b.kind) && ring && !insideRing(ring, b.x, b.z));
+  if (outside.length && sim.rand() < 0.5) { const b = outside[Math.floor(sim.rand() * outside.length)]; burnFor(sim, b, `The besiegers set fire to the ${b.name} outside the palisade!`); }
+  const food = s.stock.bread[0] + s.stock.bread[1] + s.stock.bread[2] + s.stock.veg + s.stock.flour + s.stock.wheat * 0.5;
+  const starving = food < sim.present().length * 1.5;
+  if (starving || sg.day >= sg.of) {
+    const theirs = marchMen(sim), ours = levyPeople(sim).length;
+    if (starving || theirs >= ours * 1.4) {
+      w.walls = true; w.phase = 'preview'; setup(sim);
+      sim.stopSkip(starving ? 'The town is starving behind its walls' : `${n.name} storms the palisade`);
+      sim.log(starving ? `Food runs out behind the palisade. ${n.name}'s army comes at the walls.` : `${n.name}'s supplies run low; they storm the palisade.`, true);
+    } else {
+      s.war = null; n.calm = s.season + 6; n.grudge = Math.max(0, n.grudge - 2);
+      warEnded(sim, n, `${n.name}'s army ran short of food and lifted the siege after ${sg.day} days.`);
+      sim.stopSkip(`${n.name} lifts the siege`);
+    }
+  }
 }
 
 // ------------------------------------------------------------------ the aftermath
@@ -411,10 +465,11 @@ export function warAct(sim: Sim, act: string, id?: number, v?: string, townId?: 
   const u = id != null ? b.units.find((x) => x.id === id && x.side === 0) : undefined;
   switch (act) {
     case 'exempt': if (w.phase === 'preview' && id != null) { w.exempt = w.exempt.includes(id) ? w.exempt.filter((x) => x !== id) : [...w.exempt, id]; setup(sim); } break;
+    case 'sally': if (w.phase === 'siege') { w.walls = false; w.phase = 'preview'; w.battle = null; setup(sim); sim.log('The gates open: the levy sallies out to meet the besiegers.', true); } break;
     case 'hire': if (w.phase === 'preview' && w.mercs && !w.mercs.hired && s.treasury >= w.mercs.price) { s.treasury -= w.mercs.price; w.mercs.hired = true; sim.log(`The town hires ${w.mercs.men} sellswords for ${w.mercs.price} ◎.`); setup(sim); } break;
     case 'fight': if (w.phase === 'preview' && b.units.some((x) => x.side === 0)) { resent(sim, w); w.phase = 'battle'; b.paused = false; b.msg = ''; } break;
     case 'pay':
-      if (w.phase === 'preview' && w.attacker === 1 && s.treasury >= w.ask) { s.treasury -= w.ask; n.wealth += w.ask; n.calm = s.season + 6; s.war = null; warEnded(sim, n, `We paid ${n.name} ${w.ask} ◎ to turn back.`); }
+      if ((w.phase === 'preview' || w.phase === 'siege') && w.attacker === 1 && s.treasury >= w.ask) { s.treasury -= w.ask; n.wealth += w.ask; n.calm = s.season + 6; s.war = null; warEnded(sim, n, `We paid ${n.name} ${w.ask} ◎ to turn back.`); }
       break;
     case 'yield':
       if (w.phase !== 'preview') break;

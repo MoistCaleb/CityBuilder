@@ -18,7 +18,7 @@ function sendCard() {
 
 setInterval(() => {
   if (!started) return;
-  if (sim.s?.war && sim.s.war.phase !== 'march') sim.tick(STEP); // a battle runs at its own pace, whatever the town's speed
+  if (sim.s?.war && sim.s.war.phase !== 'march' && sim.s.war.phase !== 'siege') sim.tick(STEP); // a battle runs at its own pace, whatever the town's speed
   else if (sim.skip) {
     // Fast-forward, but never hog the worker for more than ~35 ms of a 50 ms tick.
     const t0 = performance.now();
@@ -30,7 +30,7 @@ setInterval(() => {
   if (sim.moments.length) { if (!sim.skip) post({ type: 'moments', list: sim.moments }); sim.moments = []; }
   sendCard();
   // A war is streamed every tick (the battle moves smoothly); once more when it ends.
-  const shown = sim.s?.war && sim.s.war.phase !== 'march' ? sim.s.war : null; // an army on the road shows on the Region map, not here
+  const shown = sim.s?.war && sim.s.war.phase !== 'march' && sim.s.war.phase !== 'siege' ? sim.s.war : null; // an army on the road shows on the Region map, not here
   if (shown || warOn) { post({ type: 'war', war: shown }); warOn = !!shown; }
   if (++ticks % 5 === 0) post({ type: 'state', state: sim.uiState() });
   if (ticks % 400 === 0) sim.save(); // every 20 s as well as each season: closing the app loses little

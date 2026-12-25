@@ -13,6 +13,7 @@ export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'wo
   | 'market' // market day: families' stalls (src/sim/market.ts)
   | 'brewhouse' | 'tavern' // ale and the tavern (src/sim/tavern.ts)
   | 'drillyard' // the training ground (src/sim/drill.ts)
+  | 'palisade' | 'watchtower' // defences (src/sim/walls.ts)
   | 'granary' | 'firepost' // food keeping and fire (granary: sim.ts spoilage; firepost: src/sim/fire.ts)
   | 'camp'; // where the settlers live and keep their goods until houses and a storehouse go up
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
@@ -145,6 +146,10 @@ export interface Building {
   cartWait?: number; // workshops: game time it started waiting for a carter (carting.ts)
   timeNow?: import('./carting').TimeUse; // workshops: its workers' time this season: working, fetching, waiting
   timeLast?: import('./carting').TimeUse; // the same, last season
+  ring?: number[]; // palisade: the line of stakes, a closed polygon (flat world x,z) (walls.ts)
+  gates?: number[]; // palisade: gates as [from, to] distances along the ring
+  wet?: number[]; // palisade: gaps where the river runs
+  work?: number; // work to build, when not the kind's own (the palisade: by its length)
 }
 
 export type Step =
@@ -285,12 +290,14 @@ export interface NeighbourView {
   pop: number; soldiers: number; food: string; mood: string; opinion: number; attitude: string;
   pacts: string[]; plan: string | null; envoy: string | null; news: string[]; aims: AimView[]; war: string | null; // why war can't be declared, or null
 }
-export interface RegionView { towns: NeighbourView[]; levy: number; march?: { town: TownId; frac: number; days: number; men: number }; envoys: { id: number; name: string; traits: string[]; score: number }[] }
+export interface RegionView { towns: NeighbourView[]; levy: number; march?: { town: TownId; frac: number; days: number; men: number };
+  siege?: { town: TownId; day: number; of: number; men: number; ask: number; canPay: boolean };
+  walls?: { built: number; share: number; walled: boolean; outside: number; length: number; gates: number } | null; envoys: { id: number; name: string; traits: string[]; score: number }[] }
 
 // ---- war (war.ts): one war at a time; a battle on three lanes
 export type UnitKind = 'levy' | 'archers' | 'warriors' | 'allies';
 export type Order = 'advance' | 'hold' | 'flank' | 'retreat';
-export type Terrain = 'open' | 'hill' | 'forest' | 'ford';
+export type Terrain = 'open' | 'hill' | 'forest' | 'ford' | 'wall' | 'gate';
 export interface Unit {
   id: number; side: 0 | 1; kind: UnitKind; name: string; lane: number | null; x: number;
   men: number; max: number; morale: number; q: number; order: Order; state: 'ok' | 'broken' | 'fled';
@@ -303,7 +310,10 @@ export interface Battle {
 }
 export interface WarResult { winner: 0 | 1; lines: string[]; killed: string[]; wounded: string[]; taken: string[]; theirLoss: number; captives: number }
 export interface War {
-  town: TownId; attacker: 0 | 1; phase: 'march' | 'preview' | 'battle' | 'after'; exempt: number[]; ask: number;
+  town: TownId; attacker: 0 | 1; phase: 'march' | 'siege' | 'preview' | 'battle' | 'after';
+  walls?: boolean; // the battle is an assault on the palisade (lanes: wall, gate, wall)
+  siege?: { day: number; of: number }; // days camped outside, and how long their supplies last
+  exempt: number[]; ask: number;
   arrive?: number; from?: number; // march: when the army set out and when it reaches the town (sim time)
   mercs?: { men: number; price: number; hired: boolean };
   battle: Battle | null; result?: WarResult; atRisk: { id: number; name: string; why: string }[]; odds: string;
@@ -422,7 +432,8 @@ export type ToSim =
   | { type: 'policy'; key: PolicyKey; value: string }
   | { type: 'gov'; act: 'calm' | 'council' | 'assembly' }
   | { type: 'envoy'; town: TownId; aim: EnvoyAim; who: number }
-  | { type: 'war'; act: 'fight' | 'hire' | 'pay' | 'yield' | 'exempt' | 'order' | 'ability' | 'commit' | 'auto' | 'pause' | 'close' | 'declare'; id?: number; v?: string; town?: TownId }
+  | { type: 'palisade' }
+  | { type: 'war'; act: 'fight' | 'hire' | 'sally' | 'pay' | 'yield' | 'exempt' | 'order' | 'ability' | 'commit' | 'auto' | 'pause' | 'close' | 'declare'; id?: number; v?: string; town?: TownId }
   | { type: 'newGame' };
 
 export interface VillagerView {
