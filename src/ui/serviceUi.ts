@@ -42,6 +42,15 @@ export function serviceBuildingLines(b: Building, s: UIState): string[] {
       lines.push(`<span class="dim">${s.faith.devout} devout ${s.faith.devout === 1 ? 'soul' : 'souls'} in town; the whole town is comforted while a priest serves</span>`);
       break;
     }
+    case 'drillyard': {
+      if (b.built < 1 || !s.drill) break;
+      const d = s.drill;
+      lines.push(`${d.men} men of fighting age · drill <b>${d.avg}</b>/100 <span class="dim">(veterans count 60)</span>`);
+      lines.push(`${d.archers} can stand with the archers <span class="dim">(drill 40+)</span>`);
+      lines.push(`Next drill: <b>${d.next}</b> <span class="dim">· late afternoon on two days a season; it fades a little each season</span>`);
+      lines.push(`<span class="dim">In war: drill 40+ makes a unit seasoned (●●○), 80+ hardened (●●●)</span>`);
+      break;
+    }
     case 'tavern': {
       if (b.built < 1) break;
       const t = s.tavern, keeper = s.villagers.find((v) => (s.workers[b.id] ?? []).includes(v.id));

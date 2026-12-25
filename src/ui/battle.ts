@@ -50,7 +50,7 @@ export class BattleView {
   private paint(force: boolean) {
     const w = this.war!;
     if (w.phase === 'preview') {
-      const k = JSON.stringify([w.phase, w.exempt, w.odds, w.battle?.units.map((u) => [u.id, u.max])]);
+      const k = JSON.stringify([w.phase, w.exempt, w.odds, w.mercs, w.battle?.units.map((u) => [u.id, u.max])]);
       if (k !== this.key || force) { this.key = k; this.root.className = 'preview'; this.root.innerHTML = this.previewHtml(w); this.els.clear(); this.field = null; }
       return;
     }
@@ -77,6 +77,8 @@ export class BattleView {
       <div><div class="sect">Theirs · ${n(theirs)}</div>${theirs.map(row).join('')}</div></div>
       <div class="sect">The ground</div><div class="lanes">${b.lanes.map((t, i) => `<span class="chip">${LANE_NAMES[i]}: ${TERRAIN[t]}</span>`).join('')}</div>
       ${risk}
+      ${w.mercs && !w.mercs.hired ? `<div class="merc"><button data-w="hire">Hire ${w.mercs.men} sellswords · ${w.mercs.price} ◎</button><span class="dim">Hard men from the road, seasoned (●●○). They fight for silver, not the town: their dead are not ours.</span></div>` : ''}
+      ${w.mercs?.hired ? `<p class="dim">${w.mercs.men} sellswords stand with the levy.</p>` : ''}
       <p class="odds">${w.odds}</p>
       <div class="bbtns">
         <button class="go" data-w="fight" ${ours.length ? '' : 'disabled'}>Fight</button>

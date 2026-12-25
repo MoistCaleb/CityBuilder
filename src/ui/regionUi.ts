@@ -22,7 +22,16 @@ function mapSvg(s: UIState, sel: TownId) {
       <text x="${t.x}" y="${below ? t.y + 10 : t.y - 7}" class="lbl">${t.name}</text></g>`;
   }).join('');
   return `<svg class="regionmap" viewBox="-4 0 108 100" preserveAspectRatio="xMidYMid meet">${roads}
-    <rect x="46.5" y="46.5" width="7" height="7" class="us"/><text x="50" y="61" class="lbl us">The town</text>${marks}</svg>`;
+    <rect x="46.5" y="46.5" width="7" height="7" class="us"/><text x="50" y="61" class="lbl us">The town</text>${marks}${marchMark(s)}</svg>`;
+}
+
+/** An army on the road: a red banner partway along the road (same curve as the road). */
+function marchMark(s: UIState) {
+  const m = s.region?.march, t = m && s.region!.towns.find((x) => x.id === m.town);
+  if (!m || !t) return '';
+  const cx = (50 + t.x) / 2 + (t.y - 50) * 0.12, cy = (50 + t.y) / 2 - (t.x - 50) * 0.12, u = 1 - m.frac;
+  const x = (1 - u) ** 2 * 50 + 2 * (1 - u) * u * cx + u * u * t.x, y = (1 - u) ** 2 * 50 + 2 * (1 - u) * u * cy + u * u * t.y;
+  return `<g class="army"><circle cx="${x}" cy="${y}" r="3.4"/><text x="${x}" y="${y + 1.5}">⚔</text></g>`;
 }
 
 function townHtml(s: UIState, t: NeighbourView, who: number | null) {
@@ -30,7 +39,8 @@ function townHtml(s: UIState, t: NeighbourView, who: number | null) {
   const ruler = `${t.title} ${t.leader.name}, ${t.leader.age} <span class="dim">· ${t.leader.traits.map((x) => x.toLowerCase()).join(', ')}</span>`;
   const heir = t.heir ? `<div class="row dim">Heir: ${t.heir.name}, ${t.heir.age}${t.heir.traits.length ? ` · ${t.heir.traits.map((x) => x.toLowerCase()).join(', ')}` : ''}</div>` : '';
   const pacts = t.pacts.length ? `<div class="pacts">${t.pacts.map((p) => `<span class="chip">${p}</span>`).join('')}</div>` : '';
-  const plan = t.plan ? `<div class="row bad"><b>${t.plan}</b></div>` : '';
+  const m = s.region!.march;
+  const plan = m?.town === t.id ? `<div class="row bad"><b>Their army is on the road: about ${m.men} men, here in ${m.days} day(s).</b></div>` : t.plan ? `<div class="row bad"><b>${t.plan}</b></div>` : '';
   const envoy = t.envoy ? `<div class="row">${icon('east', 'sm')} ${t.envoy}</div>` : '';
   const chosen = r.envoys.find((e) => e.id === who) ?? r.envoys[0];
   const envoys = r.envoys.length

@@ -11,7 +11,7 @@ import { GOV } from './gov';
 import { priestOf } from './faith';
 import { familyComes } from './lineage';
 import { burnFor } from './fire';
-import { canDeclare, startWar } from './war';
+import { canDeclare, marchMen, startWar } from './war';
 
 // ------------------------------------------------------------------ tuning
 export const GIFT_COST = 25;
@@ -545,12 +545,16 @@ export function regionView(sim: Sim): RegionView {
       envoy, news: [...n.news].reverse(), aims: aimsFor(sim, n), war: canDeclare(sim, n),
     };
   });
-  return { towns, levy: levy(sim), envoys: envoyCandidates(sim).map((v) => ({ id: v.id, name: sim.fullName(v), traits: v.traits, score: envoyScore(v) })) };
+  const w = s.war, wt = w?.phase === 'march' ? town(sim, w.town) : null;
+  const march = w && wt && w.arrive != null && w.from != null ? { town: wt.id, frac: Math.min(1, (s.t - w.from) / Math.max(1, w.arrive - w.from)), days: Math.max(1, Math.ceil((w.arrive - s.t) / DAY_SECS)), men: marchMen(sim) } : undefined;
+  return { towns, levy: levy(sim), march, envoys: envoyCandidates(sim).map((v) => ({ id: v.id, name: sim.fullName(v), traits: v.traits, score: envoyScore(v) })) };
 }
 
 export function regionIssues(sim: Sim): StewardIssue[] {
   const out: StewardIssue[] = [];
   for (const n of R(sim).towns) if (n.plan) out.push({ id: `war-${n.id}`, level: 'warn', text: `${n.name} is considering war`, why: `${titleOf(n)} ${n.leader.name} may come in ${Math.max(0, n.plan.due - sim.s.season)} season(s). An envoy with a gift may turn them; a marriage binds them.`, act: { kind: 'region', town: n.id } });
+  const w = sim.s.war;
+  if (w?.phase === 'march') { const n = town(sim, w.town); out.push({ id: 'march', level: 'warn', text: `${n.name}'s army is on the road`, why: `About ${marchMen(sim)} men, here in ${Math.max(1, Math.ceil(((w.arrive ?? 0) - sim.s.t) / DAY_SECS))} day(s). Hire sellswords when they come, pay them off, or meet them.`, act: { kind: 'region', town: n.id } }); }
   for (const e of R(sim).envoys) if (e.phase === 'held' && e.result === 'known') { const v = sim.vById(e.who); if (v) out.push({ id: `held-${e.who}`, level: 'warn', text: `${v.name} is held in ${town(sim, e.town).name}`, why: 'They may be let go in time, or not.', act: { kind: 'region', town: e.town } }); }
   return out;
 }

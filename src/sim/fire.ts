@@ -15,7 +15,7 @@ const RISK: Partial<Record<Kind, number>> = {
   storehouse: 0.003, granary: 0.004, woodcutter: 0.003, healer: 0.003, shrine: 0.002, chapel: 0.003, firepost: 0.001,
 };
 const WINTER_HEARTH = 2.5; // houses burn their hearths hardest in winter
-export const NO_BURN: Kind[] = ['field', 'well', 'cemetery', 'green', 'market', 'camp', 'diggings', 'silvermine'];
+export const NO_BURN: Kind[] = ['drillyard', 'field', 'well', 'cemetery', 'green', 'market', 'camp', 'diggings', 'silvermine'];
 const GRACE_SEASONS = 2; // a new town gets two seasons before its first fire
 /** Heat climbs from 0 to 1 (burned down) this fast, per game second, with nobody fighting it (≈ 55 s). */
 const GROW = 1 / 55;

@@ -1,5 +1,6 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
-import { decideWar, warAct, warHolds, warTick } from './war';
+import { drillSeason, drillView, drillWork, eveningDrill } from './drill';
+import { arrive, decideWar, warDaily, warAct, warHolds, warTick } from './war';
 import { decideRegion, envoyHome, regionDaily, regionLoad, regionNewGame, regionSeason, regionView, sendEnvoy } from './region';
 import { eveningTavern, tavernView, brewhouseIdle, tavernSeason, drink, eveningAle, planTavern, tavernMood, tavernWork } from './tavern';
 import { eveningChore, updateYards, workYard } from './yards';
@@ -280,6 +281,7 @@ export class Sim {
   // ---------------------------------------------------------------- main loop
   tick(dt: number) {
     const s = this.s;
+    if (s.war?.phase === 'march') arrive(this);
     if (warHolds(this)) { if (this.skip) this.stopSkip(); warTick(this, dt); return; } // the town stands still while the armies are out (cards wait)
     if (this.skip && s.cards.length) {
       const c = s.cards[0];
@@ -300,7 +302,7 @@ export class Sim {
     }
     // Each morning, people move to where work is needed (the Work list and idle workplaces).
     const day = Math.floor(s.t / DAY_SECS);
-    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); regionDaily(this); updateYards(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
+    if (day !== this.lastDay) { this.lastDay = day; noteDay(this); marketMorning(this); regionDaily(this); warDaily(this); updateYards(this); this.assignJobs(); progressCheck(this); } // a stage is reached the morning its checklist is complete
     const bren = this.bren();
     if (bren?.alive && s.t >= s.brenDeathT) this.brenDies(bren);
     tradeTick(this);
@@ -393,11 +395,13 @@ export class Sim {
     if (fireDuty(this, v)) return; // fire beats sleep, sickness aside
     if (eveningTavern(this, v)) return; // the taverner opens up as the town comes home
     if (v.sick > 0 || !this.isWorkHours() || striking(this, v) || commonsStriking(this, v)) {
+      if (home && !v.sick && eveningDrill(this, v, home)) return; // drill evening: out to the training ground, even from indoors
       if (!v.inside && home && !v.sick && (eveningAle(this, v, home) || eveningChore(this, v, home))) return; // a chore in the family's yard on the way in
       if (!v.inside && home) v.plan = [this.walkB(home), { t: 'enter' }];
       else v.plan = [{ t: 'wait', secs: 3 }];
       return;
     }
+    if (home && eveningDrill(this, v, home)) return; // drill day: late in the afternoon, to the training ground
     if (v.inside) { v.plan = [{ t: 'exit' }]; return; }
     if (v.carry) { const st = this.nearestStore(v.x, v.z); v.plan = [this.walkB(st), INSIDE, { t: 'put', to: 'stock' }]; return; }
     // Festival: the town downs tools and gathers on the green, milling about in little knots.
@@ -575,7 +579,7 @@ export class Sim {
         break;
       default:
         if (op === 'drink') { drink(this, v); break; }
-        industryWork(this, v, op, b) || serviceWork(this, v, op, b) || tavernWork(this, v, op, b);
+        industryWork(this, v, op, b) || serviceWork(this, v, op, b) || tavernWork(this, v, op, b) || drillWork(this, v, op);
     }
   }
 
@@ -847,6 +851,7 @@ export class Sim {
     const variety = breadEaten > 0 && vegEaten > 0 ? 5 : 0;
     const fedShare = people.length ? 1 - hungry.size / people.length : 1;
     if (hungry.size) this.log(`${hungry.size} went hungry this ${SEASONS[season].toLowerCase()}.`);
+    drillSeason(this);
     tavernSeason(this, st.notes); // the tavern's book closes before the season's money
     economySeason(this, winterWood); // wages, firewood, taxes, market day, prices
     powerSeason(this); // standing, feasts and gifts, the ruling family
@@ -1506,7 +1511,7 @@ export class Sim {
       steward: s.flags.settled === false
         ? { issues: [], aim: { text: 'Choose where to settle', why: 'Near the road, with woods for timber and open ground for fields. Move the map and tap Settle here.', progress: 0, n: 1, of: 1 } }
         : (() => { const w = this.workRows(); return { issues: stewardIssues(this, w), aim: stewardAim(this) }; })(),
-      market: marketView(this), tavern: tavernView(this),
+      market: marketView(this), tavern: tavernView(this), drill: drillView(this),
       faith: { priest: (() => { const p = priestOf(this); return p ? this.fullName(p) : null; })(), festivalYears: s.festival?.kept ?? 0, festivalMood: Math.round(s.festival?.mood ?? 0), devout: this.present().filter(devout).length },
       stock: s.stock, pop: views.length, mood: this.townMood(), villagers: views, buildings: s.buildings,
       families: s.families, familyViews: this.familyViews(), key: info.key,

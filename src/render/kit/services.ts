@@ -585,9 +585,66 @@ function makeMarket(b: Building, ctx: MeshCtx) {
   void r;
 }
 
+// ------------------------------------------------------------------ training ground (8 × 6)
+// Beaten earth inside a post-and-rail fence; straw archery butts on trestles at the far end, two pells (posts hacked
+// at with practice swords), straw-sack dummies on crosses, a rack of spears and a bench with bows and a quiver.
+function makeDrillyard(b: Building, ctx: MeshCtx) {
+  const r = rng(b.id * 53 + 7), k = new Kit();
+  k.box(SV.trodden, 7.7, 0.05, 5.7, 0, 0.025, 0);
+  // The fence (open at the front, z > 0, where the men come in).
+  const post = (x: number, z: number) => k.box(KIT.timber, 0.14, 1.05, 0.14, x, 0.52, z, (r() - 0.5) * 0.2);
+  for (let i = 0; i <= 6; i++) { const x = -3.8 + i * (7.6 / 6); post(x, -2.85); }
+  for (let i = 1; i <= 4; i++) { const z = -2.85 + i * (5.7 / 5); post(-3.8, z); post(3.8, z); }
+  for (const y of [0.45, 0.9]) {
+    k.beam(KIT.timberLight, [-3.8, y, -2.85], [3.8, y, -2.85], 0.06);
+    for (const x of [-3.8, 3.8]) k.beam(KIT.timberLight, [x, y, -2.85], [x, y, 1.7], 0.06);
+  }
+  // Archery butts: straw drums on trestles, painted rings, a few arrows stuck in.
+  const strawM = SV.skep, white = KIT.plaster, red = SV.ribbons[0];
+  for (const x of [-2.4, -0.4]) {
+    const t = at(k, x, 0, -2.25, 0);
+    t.beam(KIT.timber, [-0.5, 0, -0.25], [-0.35, 1.3, 0.05], 0.06); t.beam(KIT.timber, [0.5, 0, -0.25], [0.35, 1.3, 0.05], 0.06);
+    t.beam(KIT.timber, [-0.5, 0, 0.35], [-0.35, 1.3, 0.05], 0.06); t.beam(KIT.timber, [0.5, 0, 0.35], [0.35, 1.3, 0.05], 0.06);
+    t.cyl(strawM, 0.62, 0.62, 0.32, 0, 1.15, 0.15, 14, Math.PI / 2);
+    t.cyl(white, 0.42, 0.42, 0.02, 0, 1.15, 0.32, 14, Math.PI / 2);
+    t.cyl(red, 0.25, 0.25, 0.025, 0, 1.15, 0.33, 12, Math.PI / 2);
+    t.cyl(KIT.timber, 0.1, 0.1, 0.03, 0, 1.15, 0.34, 8, Math.PI / 2);
+    for (let i = 0; i < 3; i++) { const ax = (r() - 0.5) * 0.6, ay = 1.15 + (r() - 0.5) * 0.6; t.beam(KIT.timberLight, [ax, ay, 0.3], [ax + (r() - 0.5) * 0.1, ay - 0.05, 0.85], 0.015); }
+  }
+  // A shooting line of pegs and a mark on the ground.
+  for (let i = 0; i < 5; i++) k.box(KIT.timber, 0.06, 0.25, 0.06, -3 + i * 0.75, 0.12, 1.3);
+  // Pells: thick posts, hacked and scarred.
+  for (const [x, z] of [[1.4, -1.9], [2.6, -1.9]] as const) { k.cyl(KIT.log, 0.15, 0.17, 1.7, x, 0.85, z, 8); k.box(KIT.timberLight, 0.2, 0.08, 0.36, x, 1.25, z + 0.02, 0.3); }
+  // Straw dummies on crosses.
+  for (const [x, z] of [[1.6, -0.2], [2.9, 0.2]] as const) {
+    const t = at(k, x, 0, z, r() * 0.6);
+    t.cyl(KIT.timber, 0.05, 0.05, 1.7, 0, 0.85, 0, 6);
+    t.beam(KIT.timber, [-0.45, 1.35, 0], [0.45, 1.35, 0], 0.05);
+    t.cyl(SV.sack, 0.24, 0.2, 0.75, 0, 1.15, 0, 8);
+    t.add(SV.sack, new THREE.SphereGeometry(0.17, 8, 6).translate(0, 1.7, 0));
+    t.beam(SV.sack, [0.2, 1.35, 0], [0.42, 1.25, 0], 0.07); t.beam(SV.sack, [-0.2, 1.35, 0], [-0.42, 1.25, 0], 0.07);
+  }
+  // Spear rack: an A-frame with spears leaning in.
+  { const t = at(k, -3.2, 0, -0.2, Math.PI / 2);
+    t.beam(KIT.timber, [-0.8, 1.1, 0], [0.8, 1.1, 0], 0.07);
+    for (const sx of [-0.8, 0.8]) { t.beam(KIT.timber, [sx, 0, -0.35], [sx, 1.15, 0], 0.06); t.beam(KIT.timber, [sx, 0, 0.35], [sx, 1.15, 0], 0.06); }
+    for (let i = 0; i < 7; i++) { const x = -0.65 + i * 0.22; t.beam(KIT.timberLight, [x, 0, 0.3], [x + 0.03, 2.3, -0.12], 0.025); t.add(SV.iron, new THREE.ConeGeometry(0.04, 0.2, 4).translate(x + 0.035, 2.4, -0.15)); }
+    for (const sz of [-0.5, 0.5]) t.add(KIT.timberLight, new THREE.CylinderGeometry(0.28, 0.28, 0.05, 10).rotateX(Math.PI / 2).translate(-0.2 + sz, 0.32, sz * 0.75)); // shields
+  }
+  // A bench with bows and a quiver; a water barrel.
+  { const t = at(k, -1.4, 0, 0.6, 0);
+    t.box(KIT.timberLight, 1.6, 0.07, 0.36, 0, 0.45, 0);
+    for (const sx of [-0.65, 0.65]) t.box(KIT.timber, 0.07, 0.42, 0.3, sx, 0.21, 0);
+    for (const sx of [-0.4, 0.15]) t.add(KIT.timber, new THREE.TorusGeometry(0.55, 0.018, 3, 14, Math.PI * 0.75).rotateX(Math.PI / 2).rotateY(0.2).translate(sx, 0.5, 0.25));
+    t.cyl(SV.leather, 0.08, 0.07, 0.5, 0.6, 0.72, 0, 8, 0.3);
+  }
+  k.barrel(3.3, 1.2, 0.75);
+  finish(k, ctx);
+}
+
 export const build: KitBuilders = {
   well: makeWell, shrine: makeShrine, healer: makeHealer, cemetery: makeCemetery, chapel: makeChapel,
-  green: makeGreen, camp: makeCamp, firepost: makeFirepost, market: makeMarket,
+  green: makeGreen, camp: makeCamp, firepost: makeFirepost, market: makeMarket, drillyard: makeDrillyard,
 };
 
 /** Candlelit glass glows as the light goes: read from the scene's sun (found once per scene). */

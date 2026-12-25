@@ -12,6 +12,7 @@ export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'wo
   | 'shrine' | 'chapel' | 'green' // faith and festivals (src/sim/faith.ts)
   | 'market' // market day: families' stalls (src/sim/market.ts)
   | 'brewhouse' | 'tavern' // ale and the tavern (src/sim/tavern.ts)
+  | 'drillyard' // the training ground (src/sim/drill.ts)
   | 'granary' | 'firepost' // food keeping and fire (granary: sim.ts spoilage; firepost: src/sim/fire.ts)
   | 'camp'; // where the settlers live and keep their goods until houses and a storehouse go up
 export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gardener' | 'child' | 'envoy'
@@ -161,7 +162,7 @@ export type WorkOp = 'batch' | 'build' | 'plant' | 'tend' | 'harvest' | 'chop' |
   | 'dig' | 'digpile' | 'burn' | 'smelt' | 'forge' // tools chain (digpile: onto the diggings' pile, for the carters)
   | 'mine' | 'refine' // silver
   | 'bury' | 'heal' | 'tend-graves' // services
-  | 'pray' | 'brew' | 'serve' | 'drink'; // faith
+  | 'pray' | 'brew' | 'serve' | 'drink' | 'drill'; // faith
 /** Work done indoors: the worker is hidden while doing it. */
 export const INDOOR_OPS: WorkOp[] = ['batch', 'smelt', 'forge', 'heal', 'refine', 'pray'];
 
@@ -198,6 +199,7 @@ export interface Villager {
   stepT: number;
   learnT: number; // seconds worked alongside the master this season
   workT: number; // seconds worked at their job this season
+  drill?: number; // 0..100: practice at the training ground (src/sim/drill.ts)
   tool: Tool | null; // workers without a tool are slow
   wage: number; // silver earned last season
   bornT: number; // game time of birth (for children born in game)
@@ -283,7 +285,7 @@ export interface NeighbourView {
   pop: number; soldiers: number; food: string; mood: string; opinion: number; attitude: string;
   pacts: string[]; plan: string | null; envoy: string | null; news: string[]; aims: AimView[]; war: string | null; // why war can't be declared, or null
 }
-export interface RegionView { towns: NeighbourView[]; levy: number; envoys: { id: number; name: string; traits: string[]; score: number }[] }
+export interface RegionView { towns: NeighbourView[]; levy: number; march?: { town: TownId; frac: number; days: number; men: number }; envoys: { id: number; name: string; traits: string[]; score: number }[] }
 
 // ---- war (war.ts): one war at a time; a battle on three lanes
 export type UnitKind = 'levy' | 'archers' | 'warriors' | 'allies';
@@ -301,7 +303,9 @@ export interface Battle {
 }
 export interface WarResult { winner: 0 | 1; lines: string[]; killed: string[]; wounded: string[]; taken: string[]; theirLoss: number; captives: number }
 export interface War {
-  town: TownId; attacker: 0 | 1; phase: 'preview' | 'battle' | 'after'; exempt: number[]; ask: number;
+  town: TownId; attacker: 0 | 1; phase: 'march' | 'preview' | 'battle' | 'after'; exempt: number[]; ask: number;
+  arrive?: number; from?: number; // march: when the army set out and when it reaches the town (sim time)
+  mercs?: { men: number; price: number; hired: boolean };
   battle: Battle | null; result?: WarResult; atRisk: { id: number; name: string; why: string }[]; odds: string;
 }
 
@@ -418,7 +422,7 @@ export type ToSim =
   | { type: 'policy'; key: PolicyKey; value: string }
   | { type: 'gov'; act: 'calm' | 'council' | 'assembly' }
   | { type: 'envoy'; town: TownId; aim: EnvoyAim; who: number }
-  | { type: 'war'; act: 'fight' | 'pay' | 'yield' | 'exempt' | 'order' | 'ability' | 'commit' | 'auto' | 'pause' | 'close' | 'declare'; id?: number; v?: string; town?: TownId }
+  | { type: 'war'; act: 'fight' | 'hire' | 'pay' | 'yield' | 'exempt' | 'order' | 'ability' | 'commit' | 'auto' | 'pause' | 'close' | 'declare'; id?: number; v?: string; town?: TownId }
   | { type: 'newGame' };
 
 export interface VillagerView {
@@ -475,6 +479,7 @@ export interface FamilyView {
 }
 
 export interface UIState {
+  drill?: { men: number; avg: number; archers: number; next: string };
   t: number;
   season: number;
   speed: number;
@@ -543,7 +548,7 @@ export const WORK_STOOP = 2; // planting, tending, harvesting, gardening
 export const WORK_DIG = 3; // digging with a spade (graves)
 /** What each outdoor work op looks like (ops not listed show no motion). */
 export const WORK_LOOK: Partial<Record<WorkOp, number>> = {
-  build: WORK_SWING, chop: WORK_SWING, mine: WORK_SWING, dig: WORK_SWING, burn: WORK_STOOP,
+  build: WORK_SWING, chop: WORK_SWING, drill: WORK_SWING, mine: WORK_SWING, dig: WORK_SWING, burn: WORK_STOOP,
   plant: WORK_STOOP, tend: WORK_STOOP, harvest: WORK_STOOP, garden: WORK_STOOP, 'tend-graves': WORK_STOOP, bury: WORK_DIG,
 };
 

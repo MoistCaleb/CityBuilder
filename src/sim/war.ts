@@ -12,6 +12,7 @@ import { DAY_SECS, EAST_EDGE } from './data';
 import { afterLoss, keyInfo } from './people';
 import { familyComes } from './lineage';
 import { levyPeople, raidTown, soldiersOf, titleOf, warEnded } from './region';
+import { DRILL_ARCHER, drillOf, hasGround } from './drill';
 
 // ------------------------------------------------------------------ tuning
 /** Field width in columns; our units start on the left. */
@@ -33,8 +34,9 @@ function rnd(b: Battle) { b.seed = (b.seed * 16807) % 2147483647; return b.seed 
 // ------------------------------------------------------------------ armies
 function ourArmy(sim: Sim, w: War, n: Neighbour): Unit[] {
   const men = levyPeople(sim).filter((v) => !w.exempt.includes(v.id));
-  const outdoors = (v: Villager) => ['woodcutter', 'burner', 'carter', 'digger', 'gravedigger'].includes(v.job ?? '');
-  let archers = men.filter(outdoors).slice(0, Math.round(men.length * 0.35));
+  const ground = hasGround(sim);
+  const outdoors = (v: Villager) => ['woodcutter', 'burner', 'carter', 'digger', 'gravedigger'].includes(v.job ?? '') || (ground && (v.drill ?? 0) >= DRILL_ARCHER);
+  let archers = men.filter(outdoors).sort((a, b) => (b.drill ?? 0) - (a.drill ?? 0)).slice(0, Math.round(men.length * 0.35));
   if (archers.length < 3) archers = [];
   const rest = men.filter((v) => !archers.includes(v));
   const groups: [UnitKind, Villager[], string][] = [];
@@ -45,11 +47,13 @@ function ourArmy(sim: Sim, w: War, n: Neighbour): Unit[] {
   let id = 1;
   const units: Unit[] = groups.map(([kind, vs, name]) => {
     const cap = [...vs].sort((a, b) => (keyRank(sim, b) - keyRank(sim, a)) || b.age - a.age)[0];
-    const vets = vs.filter((v) => v.traits.includes('Veteran')).length;
-    const q = Math.min(3, 1 + (vets * 2 >= vs.length ? 1 : 0) + (fine >= vs.length ? 1 : 0));
+    const drill = vs.reduce((a, v) => a + drillOf(v), 0) / vs.length;
+    const q = Math.min(3, 1 + (drill >= 40 ? 1 : 0) + (drill >= 80 ? 1 : 0) + (fine >= men.length ? 1 : 0));
     const ab = cap.traits.map((t) => ABILITY[t]).find(Boolean) ?? null;
     return mkUnit(id++, 0, kind, name, vs.length, q, sim.fullName(cap), cap.id, ab, vs.map((v) => v.id));
   });
+  // Sellswords, if hired: they fight in the line.
+  if (w.mercs?.hired) units.push(mkUnit(id++, 0, 'allies', 'Sellswords', w.mercs.men, 2, 'their captain', null, 'Charge', []));
   // Lanes: melee units spread from the middle out; archers stand behind the middle.
   const melee = units.filter((u) => u.kind !== 'archers');
   const order = [1, 0, 2];
@@ -93,10 +97,20 @@ export function startWar(sim: Sim, n: Neighbour, attacker: 0 | 1) {
   const s = sim.s;
   if (s.war) return;
   const w: War = { town: n.id, attacker, phase: 'preview', exempt: [], ask: Math.max(20, Math.round(n.pop * 0.7)), battle: null, atRisk: [], odds: '' };
+  // A band of sellswords may be found (at Eastmere's inns, or on the road), for silver.
+  const men = 4 + Math.floor(sim.rand() * 6);
+  if (sim.rand() < 0.8) w.mercs = { men, price: men * 6, hired: false };
   s.war = w;
+  if (attacker === 1) {
+    // Their army takes half a day per day of road; the town sees it coming.
+    w.phase = 'march'; w.from = s.t; w.arrive = s.t + Math.max(1, n.days) * DAY_SECS * 0.5;
+    sim.stopSkip(`${n.name}'s army is on the road`);
+    sim.log(`${titleOf(n)} ${n.leader.name} of ${n.name} marches on the town with about ${marchMen(sim)} men!`, true);
+    return;
+  }
   setup(sim);
-  sim.stopSkip(attacker === 1 ? `${n.name} marches on the town` : `War with ${n.name}`);
-  sim.log(attacker === 1 ? `${titleOf(n)} ${n.leader.name} of ${n.name} marches on the town!` : `The town goes to war with ${n.name}.`, true);
+  sim.stopSkip(`War with ${n.name}`);
+  sim.log(`The town goes to war with ${n.name}.`, true);
 }
 
 /** (Re)build both armies, the terrain and the forecast for the preview. */
@@ -262,7 +276,22 @@ export function warTick(sim: Sim, dt: number) {
 }
 
 /** True while the town should stand still (an army at the gate, or the battle being fought). */
-export const warHolds = (sim: Sim) => !!sim.s.war && sim.s.war.phase !== 'after';
+export const warHolds = (sim: Sim) => !!sim.s.war && (sim.s.war.phase === 'preview' || sim.s.war.phase === 'battle');
+
+/** About how many men a marching army brings. */
+export function marchMen(sim: Sim) { const w = sim.s.war; return w ? Math.max(4, Math.round(soldiersOf(town(sim, w.town)) * 0.85)) : 0; }
+
+/** Each morning (and each tick check is cheap): an army on the road arrives. */
+export function warDaily(sim: Sim) { arrive(sim); }
+export function arrive(sim: Sim) {
+  const w = war(sim);
+  if (!w || w.phase !== 'march' || sim.s.t < (w.arrive ?? 0)) return;
+  const n = town(sim, w.town);
+  w.phase = 'preview';
+  setup(sim);
+  sim.stopSkip(`${n.name}'s army is at the edge of town`);
+  sim.log(`${n.name}'s army is at the edge of town.`, true);
+}
 
 // ------------------------------------------------------------------ the aftermath
 function finish(sim: Sim) {
@@ -382,6 +411,7 @@ export function warAct(sim: Sim, act: string, id?: number, v?: string, townId?: 
   const u = id != null ? b.units.find((x) => x.id === id && x.side === 0) : undefined;
   switch (act) {
     case 'exempt': if (w.phase === 'preview' && id != null) { w.exempt = w.exempt.includes(id) ? w.exempt.filter((x) => x !== id) : [...w.exempt, id]; setup(sim); } break;
+    case 'hire': if (w.phase === 'preview' && w.mercs && !w.mercs.hired && s.treasury >= w.mercs.price) { s.treasury -= w.mercs.price; w.mercs.hired = true; sim.log(`The town hires ${w.mercs.men} sellswords for ${w.mercs.price} ◎.`); setup(sim); } break;
     case 'fight': if (w.phase === 'preview' && b.units.some((x) => x.side === 0)) { resent(sim, w); w.phase = 'battle'; b.paused = false; b.msg = ''; } break;
     case 'pay':
       if (w.phase === 'preview' && w.attacker === 1 && s.treasury >= w.ask) { s.treasury -= w.ask; n.wealth += w.ask; n.calm = s.season + 6; s.war = null; warEnded(sim, n, `We paid ${n.name} ${w.ask} ◎ to turn back.`); }
