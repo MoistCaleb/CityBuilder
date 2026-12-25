@@ -17,7 +17,9 @@ import { inside, palisade, wallCover } from './walls';
 // ------------------------------------------------------------------ tuning
 export const GIFT_COST = 25;
 /** Opinion each envoy aim needs. */
-const NEEDS: Record<EnvoyAim, number> = { gift: 0, trade: 35, marriage: 50, defence: 60, tribute: 0 };
+const NEEDS: Record<EnvoyAim, number> = { gift: 0, trade: 35, marriage: 50, defence: 60, tribute: 0, stir: 0, pretender: 0 };
+/** Meddling: what it costs, and how likely the envoy is caught at it. */
+export const STIR_COST = 20, PRETENDER_COST = 45, PRETENDER_UNREST = 40;
 const PACT_SEASONS = { trade: 12, defence: 16, tribute: 8 };
 /** A trade pact brings this much silver a season from outside. */
 const PACT_TRADE_SILVER = 3;
@@ -89,15 +91,29 @@ export function soldiersOf(n: Neighbour) {
 }
 
 /** Where a neighbour's opinion drifts: its ruler's nature, our faith, pacts and old grudges. */
-function targetOpinion(sim: Sim, n: Neighbour) {
-  let t = 35;
+function targetOpinion(sim: Sim, n: Neighbour) { return 35 + opinionParts(sim, n).reduce((a, [d]) => a + d, 0); }
+/** What their view of us is made of, as [amount, reason]: the ruler's nature, our faith, pacts, grudges, deeds. */
+export function opinionParts(sim: Sim, n: Neighbour): [number, string][] {
+  const out: [number, string][] = [];
   const faith = priestOf(sim) ? 12 : sim.s.buildings.some((b) => (b.kind === 'chapel' || b.kind === 'shrine') && b.built >= 1) ? 4 : -3;
-  for (const tr of n.leader.traits) t += tr === 'Pious' ? faith : RULER_TRAITS[tr]?.op ?? 0;
-  if (n.pacts.trade) t += 10;
-  if (n.pacts.marriage) t += 15;
-  if (n.pacts.defence) t += 10;
-  if ((n.pacts.tribute ?? 0) > 0) t -= 15;
-  return t - n.grudge;
+  for (const tr of n.leader.traits) {
+    if (tr === 'Pious') out.push([faith, faith > 0 ? 'a pious ruler: likes our faith' : 'a pious ruler: we keep no priest']);
+    else if (RULER_TRAITS[tr]?.op) out.push([RULER_TRAITS[tr].op, `${n.leader.name} is ${tr.toLowerCase()}`]);
+  }
+  if (n.ours) out.push([20, 'its ruler owes us the seat']);
+  if (n.pacts.trade) out.push([10, 'the trade pact']);
+  if (n.pacts.marriage) out.push([15, 'bound by marriage']);
+  if (n.pacts.defence) out.push([10, 'the defence pact']);
+  if ((n.pacts.tribute ?? 0) > 0) out.push([-15, 'the tribute they pay us']);
+  if (n.pacts.vassal) out.push([-10, 'sworn to us by force']);
+  if (n.grudge) out.push([-n.grudge, 'old grudges']);
+  for (const d of n.deeds ?? []) if (d.until > sim.s.season) out.push([d.d, d.text]);
+  return out;
+}
+/** Something we did that they will remember for a few years. */
+function remember(sim: Sim, n: Neighbour, text: string, d: number, years = 3) {
+  n.deeds = (n.deeds ?? []).filter((x) => x.until > sim.s.season && x.text !== text);
+  n.deeds.push({ text, d, until: sim.s.season + years * 4 });
 }
 
 function news(sim: Sim, n: Neighbour, text: string, chronicle = false) {
@@ -187,7 +203,7 @@ function succession(sim: Sim, n: Neighbour) {
   let next: Ruler;
   if ((n.gov === 'lord' || n.gov === 'tyrant') && n.heir) { next = { ...n.heir, since: sim.s.season }; if (next.traits.length < 2) next = { ...next, traits: newRuler(sim, next.traits).traits }; }
   else next = newRuler(sim, [], n.leader.name);
-  n.leader = next;
+  n.leader = next; n.ours = false;
   n.heir = n.gov === 'lord' || n.gov === 'tyrant' ? { ...newRuler(sim), age: 4 + Math.floor(sim.rand() * 14), traits: [pick(sim, TRAITS)] } : null;
   n.unrest += 10;
   const target = targetOpinion(sim, n);
@@ -201,7 +217,8 @@ function coup(sim: Sim, n: Neighbour) {
   n.gov = flip[n.gov] ?? 'chieftain';
   n.leader = newRuler(sim, [], n.leader.name);
   n.heir = n.gov === 'lord' || n.gov === 'tyrant' ? { ...newRuler(sim), age: 3 + Math.floor(sim.rand() * 12), traits: [pick(sim, TRAITS)] } : null;
-  n.unrest = 20;
+  n.unrest = 20; n.ours = false;
+  if (n.pacts.vassal) { delete n.pacts.vassal; delete n.pacts.tribute; delete n.pacts.tributeTo; n.grudge += 5; }
   n.plan = null;
   setOpinion(sim, n, (opinionOf(sim, n) + targetOpinion(sim, n)) / 2);
   news(sim, n, `${n.name} rises against ${old}. The ${pick(sim, n.families)} family takes the seat: ${who(n)}, ${traitWords(n.leader)}. ${GOV[n.gov].label} now.`, true);
@@ -247,6 +264,8 @@ function plans(sim: Sim, n: Neighbour) {
     return;
   }
   if (n.id === 'eastmere' && op >= 10) return; // Eastmere is a market town: it trades, it doesn't raid
+  if (n.pacts.vassal) { vassalSeason(sim, n); return; }
+  if (op < 25 && (t.includes('Cunning') || t.includes('Greedy')) && sim.rand() < 0.12) meddle(sim, n);
   const hostile = op < 15 && (t.includes('Warlike') || t.includes('Greedy') || n.food < 0.6);
   if (hostile && sim.rand() < 0.15) { planWar(sim, n); return; }
   // A greedy, strong neighbour demands tribute.
@@ -260,6 +279,52 @@ function plans(sim: Sim, n: Neighbour) {
     });
     sim.stopSkip(`${n.name} demands tribute`);
   }
+}
+
+/** A hostile neighbour slips silver to a family in our town that is out of sorts with the leadership. */
+function meddle(sim: Sim, n: Neighbour) {
+  const s = sim.s;
+  const fams = s.families.filter((f) => !f.backer && !f.origin && sim.present().some((v) => v.familyId === f.id && v.age >= 18));
+  const f = fams.sort((a, b) => (a.favor ?? 0) - (b.favor ?? 0))[0];
+  if (!f || (f.favor ?? 0) > 5) return;
+  f.backer = n.id; f.backedTo = s.season + 8; f.purse += 15; f.favor = Math.max(-50, (f.favor ?? 0) - 10);
+  sim.stopSkip(`${n.name}'s silver in the town`);
+  s.cards.push({
+    id: `rg-meddle-${n.id}-${f.id}`, kind: 'decision', title: `${n.name}'s silver in the town`,
+    body: `<p>Word reaches the hall: men from ${n.name} have been seen at the ${f.name} house, and the ${f.name} family is spending freely. ${who(n)} is buying friends in the town, and stirring the family against its leadership.</p>`,
+    options: [
+      { id: 'expel', label: "Send ${n.name}'s men packing".replace('${n.name}', n.name), hint: `The meddling stops. The ${f.name} family is sullen; ${n.name} is affronted.` },
+      { id: 'buy', label: 'Win the family back (15 ◎)', hint: s.treasury >= 15 ? `Silver for the ${f.name} family: their favour returns.` : "The treasury hasn't enough." },
+      { id: 'let', label: 'Let it be', hint: 'The family stays restless, and unrest grows while the silver flows.' },
+    ],
+  });
+}
+/** A sworn town: it pays and sends men; it chafes, and when it can it throws off the oath. */
+function vassalSeason(sim: Sim, n: Neighbour) {
+  const s = sim.s;
+  n.unrest += 4;
+  if (n.pacts.vassal! <= s.season) { delete n.pacts.vassal; delete n.pacts.tribute; delete n.pacts.tributeTo; news(sim, n, `${n.name}'s oath to the town has run its course.`, true); return; }
+  const strong = soldiersOf(n) > levy(sim) * 1.1;
+  if ((n.unrest > 60 || strong || opinionOf(sim, n) < 8) && sim.rand() < 0.25) {
+    delete n.pacts.vassal; delete n.pacts.tribute; delete n.pacts.tributeTo; n.grudge += 5;
+    news(sim, n, `${n.name} throws off its oath to the town. ${who(n)} will pay no more.`, true);
+    sim.stopSkip(`${n.name} renounces its oath`);
+    if (n.leader.traits.includes('Warlike') || n.leader.traits.includes('Proud')) planWar(sim, n, true);
+  }
+}
+/** The player's answer to meddling (card rg-meddle-<town>-<family>). */
+function decideMeddle(sim: Sim, n: Neighbour, famId: number, option: string) {
+  const s = sim.s, f = s.families.find((x) => x.id === famId);
+  if (!f) return;
+  if (option === 'expel') { f.backer = undefined; f.favor = Math.max(-50, (f.favor ?? 0) - 5); addOpinion(sim, n, -5); news(sim, n, `We sent ${n.name}'s agents out of the town.`, true); }
+  else if (option === 'buy' && s.treasury >= 15) { s.treasury -= 15; f.purse += 15; f.favor = Math.min(50, (f.favor ?? 0) + 15); f.backer = undefined; sim.log(`The ${f.name} family takes the town's silver, and turns from ${n.name}.`, true); }
+}
+/** Unrest fed by a neighbour's silver in a family's purse (unrest.ts grievances). */
+export function meddleUnrest(sim: Sim): [number, string] | null {
+  const s = sim.s;
+  for (const f of s.families) if (f.backer && (f.backedTo ?? 0) <= s.season) f.backer = undefined;
+  const b = s.families.filter((f) => f.backer);
+  return b.length ? [6 * b.length, `${town(sim, b[0].backer!).name}'s silver`] : null;
 }
 
 function events(sim: Sim, n: Neighbour) {
@@ -349,7 +414,14 @@ function odds(sim: Sim, n: Neighbour, aim: EnvoyAim, v: Villager | null) {
   if (aim === 'marriage') p = 0.4 + (op - 50) / 70 + (t.includes('Proud') ? -0.1 : 0);
   if (aim === 'defence') p = 0.35 + (op - 60) / 60 + (t.includes('Warlike') ? 0.1 : 0) + (t.includes('Timid') ? -0.1 : 0);
   if (aim === 'tribute') p = 0.3 + (levy(sim) / Math.max(1, soldiersOf(n)) - 1.3) * 0.5 + (t.includes('Timid') ? 0.25 : 0) - (t.includes('Proud') ? 0.2 : 0) - (t.includes('Warlike') ? 0.15 : 0);
+  if (aim === 'stir') p = 0.7 - (n.unrest < 20 ? 0.1 : 0);
+  if (aim === 'pretender') p = 0.25 + (n.unrest - PRETENDER_UNREST) / 60 + (n.gov === 'tyrant' ? 0.15 : 0);
   return aim === 'gift' ? 1 : Math.max(0.05, Math.min(0.95, p + bonus));
+}
+/** How likely a meddling envoy is caught: a cunning envoy less, a cunning ruler more. */
+function caughtOdds(n: Neighbour, aim: EnvoyAim, v: Villager | null) {
+  if (aim !== 'stir' && aim !== 'pretender') return 0;
+  return Math.max(0.05, (aim === 'pretender' ? 0.3 : 0.2) + (n.leader.traits.includes('Cunning') ? 0.15 : 0) - (v?.traits.includes('Cunning') ? 0.12 : 0) - (v?.traits.includes('Charming') ? 0.05 : 0));
 }
 
 function aimsFor(sim: Sim, n: Neighbour): AimView[] {
@@ -358,14 +430,16 @@ function aimsFor(sim: Sim, n: Neighbour): AimView[] {
   const lastGift = R(sim).lastGift?.[n.id] ?? -9;
   const best = envoyCandidates(sim)[0] ?? null;
   const word = (x: number) => (x >= 0.75 ? 'good chance' : x >= 0.45 ? 'fair chance' : x >= 0.2 ? 'poor chance' : 'little chance');
-  const mk = (aim: EnvoyAim, label: string, block: string | null): AimView => ({ aim, label, ok: !block && !busy, why: busy ? 'An envoy is already on the way' : block ?? '', odds: block || aim === 'gift' ? undefined : word(odds(sim, n, aim, best)) });
+  const mk = (aim: EnvoyAim, label: string, block: string | null): AimView => ({ aim, label, ok: !block && !busy, why: busy ? 'An envoy is already on the way' : block ?? '', odds: block || aim === 'gift' ? undefined : word(odds(sim, n, aim, best)) + (aim === 'stir' || aim === 'pretender' ? `; ${caughtOdds(n, aim, best) >= 0.3 ? 'a real' : 'some'} risk of being caught` : '') });
   const need = (aim: EnvoyAim) => (op < NEEDS[aim] ? `They must think better of us first (${NEEDS[aim]}+; now ${Math.round(op)})` : null);
   return [
     mk('gift', `Bring a gift (${GIFT_COST} ◎)`, s.treasury < GIFT_COST ? 'Not enough silver' : lastGift >= s.season - 1 ? 'A gift went lately: wait a season' : null),
     mk('trade', 'Propose a trade pact', p.trade ? 'We have one' : need('trade')),
     mk('marriage', 'Seek a marriage alliance', p.marriage ? 'The towns are bound by marriage' : need('marriage') ?? (single(sim) ? null : 'Nobody unmarried, 18–32, to offer')),
     mk('defence', 'Propose a defence pact', p.defence ? 'We have one' : need('defence')),
-    mk('tribute', 'Demand tribute', p.tribute ? 'Tribute is already paid' : levy(sim) < soldiersOf(n) * 1.3 ? `Our levy (${levy(sim)}) must clearly outnumber theirs (${soldiersOf(n)})` : null),
+    mk('tribute', 'Demand tribute', p.tribute ? 'Tribute is already paid' : p.vassal ? 'They are sworn to us' : levy(sim) < soldiersOf(n) * 1.3 ? `Our levy (${levy(sim)}) must clearly outnumber theirs (${soldiersOf(n)})` : null),
+    mk('stir', `Stir up their commons (${STIR_COST} ◎)`, s.treasury < STIR_COST ? 'Not enough silver' : n.unrest >= 70 ? 'They are in turmoil already' : null),
+    mk('pretender', `Back a rival for the seat (${PRETENDER_COST} ◎)`, s.treasury < PRETENDER_COST ? 'Not enough silver' : n.ours ? 'Its ruler is already our friend' : n.unrest < PRETENDER_UNREST ? `Only when ${n.name} is restless (${Math.round(n.unrest)} of ${PRETENDER_UNREST}): stir its commons first` : null),
   ];
 }
 
@@ -376,17 +450,21 @@ export function sendEnvoy(sim: Sim, id: TownId, aim: EnvoyAim, whoId: number) {
   const a = aimsFor(sim, n).find((x) => x.aim === aim);
   if (!a?.ok) return;
   if (aim === 'gift') { s.treasury -= GIFT_COST; (R(sim).lastGift ??= {})[id] = s.season; }
+  if (aim === 'stir') s.treasury -= STIR_COST;
+  if (aim === 'pretender') s.treasury -= PRETENDER_COST;
   const op = opinionOf(sim, n), t = n.leader.traits;
-  const held = aim !== 'gift' && op < 12 && sim.rand() < 0.25 + (t.includes('Warlike') || t.includes('Proud') ? 0.15 : 0);
-  const won = !held && sim.rand() < odds(sim, n, aim, v);
-  R(sim).envoys.push({ town: id, aim, who: v.id, phase: held ? 'held' : 'out', result: held ? 'held' : won ? 'yes' : 'no', heldSince: held ? s.season : undefined });
+  const caught = sim.rand() < caughtOdds(n, aim, v);
+  const held = (aim !== 'gift' && op < 12 && sim.rand() < 0.25 + (t.includes('Warlike') || t.includes('Proud') ? 0.15 : 0)) || (caught && sim.rand() < 0.5);
+  const won = !held && !caught && sim.rand() < odds(sim, n, aim, v);
+  if (caught) caughtMeddling(sim, n, aim);
+  R(sim).envoys.push({ town: id, aim, who: v.id, phase: held ? 'held' : 'out', result: held ? 'held' : caught ? 'caught' : won ? 'yes' : 'no', heldSince: held ? s.season : undefined });
   const home = sim.bById(v.homeId);
   if (v.inside && home) { const [x, z] = sim.door(home); v.x = x; v.z = z; }
   v.inside = false; v.job = 'envoy'; v.path = []; v.pathI = 0; v.stepT = 0;
   const [hx, hz] = home ? sim.door(home) : [0, 0];
   const away = n.days * DAY_SECS * 0.6;
   v.plan = held ? [sim.walkTo(EAST_EDGE.x, EAST_EDGE.z), { t: 'away', secs: 1e9 }] : [sim.walkTo(EAST_EDGE.x, EAST_EDGE.z), { t: 'away', secs: away }, sim.walkTo(hx, hz)];
-  const AIM_WORD: Record<EnvoyAim, string> = { gift: 'a gift', trade: 'a trade pact', marriage: 'a marriage alliance', defence: 'a defence pact', tribute: 'a demand for tribute' };
+  const AIM_WORD: Record<EnvoyAim, string> = { gift: 'a gift', trade: 'a trade pact', marriage: 'a marriage alliance', defence: 'a defence pact', tribute: 'a demand for tribute', stir: 'a purse of silver for the discontented', pretender: 'silver for a rival to the seat' };
   sim.log(`${sim.fullName(v)} sets out for ${n.name} with ${AIM_WORD[aim]}.`);
   sim.assignJobs();
 }
@@ -419,6 +497,16 @@ export function envoyHome(sim: Sim, v: Villager) {
       if (won) { n.pacts.defence = s.season + PACT_SEASONS.defence; addOpinion(sim, n, 5); news(sim, n, `${name} sealed a defence pact with ${n.name}: each will stand by the other for four years.`, true); }
       else { addOpinion(sim, n, -2); news(sim, n, `${n.name} would not promise to stand by us.`, true); }
       break;
+    case 'stir':
+      if (e.result === 'caught') news(sim, n, `${name} comes home: our silver was found among ${n.name}'s discontented.`, true);
+      else if (won) { n.unrest += 25 + Math.max(0, envoyScore(v, n) / 4); news(sim, n, `${name} comes home. Quiet silver is at work in ${n.name}: the commons there grow restless.`, true); }
+      else news(sim, n, `${name} spread our silver in ${n.name}, but the commons there would not stir.`, true);
+      break;
+    case 'pretender':
+      if (e.result === 'caught') news(sim, n, `${name} comes home in haste: our plot in ${n.name} was found out.`, true);
+      else if (won) installFriend(sim, n);
+      else { n.unrest += 10; news(sim, n, `The rival we backed in ${n.name} lost his nerve. Our silver is gone.`, true); }
+      break;
     case 'tribute': {
       const amt = Math.max(4, Math.round(n.pop * 0.15));
       if (won) { n.pacts.tribute = amt; n.pacts.tributeTo = s.season + PACT_SEASONS.tribute; addOpinion(sim, n, -20); n.grudge += 10; news(sim, n, `${n.name} bows to our demand: ${amt} ◎ a season in tribute, for two years. They will not love us for it.`, true); }
@@ -427,6 +515,24 @@ export function envoyHome(sim: Sim, v: Villager) {
     }
   }
   sim.moment({ v: v.id }, `${v.name} is back from ${n.name}`, 'east', won || e.aim === 'gift' ? 'joy' : 'news');
+}
+
+/** Our envoy was caught meddling: they will not forget it. */
+function caughtMeddling(sim: Sim, n: Neighbour, aim: EnvoyAim) {
+  const hard = aim === 'pretender';
+  addOpinion(sim, n, hard ? -30 : -18); n.grudge += hard ? 15 : 8;
+  remember(sim, n, hard ? 'we plotted against their ruler' : 'we stirred up their commons', hard ? -20 : -10, hard ? 6 : 3);
+  if (hard && (n.leader.traits.includes('Warlike') || n.leader.traits.includes('Proud') || sim.rand() < 0.4)) planWar(sim, n, true);
+}
+/** A pretender we backed takes the seat: a ruler who owes us. */
+function installFriend(sim: Sim, n: Neighbour) {
+  const old = who(n);
+  n.leader = newRuler(sim, [sim.rand() < 0.5 ? 'Fair' : 'Generous'], n.leader.name);
+  n.heir = n.gov === 'lord' || n.gov === 'tyrant' ? { ...newRuler(sim), age: 3 + Math.floor(sim.rand() * 12), traits: [pick(sim, TRAITS)] } : null;
+  n.unrest = 25; n.plan = null; n.grudge = Math.max(0, n.grudge - 10); n.ours = true;
+  setOpinion(sim, n, Math.max(opinionOf(sim, n), targetOpinion(sim, n), 60));
+  news(sim, n, `${old} is thrown down in ${n.name}. The new ${titleOf(n).toLowerCase()}, ${n.leader.name}, took the seat with our silver, and knows it.`, true);
+  sim.stopSkip(`Our man rules in ${n.name}`);
 }
 
 /** Daily: an envoy who was seized is found out once they would have arrived. */
@@ -463,6 +569,7 @@ export function decideRegion(sim: Sim, cardId: string, option: string): boolean 
   const n = town(sim, id as TownId);
   if (!n) return true;
   switch (kind) {
+    case 'meddle': decideMeddle(sim, n, Number(extra), option); break;
     case 'threat':
       if (option === 'gift') {
         if (s.treasury < GIFT_COST * 2) { sim.log(`The treasury can't spare a gift for ${n.name}.`); break; }
@@ -539,13 +646,14 @@ export function regionView(sim: Sim): RegionView {
   const towns: NeighbourView[] = r.towns.map((n) => {
     const op = opinionOf(sim, n), p = n.pacts;
     const pacts = [p.trade ? `Trade pact (${Math.ceil((p.trade - s.season) / 4)} yr)` : '', p.marriage ? 'Bound by marriage' : '', p.defence ? `Defence pact (${Math.ceil((p.defence - s.season) / 4)} yr)` : '',
+      p.vassal ? `Sworn to us (${Math.ceil((p.vassal - s.season) / 4)} yr): sends men to our wars` : '', n.ours ? 'Its ruler owes us the seat' : '',
       p.tribute ? (p.tribute > 0 ? `Pays us ${p.tribute} ◎ a season` : `We pay ${-p.tribute} ◎ a season`) : ''].filter(Boolean);
     const e = r.envoys.find((x) => x.town === n.id), ev = e ? sim.vById(e.who) : undefined;
     const envoy = e && ev ? (e.phase === 'held' && e.result === 'known' ? `${sim.fullName(ev)} is held in ${n.name}` : `${sim.fullName(ev)} is on the road to ${n.name}`) : null;
     return {
       id: n.id, name: n.name, dir: n.dir, x: n.x, y: n.y, days: n.days, gov: GOV[n.gov].label, title: titleOf(n), leader: n.leader, heir: n.heir, families: n.families,
       pop: n.pop, soldiers: soldiersOf(n), food: n.food < 0.5 ? 'starving' : n.food < 1 ? 'lean' : n.food < 2 ? 'fed' : 'plenty',
-      mood: n.unrest < 25 ? 'settled' : n.unrest < 55 ? 'restless' : 'in turmoil', opinion: Math.round(op), attitude: attitude(op),
+      mood: n.unrest < 25 ? 'settled' : n.unrest < 55 ? 'restless' : 'in turmoil', opinion: Math.round(op), attitude: attitude(op), why: [...opinionParts(sim, n), [op - targetOpinion(sim, n), op > targetOpinion(sim, n) ? 'warmer than that, lately' : n.id === 'eastmere' ? 'little trade with us yet' : 'cooler than that, lately'] as [number, string]].filter(([d]) => Math.abs(d) >= 3).sort((a, b) => Math.abs(b[0]) - Math.abs(a[0])).map(([d, t]) => [Math.round(d), t] as [number, string]),
       pacts, plan: n.plan ? `Considering war: expected in ${Math.max(0, n.plan.due - s.season)} season${n.plan.due - s.season === 1 ? '' : 's'}` : null,
       envoy, news: [...n.news].reverse(), aims: aimsFor(sim, n), war: canDeclare(sim, n),
     };

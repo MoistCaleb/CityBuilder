@@ -4,6 +4,7 @@
 // Silver (◎) is conserved: it only moves between the treasury and family purses (and Eastmere, via trade.ts).
 // Every payment goes through pay(), rounded to 0.1 ◎, and is booked in s.ledger from the treasury's side,
 // so the ledger always adds up to the change in the treasury.
+import { isBonded } from './captives';
 import { propertySeason } from './property';
 import { payYards } from './yards';
 import { marketBuilt, marketDay, soldFine, soldVeg } from './market';
@@ -280,7 +281,7 @@ export function economySeason(sim: Sim, winterWood: number) {
   // Wages: by skill and by how much of the season they actually worked.
   const due: { v: Villager; w: number }[] = [];
   for (const v of people) {
-    if (!isPaid(v) || v.workT <= 0) { v.wage = 0; continue; }
+    if (!isPaid(v) || v.workT <= 0 || isBonded(sim, v)) { v.wage = 0; continue; } // bonded captives work unpaid
     due.push({ v, w: fullWage(sim, v) * Math.min(1, v.workT / FULL_WORK_SECS) });
   }
   const bill = due.reduce((a, d) => a + d.w, 0);
@@ -634,7 +635,7 @@ export function forecastYear(sim: Sim): YearForecast | null {
 
 export function wagesDue(sim: Sim): number {
   let n = 0;
-  for (const v of sim.present()) if (isPaid(v)) n += fullWage(sim, v);
+  for (const v of sim.present()) if (isPaid(v) && !isBonded(sim, v)) n += fullWage(sim, v);
   return Math.round(n * EXPECTED_SHARE);
 }
 /** Typical share of a full season a worker logs (walking and carrying take the rest). */

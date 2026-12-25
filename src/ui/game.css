@@ -589,3 +589,8 @@ body.atwar #top, body.atwar #bar, body.atwar #steward { visibility: hidden; }
 .rtown .siege, #ledger .siege { border: 1px solid var(--red); background: rgba(194, 74, 44, .12); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; }
 #ledger .siege p { margin: 4px 0; font-size: 13px; } #ledger .siege .btns { display: flex; gap: 6px; flex-wrap: wrap; }
 .regionmap .besieged { fill: none; stroke: #c24a2c; stroke-width: 1; stroke-dasharray: 2 1.4; }
+/* Region: why a town thinks what it does of us */
+.rtown .why { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 4px 0 6px; font-size: 12px; }
+.rtown .why span { padding: 1px 6px; border-radius: 8px; background: rgba(255,255,255,0.05); }
+.rtown .why .up { color: #9fc48a; }
+.rtown .why .down { color: #d98a7a; }

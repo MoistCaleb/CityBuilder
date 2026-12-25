@@ -937,7 +937,52 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
 - **Overall:** a palisade with no gear is still about even against Brackwater. Stone with no gear: "we should carry the day". Stone against a ram and three ladders: "about even" again.
 - **The gap they don't close:** a much bigger, better army still wins. In the test, Wulfstead's 14 against our 6-man levy won behind stone.
 
-### 12.8 Captives [PROPOSED]
+### Diplomacy, part 2 [DECIDED 2026-12-25, built]
+- **Why they think it (12.4):** each town on the Region page lists what its opinion is made of.
+  - Its ruler's traits, our faith, pacts, tribute, fealty, old grudges, and deeds it remembers for a few years.
+  - A "lately" line covers the gap while the opinion drifts toward its target.
+- **Meddling, ours (12.5):** two new envoy missions.
+  - **Stir up their commons** (20 ◎): their unrest +25 or so.
+  - **Back a rival for the seat** (45 ◎): only once their unrest is 40+. It succeeds more against a tyrant. On success a Fair or Generous ruler takes the seat, owes it to us (+20 opinion while they rule), and drops any war plan.
+  - **Getting caught:** 20% (stirring) or 30% (a pretender), +15% against a Cunning ruler, −12% with a Cunning envoy, −5% with a Charming one. A caught envoy may also be seized.
+  - **If caught:** opinion −18 and grudge +8 (stirring), or −30 and +15 (a pretender). A caught pretender plot often leads to war.
+- **Meddling, theirs (12.5):** a Cunning or Greedy ruler with opinion under 25 may slip silver to our most resentful family.
+  - The family gets +15 ◎ and favour −10. Unrest gains "Wulfstead's silver" (+6 a season while it lasts, up to 2 years).
+  - A card offers three answers: send their men packing (they're affronted), win the family back for 15 ◎, or let it be.
+- **Fealty:** a new term when a beaten town asks for peace.
+  - For four years it pays 15% of its population in ◎ a season, and a third of its fighters march in all our wars.
+  - It chafes (+4 unrest a season). It breaks the oath if in turmoil, stronger than our levy, or bitter (25% a season). A coup there also ends it.
+- Defence-pact allies still come only when we are attacked.
+
+### 12.8 Captives [DECIDED 2026-12-25, built]
+- **Keeping them:** captives (2 or more) can be kept **bonded** (they work without wages) or as **free folk**.
+  - They come as a family with their homeland's craft: Wulfstead smiths, Brackwater builders, Coldridge woodcutters, Eastmere bakers. The head starts at skill 40+.
+  - With no empty house or zoned land, they lodge with the richest family and look for a plot once land is zoned.
+- **Loyalty** (0–100, starts at 15), moved each season by:
+
+  | Change | Reason |
+  |---|---|
+  | −5 | held in bond |
+  | +1 | free |
+  | +4 | each marriage into a town family |
+  | +1 per child born in the town (up to +4) | children born here |
+  | +3 | a devout member while we keep a priest |
+  | +1 | fair wages |
+  | +1 | poor relief |
+  | +1 | the homeland is a friend |
+  | −8 | at war with the homeland |
+
+  - The family card shows it, with a **Free them from bond** button (+10).
+  - At 80+, free, with the first generation gone, they become **townsfolk**.
+- **Desertion:** captive men under 40 loyalty go over to their homeland in a war against it. They join its army and leave the town afterwards.
+- **Restoration rising:** a captive family under 25 loyalty, 3+ years in town, with 2+ men, rises 15% of seasons.
+  - **Put it down:** needs 1.5× their men. About 40% of their men die and the rest are bonded again; other captives' loyalty −10 and the homeland's grudge +8. If the levy is too few, they fight their way out.
+  - **Let them go home:** they leave; the homeland is pleased.
+  - **Make amends** (20 ◎): freed, +30 loyalty.
+
+### 12.8 (original proposal)
+
+
 - Double-edged: captives bring skills and knowledge from their homeland, but carry loyalty to it.
 - Integration over generations (intermarriage, shared faith, fair treatment) reduces restoration risk; mistreatment or segregation raises it.
 - A restoration coup is a special crisis: the captive families' descendants try to re-found their old realm, possibly taking part of your town with them.

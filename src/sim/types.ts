@@ -227,6 +227,11 @@ export interface Family {
   renown?: number; // standing earned by feasts and gifts; fades slowly (power.ts)
   branchOf?: number; // the family this one split from (lineage.ts)
   favor?: number; // −50..50: how the family feels about the town's leadership and laws (power.ts)
+  origin?: TownId; // captives (captives.ts): the town they were taken from, until they count as townsfolk
+  loyalty?: number; // 0..100: captives' loyalty to the town (rises with marriage, faith, fair treatment and years)
+  bonded?: boolean; // captives kept as bonded labour: they work without wages
+  since?: number; // season the family came to the town
+  backer?: TownId; backedTo?: number; // a neighbour's silver in the family's purse (region.ts meddling), until that season
 }
 
 export interface Road {
@@ -273,7 +278,7 @@ export type GovType = 'chieftain' | 'lord' | 'council' | 'commune' | 'tyrant' | 
 
 // ---- the region (region.ts): neighbouring towns, envoys, pacts
 export type TownId = 'eastmere' | 'wulfstead' | 'brackwater' | 'coldridge';
-export type EnvoyAim = 'gift' | 'trade' | 'marriage' | 'defence' | 'tribute';
+export type EnvoyAim = 'gift' | 'trade' | 'marriage' | 'defence' | 'tribute' | 'stir' | 'pretender'; // stir, pretender: meddling in their town
 export interface Ruler { name: string; female: boolean; age: number; traits: string[]; since: number }
 export interface Neighbour {
   id: TownId; name: string; dir: string; x: number; y: number; days: number;
@@ -281,7 +286,9 @@ export interface Neighbour {
   pop: number; food: number; wealth: number; unrest: number;
   opinion: number; grudge: number;
   /** Pacts: the season each runs to (marriage: while it holds); tribute: ◎ a season, + paid to us, − paid by us. */
-  pacts: { trade?: number; marriage?: boolean; defence?: number; tribute?: number; tributeTo?: number };
+  pacts: { trade?: number; marriage?: boolean; defence?: number; tribute?: number; tributeTo?: number; vassal?: number }; // vassal: sworn to us until that season (pays tribute, sends men)
+  ours?: boolean; // its ruler was put in the seat with our silver (a pretender we backed)
+  deeds?: { text: string; d: number; until: number }[]; // what we did that they remember (opinion reasons, fading)
   plan: { kind: 'war' | 'demand'; due: number } | null;
   calm?: number; // no new threats before this season
   news: string[];
@@ -292,7 +299,7 @@ export interface AimView { aim: EnvoyAim; label: string; ok: boolean; why: strin
 export interface NeighbourView {
   id: TownId; name: string; dir: string; x: number; y: number; days: number;
   gov: string; title: string; leader: Ruler; heir: Ruler | null; families: string[];
-  pop: number; soldiers: number; food: string; mood: string; opinion: number; attitude: string;
+  pop: number; soldiers: number; food: string; mood: string; opinion: number; attitude: string; why: [number, string][]; // why they think what they do of us
   pacts: string[]; plan: string | null; envoy: string | null; news: string[]; aims: AimView[]; war: string | null; // why war can't be declared, or null
 }
 export interface RegionView { towns: NeighbourView[]; levy: number; march?: { town: TownId; frac: number; days: number; men: number };
@@ -319,6 +326,7 @@ export interface WarResult { winner: 0 | 1; lines: string[]; killed: string[]; w
 export interface War {
   town: TownId; attacker: 0 | 1; phase: 'march' | 'siege' | 'preview' | 'battle' | 'after';
   walls?: boolean; // the battle is an assault on the palisade (lanes: wall, gate, wall)
+  deserters?: number[]; // captive men who went over to their homeland (captives.ts)
   siege?: { day: number; of: number; ram?: boolean; ladders?: number }; // ram and ladders: siege works, built while they wait // days camped outside, and how long their supplies last
   exempt: number[]; ask: number;
   arrive?: number; from?: number; // march: when the army set out and when it reaches the town (sim time)
@@ -440,6 +448,7 @@ export type ToSim =
   | { type: 'gov'; act: 'calm' | 'council' | 'assembly' }
   | { type: 'envoy'; town: TownId; aim: EnvoyAim; who: number }
   | { type: 'palisade'; stone?: boolean } // stone: rebuild the palisade in stone
+  | { type: 'freeFamily'; id: number } // free a bonded captive family (captives.ts)
   | { type: 'war'; act: 'fight' | 'hire' | 'sally' | 'pay' | 'yield' | 'exempt' | 'order' | 'ability' | 'commit' | 'auto' | 'pause' | 'close' | 'declare'; id?: number; v?: string; town?: TownId }
   | { type: 'newGame' };
 
@@ -493,6 +502,7 @@ export interface FamilyView {
   purse: number; tier: 'poor' | 'comfortable' | 'rich'; net: number; // net = earned − spent last season
   standing: number; favor: number; seat: 'ruler' | 'council' | null; allies: number[]; feuds: number[]; owns: number; rents: number; // houses owned; houses let to others
   ambition: string; promises: [string, number][];
+  captive?: { from: string; loyalty: number; bonded: boolean; why: string[] }; backer?: string;
   owes: [number, number][]; lent: [number, number][]; // [family id, silver] (finance.ts) // what the family cares for; open promises [label, seasons left]
 }
 

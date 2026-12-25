@@ -78,6 +78,7 @@ export class BattleView {
       <div><div class="sect">Theirs · ${n(theirs)}</div>${theirs.map(row).join('')}</div></div>
       <div class="sect">The ground</div><div class="lanes">${b.lanes.map((t, i) => `<span class="chip">${LANE_NAMES[i]}: ${TERRAIN[t]}</span>`).join('')}</div>
       ${b.gear ? `<p class="dim sm">${b.gear.stone ? 'Stone walls: hard to climb, and the gate is oak and iron.' : 'A palisade of stakes.'} ${b.gear.ram ? '<span class="bad">They bring a ram to the gate: it will not hold shut.</span>' : 'They have no ram.'} ${b.gear.ladders ? `${b.gear.ladders} set${b.gear.ladders === 1 ? '' : 's'} of siege ladders.` : 'Only the ladders they carried.'}</p>` : ''}
+      ${w.deserters?.length ? `<p class="bad sm">${w.deserters.length} captive ${w.deserters.length === 1 ? 'man has' : 'men have'} gone over to ${w.town.charAt(0).toUpperCase() + w.town.slice(1)}: they never took to the town.</p>` : ''}
       ${risk}
       ${w.mercs && !w.mercs.hired ? `<div class="merc"><button data-w="hire">Hire ${w.mercs.men} sellswords · ${w.mercs.price} ◎</button><span class="dim">Hard men from the road, seasoned (●●○). They fight for silver, not the town: their dead are not ours.</span></div>` : ''}
       ${w.mercs?.hired ? `<p class="dim">${w.mercs.men} sellswords stand with the levy.</p>` : ''}

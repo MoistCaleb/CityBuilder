@@ -1,6 +1,6 @@
 // New families: big families split into branches, and newcomers settle in a prosperous town.
 import type { Sim } from './sim';
-import type { Family, Job, Villager } from './types';
+import type { Family, Job, TownId, Villager } from './types';
 import { BOY_NAMES, EAST_EDGE, GIRL_NAMES, JOB_TRADE, TRAITS, EARNED_TRAITS } from './data';
 import { heirOf, occupants } from './people';
 import { TRADES } from './types';
@@ -96,15 +96,22 @@ export function newcomers(sim: Sim) {
 }
 
 /** A family comes along the road and settles (an empty house, else a plot to build on). `from`: where they came from, for the chronicle. */
-export function familyComes(sim: Sim, from = ''): boolean {
+/** opts: captives (captives.ts) come from a town, with its craft, bonded or free. */
+export function familyComes(sim: Sim, from = '', opts?: { origin: TownId; trade: Job; bonded: boolean; skill: number }): boolean {
   const s = sim.s;
   if (living(sim).length >= MAX_FAMILIES) return false;
   const empty = s.buildings.find((b) => b.kind === 'house' && b.built >= 1 && b.familyId == null);
-  if (!empty && !landForNewcomers(sim)) return false;
+  const land = !!empty || landForNewcomers(sim);
+  // Captives with nowhere to go lodge with the richest family until land is zoned (they look for a plot then).
+  const host = !land && opts ? s.buildings.filter((b) => b.kind === 'house' && b.built >= 1 && b.familyId != null).sort((a, b) => (s.families.find((f) => f.id === b.familyId)?.purse ?? 0) - (s.families.find((f) => f.id === a.familyId)?.purse ?? 0))[0] : undefined;
+  if (!land && !host) return false;
   const people = sim.present();
-  const trade = NEWCOMER_TRADES[Math.floor(sim.rand() * NEWCOMER_TRADES.length)];
-  const f = newFamily(sim, trade, 10 + Math.floor(sim.rand() * 25));
-  const house = empty ?? newcomerSite(sim, f);
+  const trade = opts?.trade ?? NEWCOMER_TRADES[Math.floor(sim.rand() * NEWCOMER_TRADES.length)];
+  const f = newFamily(sim, trade, opts ? 2 : 10 + Math.floor(sim.rand() * 25));
+  f.since = s.season;
+  if (opts) { f.origin = opts.origin; f.loyalty = 15; f.bonded = opts.bonded; }
+  const house = empty ?? host ?? newcomerSite(sim, f);
+  if (host && !empty) { const hs = s.housing; if (hs && !hs.displaced.includes(f.id)) hs.displaced.push(f.id); }
   if (!house) return false;
   if (empty) {
     house.familyId = f.id;
@@ -125,13 +132,14 @@ export function familyComes(sim: Sim, from = ''): boolean {
   const a = mk(true, 24 + Math.floor(sim.rand() * 14));
   const b = mk(false, a.age - 2 + Math.floor(sim.rand() * 4));
   a.spouseId = b.id; b.spouseId = a.id;
-  if (t) { a.skills[t] = 25 + Math.floor(sim.rand() * 30); b.skills[t] = 15 + Math.floor(sim.rand() * 25); }
+  if (t) { a.skills[t] = (opts ? opts.skill : 25) + Math.floor(sim.rand() * 30); b.skills[t] = 15 + Math.floor(sim.rand() * 25); }
   for (const tr of TRADES) if (!t || tr !== t) { if (sim.rand() < 0.3) a.skills[tr] = Math.max(a.skills[tr], 10 + Math.floor(sim.rand() * 15)); }
   const kids = Math.floor(sim.rand() * 3);
   for (let i = 0; i < kids; i++) { const c = mk(sim.rand() < 0.5, 1 + Math.floor(sim.rand() * 12)); c.parents = [a.id, b.id]; }
   f.headId = a.id;
   const terms = empty ? takeHouse(sim, f, empty) : '';
-  sim.log(`The ${plural(f.name)}, ${trade === 'builder' ? 'builders' : `a ${trade}'s family`}, come along the road${from ? ` ${from}` : ''} and ${empty ? `settle in the empty house${terms ? ` (${terms})` : ''}` : `stake out a plot ${plotWhere(sim, f)} to build on`}.`, true);
+  if (opts) sim.log(`The ${plural(f.name)}, ${trade === 'builder' ? 'builders' : `a ${trade}'s family`}, are brought into the town ${from}${opts.bonded ? ', bonded to work without wages' : ', to live as free folk'}. They ${empty ? 'are given the empty house' : host ? `lodge with the ${s.families.find((x) => x.id === host.familyId)?.name ?? ''} family until land is zoned for them` : `stake out a plot ${plotWhere(sim, f)}`}.`, true);
+  else sim.log(`The ${plural(f.name)}, ${trade === 'builder' ? 'builders' : `a ${trade}'s family`}, come along the road${from ? ` ${from}` : ''} and ${empty ? `settle in the empty house${terms ? ` (${terms})` : ''}` : `stake out a plot ${plotWhere(sim, f)} to build on`}.`, true);
   s.stats.notes.push(`Newcomers: the ${plural(f.name)} settle in town.`);
   sim.moment({ v: a.id }, `The ${plural(f.name)} arrive`, 'family', 'joy');
   return true;

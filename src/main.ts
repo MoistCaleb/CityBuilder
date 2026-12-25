@@ -68,6 +68,7 @@ const ui = new UI({
   speed: (v) => { speed = v; send({ type: 'speed', value: v }); },
   skip: () => send({ type: 'skip', on: !state?.skipping }),
   stoneWalls: () => { closeInfo(); send({ type: 'palisade', stone: true }); },
+  freeFamily: (id) => send({ type: 'freeFamily', id }),
   build: (k) => {
     closeInfo();
     if (k === 'palisade') { send({ type: 'palisade' }); return; } // the town plans the ring itself

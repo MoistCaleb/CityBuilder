@@ -52,6 +52,7 @@ function townHtml(s: UIState, t: NeighbourView, who: number | null) {
     <div class="rhead"><h3>${t.name}</h3><span class="dim">${t.dir} · ${t.days} day${t.days > 1 ? 's' : ''} on the road</span></div>
     <div class="row">${cap(t.attitude)} <span class="dim">(${t.opinion} of 100)</span></div>
     <div class="bar"><i style="width:${t.opinion}%;background:${ATT_COL[t.attitude]}"></i></div>
+    ${t.why.length ? `<div class="why">${t.why.slice(0, 5).map(([d, w]) => `<span class="${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d} ${w}</span>`).join('')}</div>` : ''}
     ${plan}${pacts}
     <div class="row">${ruler}</div>${heir}
     <div class="row dim">${t.gov} · families ${t.families.join(', ')}</div>

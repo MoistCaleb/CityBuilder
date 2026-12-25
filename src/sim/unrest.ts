@@ -1,5 +1,6 @@
 // The commons and unrest: families outside the council grow restless; grumbling → petition → strike → uprising.
 import { tavernUnrest } from './tavern';
+import { meddleUnrest } from './region';
 import type { Sim } from './sim';
 import type { Family, PolicyKey, Villager } from './types';
 import { familyTier, wagesDue } from './economy';
@@ -57,6 +58,7 @@ function grievances(sim: Sim): [number, string][] {
   const owing = debtToCouncil(sim, new Set(fams.map((f) => f.id)), new Set(council(sim).map((f) => f.id)));
   if (owing >= 1) out.push([3 * owing, 'debts to the rich']);
   const tav = tavernUnrest(sim); if (tav) out.push(tav);
+  const med = meddleUnrest(sim); if (med) out.push(med);
   const mood = people.reduce((a, v) => a + v.mood, 0) / people.length;
   if (mood < 45) out.push([(45 - mood) * 0.3, 'low spirits']);
   return out;

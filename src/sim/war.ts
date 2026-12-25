@@ -6,6 +6,7 @@
 // wiped out; a captain has one ability. The attacker must break the defender by sunset. Town time stands still
 // while the armies are out. Afterwards the dead are buried, the wounded heal, captives are ransomed or kept, and
 // the winner names the terms.
+import { CRAFT, deserters, keepCaptives } from './captives';
 import type { Sim } from './sim';
 import type { Battle, Neighbour, Order, Terrain, TownId, Unit, UnitKind, Villager, War } from './types';
 import { DAY_SECS, EAST_EDGE } from './data';
@@ -37,7 +38,11 @@ function rnd(b: Battle) { b.seed = (b.seed * 16807) % 2147483647; return b.seed 
 
 // ------------------------------------------------------------------ armies
 function ourArmy(sim: Sim, w: War, n: Neighbour): Unit[] {
-  const all = levyPeople(sim).filter((v) => !w.exempt.includes(v.id));
+  const called = levyPeople(sim).filter((v) => !w.exempt.includes(v.id));
+  // Captive men who never took to the town go over to their homeland when we fight it.
+  const gone = deserters(sim, n.id, called);
+  w.deserters = gone.map((v) => v.id);
+  const all = called.filter((v) => !gone.includes(v));
   const soldiers = all.filter((v) => v.job === 'soldier'), men = all.filter((v) => v.job !== 'soldier');
   const ground = hasGround(sim);
   const outdoors = (v: Villager) => ['woodcutter', 'burner', 'carter', 'digger', 'gravedigger'].includes(v.job ?? '') || (ground && (v.drill ?? 0) >= DRILL_ARCHER);
@@ -66,9 +71,10 @@ function ourArmy(sim: Sim, w: War, n: Neighbour): Unit[] {
   melee.forEach((u, i) => { u.lane = order[i % 3]; });
   for (const u of units) if (u.kind === 'archers') { u.lane = 1; u.x = 0.6; u.order = 'hold'; }
   // A defence pact: allies come, held in reserve.
-  if (w.attacker === 1) for (const a of sim.s.region!.towns) if (a.id !== n.id && a.pacts.defence && a.pacts.defence > sim.s.season) {
+  // A sworn town sends men to every war of ours (a third of its fighters, and they come grudgingly: seasoned, no better).
+  for (const a of sim.s.region!.towns) if (a.id !== n.id && ((w.attacker === 1 && a.pacts.defence && a.pacts.defence > sim.s.season) || (a.pacts.vassal && a.pacts.vassal > sim.s.season))) {
     const m = Math.max(3, Math.round(soldiersOf(a) * 0.3));
-    const u = mkUnit(id++, 0, 'allies', `${a.name}'s men`, m, 2, `${titleOf(a)} ${a.leader.name}'s captain`, null, 'Charge', []);
+    const u = mkUnit(id++, 0, 'allies', `${a.name}'s men`, m, 2, `${titleOf(a)} ${a.leader.name}'s captain`, null, a.pacts.vassal ? null : 'Charge', []);
     u.lane = null; units.push(u);
   }
   return units;
@@ -134,6 +140,7 @@ export function setup(sim: Sim) {
   else if (w.walls) { b.lanes = ['wall', 'gate', 'wall']; b.name = stoneUp(sim) ? 'the Assault on the Walls' : `the Assault on the Palisade`; }
   if (w.walls) b.gear = { stone: stoneUp(sim), ram: !!w.siege?.ram, ladders: w.siege?.ladders ?? 0 };
   b.units = [...ourArmy(sim, w, n), ...enemyArmy(sim, n)];
+  if (w.deserters?.length) { const u = b.units.find((x) => x.side === 1 && x.kind === 'levy') ?? b.units.find((x) => x.side === 1); if (u) { u.men += w.deserters.length; u.max += w.deserters.length; } }
   // At the palisade our men stand on the wall and the gate and hold; archers shoot from the walls.
   if (w.walls) for (const u of b.units) if (u.side === 0 && u.lane != null) {
     u.order = 'hold';
@@ -406,6 +413,9 @@ function close(sim: Sim) {
   const w = war(sim)!, n = town(sim, w.town), s = sim.s, r = w.result!;
   const won = r.winner === 0;
   s.war = null;
+  // Captive men who went over to their homeland do not come back.
+  const turned = (w.deserters ?? []).map((id) => sim.vById(id)).filter((v): v is Villager => !!v?.alive && !v.gone);
+  if (turned.length) { for (const v of turned) sim.sendAway(v); sim.log(`${turned.map((v) => sim.fullName(v)).join(', ')} went over to ${n.name} in the war, and will not come back.`, true); }
   if (w.attacker === 1) {
     if (won) { n.calm = s.season + 8; n.grudge += 3; warEnded(sim, n, `The town beat back ${n.name} at ${w.battle!.name}.`); }
     else { raidTown(sim, n, true); n.calm = s.season + 4; warEnded(sim, n, `${n.name} beat the town's levy at ${w.battle!.name} and plundered the outskirts.`); }
@@ -417,6 +427,7 @@ function close(sim: Sim) {
         options: [
           { id: 'loot', label: `Take silver (${loot} ◎)`, hint: 'Paid now. They will hate us for a long time.' },
           { id: 'tribute', label: `Tribute: ${Math.max(5, Math.round(n.pop * 0.25))} ◎ a season`, hint: 'For three years, while they remember the battle.' },
+          { id: 'fealty', label: 'Make them swear fealty', hint: `Four years: ${Math.max(4, Math.round(n.pop * 0.15))} ◎ a season, and their men march in our wars. They will chafe, and break the oath when they can.` },
           { id: 'peace', label: 'A fair peace', hint: 'Nothing taken. Their bitterness eases.' },
         ] });
     } else { n.calm = s.season + 3; n.grudge += 5; warEnded(sim, n, `Our march on ${n.name} ended in defeat at ${w.battle!.name}.`); }
@@ -434,7 +445,10 @@ function close(sim: Sim) {
     body: `<p>Men of ${n.name} were caught as their line broke. What becomes of them?</p>`,
     options: [
       { id: 'ransom', label: `Ransom them (${r.captives * 8} ◎)`, hint: `${n.name} pays, if it can.` },
-      ...(r.captives >= 2 ? [{ id: 'keep', label: 'Keep them in the town', hint: 'A captive family settles: more hands. Their loyalty lies at home, for now.' }] : []),
+      ...(r.captives >= 2 ? [
+        { id: 'bond', label: 'Keep them, bonded', hint: `A ${CRAFT[n.id]}'s family from ${n.name} works for the town without wages. Their loyalty sinks while they are held.` },
+        { id: 'settle', label: 'Keep them as free folk', hint: `A ${CRAFT[n.id]}'s family settles and is paid like anyone. Loyalty to ${n.name} fades with marriage and years.` },
+      ] : []),
       { id: 'free', label: 'Let them go home', hint: `${n.name} thinks better of us.` },
     ] });
 }
@@ -447,6 +461,7 @@ export function decideWar(sim: Sim, cardId: string, option: string): boolean {
   const add = (d: number) => { if (n.id === 'eastmere') s.east.opinion = Math.max(0, Math.min(100, s.east.opinion + d)); n.opinion = Math.max(0, Math.min(100, n.opinion + d)); };
   if (kind === 'terms') {
     if (option === 'loot') { const l = Math.min(Number(extra), Math.floor(n.wealth)); n.wealth -= l; s.treasury += l; s.flags.outsideSilver = Math.round((((s.flags.outsideSilver as number) ?? 0) + l) * 10) / 10; n.grudge += 15; add(-20); warEnded(sim, n, `${n.name} paid ${l} ◎ for peace.`); }
+    else if (option === 'fealty') { const t = Math.max(4, Math.round(n.pop * 0.15)); n.pacts.vassal = s.season + 16; n.pacts.tribute = t; n.pacts.tributeTo = s.season + 16; n.plan = null; n.grudge += 8; add(-12); warEnded(sim, n, `${n.name} swears fealty to the town: ${t} ◎ a season, and its men at our call, for four years.`); }
     else if (option === 'tribute') { const t = Math.max(5, Math.round(n.pop * 0.25)); n.pacts.tribute = t; n.pacts.tributeTo = s.season + 12; n.grudge += 10; add(-10); warEnded(sim, n, `${n.name} will pay the town ${t} ◎ a season for three years.`); }
     else { n.grudge = Math.max(0, n.grudge - 5); add(10); warEnded(sim, n, `The town made a fair peace with ${n.name}.`); }
     n.calm = s.season + 8;
@@ -464,7 +479,7 @@ export function decideWar(sim: Sim, cardId: string, option: string): boolean {
   if (kind === 'captives') {
     const k = Number(extra);
     if (option === 'ransom') { const pay = Math.min(k * 8, Math.floor(n.wealth)); n.wealth -= pay; s.treasury += pay; s.flags.outsideSilver = Math.round((((s.flags.outsideSilver as number) ?? 0) + pay) * 10) / 10; n.pop += k; sim.log(`${n.name} ransomed its men for ${pay} ◎.`); }
-    else if (option === 'keep') { if (!familyComes(sim, `as captives from ${n.name}`)) { sim.log('There is no room to keep the captives; they are sent home.'); n.pop += k; } else n.grudge += 3; }
+    else if (option === 'bond' || option === 'settle' || option === 'keep') { if (!keepCaptives(sim, n, option !== 'settle')) { sim.log('There is no room to keep the captives; they are sent home.'); n.pop += k; } else n.grudge += option === 'settle' ? 2 : 4; }
     else { n.pop += k; add(8); sim.log(`We let the captives from ${n.name} go home.`); }
   }
   return true;

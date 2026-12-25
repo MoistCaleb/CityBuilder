@@ -1,5 +1,6 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
 import { raisePalisade, wallSpot, wallsSeason, stoneWork, buildStone, stoneWalls } from './walls';
+import { captiveView, captivesSeason, decideCaptives, freeFamily } from './captives';
 import { drillSeason, drillView, drillWork, eveningDrill, planSoldier, soldierWork } from './drill';
 import { arrive, decideWar, warDaily, warAct, warHolds, warTick } from './war';
 import { decideRegion, envoyHome, regionDaily, regionLoad, regionNewGame, regionSeason, regionView, sendEnvoy } from './region';
@@ -865,6 +866,7 @@ export class Sim {
     asksSeason(this); // promises kept or broken; families' requests
     govSeason(this); // influence, the lord's share, proposals, changes of government
     regionSeason(this); // the neighbours: harvests, rulers, pacts, threats, gifts
+    captivesSeason(this); // captive families: loyalty, settling in, risings
     housingSeason(this);
     stewardSeason(this);
     progressCheck(this);
@@ -1174,6 +1176,7 @@ export class Sim {
       case 'palisade': if (msg.stone) stoneWalls(this); else raisePalisade(this); break;
       case 'envoy': sendEnvoy(this, msg.town, msg.aim, msg.who); break;
       case 'war': warAct(this, msg.act, msg.id, msg.v, msg.town); break;
+      case 'freeFamily': freeFamily(this, msg.id); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
       case 'gov': if (msg.act !== 'calm' && stage(this) < POLITICS_STAGE) break; if (msg.act === 'calm') calmCommons(this); else if (msg.act === 'assembly') callAssembly(this); else callCouncil(this); break;
       case 'trade': tradeOrder(this, msg.good, msg.qty); break;
@@ -1343,7 +1346,7 @@ export class Sim {
         s.flags.endless = true;
         break;
       default:
-        if (!decideUnrest(this, cardId, option) && !decideHousing(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option) && !decideRegion(this, cardId, option) && !decideWar(this, cardId, option)) decidePeople(this, cardId, option);
+        if (!decideUnrest(this, cardId, option) && !decideHousing(this, cardId, option) && !decideAsk(this, cardId, option) && !decideGov(this, cardId, option) && !decideFaith(this, cardId, option) && !decideRegion(this, cardId, option) && !decideWar(this, cardId, option) && !decideCaptives(this, cardId, option)) decidePeople(this, cardId, option);
     }
   }
 
@@ -1570,7 +1573,7 @@ export class Sim {
         id: f.id, name: f.name, color: f.color, trade: f.trade, headId: f.headId, members: members.map((v) => v.id),
         houses: s.buildings.filter((b) => b.kind === 'house' && b.familyId === f.id).map((b) => b.id), bestSkill: best,
         purse: Math.floor(f.purse), tier: familyTier(this, f), net: Math.round(f.earned - f.spent),
-        standing: standing(this, f), favor: Math.round(f.favor ?? 0), seat: seats.get(f.id) ?? null,
+        standing: standing(this, f), favor: Math.round(f.favor ?? 0), seat: seats.get(f.id) ?? null, captive: captiveView(this, f), backer: f.backer ? this.s.region?.towns.find((t) => t.id === f.backer)?.name : undefined,
         allies: allies(this, f).map((o) => o.id), feuds: feuds(this, f).map((o) => o.id),
         ambition: AMBITION_LABEL[ambitionOf(this, f)], promises: promisesFor(this, f.id), ...debtsOf(this, f),
         owns: s.buildings.filter((b) => b.kind === 'house' && b.ownerId === f.id).length,

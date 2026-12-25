@@ -78,7 +78,7 @@ function familiesHtml(s: UIState, lv: LedgerView) {
     const open = lv.famOpen.has(f.id);
     const head = vil(f.headId);
     const seat = f.seat === 'ruler' ? ` ${icon('crown', 'sm')}` : f.seat === 'council' ? ' <span class="chip">Council</span>' : '';
-    const mood = f.favor >= 10 ? ' · pleased' : f.favor <= -10 ? ' · <span class="bad">resentful</span>' : '';
+    const mood = (f.favor >= 10 ? ' · pleased' : f.favor <= -10 ? ' · <span class="bad">resentful</span>' : '') + (f.captive ? ` · ${f.captive.bonded ? '<span class="bad">bonded</span>' : 'captives'} from ${f.captive.from}` : '') + (f.backer ? ` · <span class="bad">${f.backer}'s silver</span>` : '');
     const purse = `${icon('silver', 'g')} ${f.purse}${f.tier === 'poor' ? ' <span class="bad">poor</span>' : f.tier === 'rich' ? ' rich' : ''}`;
     const row = `<div class="lrow tap" data-act="fam" data-v="${f.id}"><span class="dot" style="background:${f.color}"></span>
       <div class="grow"><div><span class="nm">The ${f.name}s</span>${seat}</div><div class="sub">${f.trade}s · ${f.members.length} · ${plural(f.houses.length, 'house')}${mood}${f.feuds.length ? ' · <span class="bad">feud</span>' : ''}</div></div>
@@ -97,6 +97,10 @@ function familiesHtml(s: UIState, lv: LedgerView) {
       <div class="row">${head ? `Head: <b>${head.name}</b> · ` : ''}standing ${f.standing}${f.owns ? ` · owns ${plural(f.owns, 'house')}${f.rents ? ` (${f.rents} let)` : ''}` : f.houses.length ? ' · rents' : ''}</div>
       ${f.bestSkill ? `<div class="row dim">Best ${f.bestSkill.trade}: ${f.bestSkill.skill}${best ? ` (${best.name.split(' ')[0]})` : ''}</div>` : ''}
       <div class="row dim">Cares for ${f.ambition}${f.promises.map(([l, left]) => ` · <span class="${left <= 2 ? 'bad' : ''}">promised ${l.split(':')[0]} (${Math.ceil(left / 4)} yr)</span>`).join('')}</div>
+      ${f.captive ? `<div class="row">Taken from ${f.captive.from} · loyalty to the town <b>${f.captive.loyalty}</b> of 100 ${f.captive.bonded ? '· <span class="bad">bonded: they work without wages</span>' : '· free folk'}</div>
+      <div class="row dim sm">This season: ${f.captive.why.join(' · ')}. Below 40 their men desert in a war with ${f.captive.from}; below 25 they may rise.</div>
+      ${f.captive.bonded ? `<div class="row"><button class="ghost sm" data-act="freefam" data-v="${f.id}">Free them from bond</button> <span class="dim">They'll be paid wages; loyalty +10.</span></div>` : ''}` : ''}
+      ${f.backer ? `<div class="row bad">${f.backer} is slipping the family silver and stirring it against the leadership.</div>` : ''}
       ${rel.map((r) => `<div class="row">${glyphs(r)}</div>`).join('')}
       <div class="row">${glyphs(familyWealthHtml(f))}</div>
       ${members}</div></div>`;

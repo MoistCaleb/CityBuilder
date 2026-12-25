@@ -34,6 +34,7 @@ export interface UIHandlers {
   skip(): void;
   build(kind: Kind): void;
   stoneWalls(): void; // rebuild the palisade in stone
+  freeFamily(id: number): void; // free a bonded captive family
   /** Open the housing-zone tool. */
   zone(): void;
   unzone(id: number): void;
@@ -118,6 +119,7 @@ export class UI {
         case 'send': h.sendBread(); break;
         case 'rtown': this.lv.town = v as TownId; this.render(); break;
         case 'war': h.warAct(v as 'sally'); break;
+        case 'freefam': h.freeFamily(Number(v)); break;
         case 'declare': this.ledgerOpen = false; h.declare(v as TownId); this.render(); break;
         case 'rwho': this.lv.envoy = Number(v); this.render(); break;
         case 'envoy': { const w = this.lv.envoy != null && this.state?.region?.envoys.some((e) => e.id === this.lv.envoy) ? this.lv.envoy : this.state?.region?.envoys[0]?.id; if (w != null) h.envoy(this.lv.town, v as EnvoyAim, w); break; }
