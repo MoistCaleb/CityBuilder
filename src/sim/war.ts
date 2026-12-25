@@ -14,6 +14,8 @@ import { familyComes } from './lineage';
 import { levyPeople, raidTown, soldiersOf, titleOf, warEnded } from './region';
 import { DRILL_ARCHER, drillOf, hasGround } from './drill';
 import { inside as insideRing, palisade, wallCover } from './walls';
+/** The town stands behind finished stone walls. */
+const stoneUp = (sim: Sim) => (palisade(sim)?.stone ?? 0) >= 1;
 import { NO_BURN, burnFor } from './fire';
 
 // ------------------------------------------------------------------ tuning
@@ -120,7 +122,7 @@ export function startWar(sim: Sim, n: Neighbour, attacker: 0 | 1) {
 }
 
 /** (Re)build both armies, the terrain and the forecast for the preview. */
-function setup(sim: Sim) {
+export function setup(sim: Sim) {
   const w = war(sim)!, n = town(sim, w.town), s = sim.s;
   const old = w.battle;
   const seed = old?.seed ?? 1 + Math.floor(sim.rand() * 2147483646);
@@ -129,7 +131,8 @@ function setup(sim: Sim) {
   const pool: Terrain[] = ['open', 'open', 'hill', 'forest', 'ford'];
   b.lanes = [0, 1, 2].map(() => pool[Math.floor(rnd(b) * pool.length)]);
   if (old) { b.name = old.name; b.lanes = old.lanes; b.seed = seed; } // re-planning (someone exempted): same field
-  else if (w.walls) { b.lanes = ['wall', 'gate', 'wall']; b.name = `the Assault on the Palisade`; }
+  else if (w.walls) { b.lanes = ['wall', 'gate', 'wall']; b.name = stoneUp(sim) ? 'the Assault on the Walls' : `the Assault on the Palisade`; }
+  if (w.walls) b.gear = { stone: stoneUp(sim), ram: !!w.siege?.ram, ladders: w.siege?.ladders ?? 0 };
   b.units = [...ourArmy(sim, w, n), ...enemyArmy(sim, n)];
   // At the palisade our men stand on the wall and the gate and hold; archers shoot from the walls.
   if (w.walls) for (const u of b.units) if (u.side === 0 && u.lane != null) {
@@ -154,6 +157,12 @@ function setup(sim: Sim) {
 /** Where our men stand at the palisade, and whether a unit is defending from it. */
 const WALL_X = 2.2;
 const atWall = (b: Battle, u: Unit) => u.side === b.home && u.lane != null && (b.lanes[u.lane] === 'wall' || b.lanes[u.lane] === 'gate') && Math.abs(u.x - (u.side === 0 ? WALL_X : W - WALL_X)) < 0.9;
+/** How hard the attackers hit defenders at the wall: up ladders onto stakes or stone, or at the gate (a ram breaks it). */
+function assault(b: Battle, terr: Terrain) {
+  const g = b.gear;
+  if (terr === 'wall') return (g?.stone ? 0.3 : 0.45) + 0.05 * Math.min(3, g?.ladders ?? 0); // siege ladders: more of them up at once
+  return (g?.stone ? 0.55 : 0.75) * (g?.ram ? 1.35 : 1);
+}
 const alive = (u: Unit) => u.state !== 'fled' && u.men > 0.5;
 const fighting = (u: Unit) => u.state === 'ok' && u.lane != null && u.men > 0.5;
 const ahead = (u: Unit, o: Unit) => (u.side === 0 ? o.x - u.x : u.x - o.x);
@@ -190,8 +199,8 @@ function battleStep(b: Battle, dt: number) {
       if (u.kind === 'warriors' && f.kind === 'levy') k *= 1.2;
       if (u.target === f.id) k *= 1.5;
       if (terr === 'hill' && u.side === b.home && u.order === 'hold') k *= 1.2;
-      if (atWall(b, f)) k *= terr === 'wall' ? 0.45 : 0.75; // up ladders, or through the gate
-      if (atWall(b, u) && u.order === 'hold') k *= terr === 'gate' ? 1.2 : 1.1;
+      if (atWall(b, f)) k *= assault(b, terr); // up ladders, or through the gate
+      if (atWall(b, u) && u.order === 'hold') k *= terr === 'gate' ? (b.gear?.ram ? 1 : 1.2) : 1.1; // a ram at the gate: no holding it shut
       if (f.state === 'broken') { k *= 0.6; f.caught += k * dt * 0.5; }
       hurt(f, k * dt, 0);
       if (u.target === f.id) shake.set(f, (shake.get(f) ?? 0) + 0.4 * dt);
@@ -310,10 +319,10 @@ export function arrive(sim: Sim) {
   // A walled town: they storm it if they are many, or camp outside and wait for it to starve.
   if (wallCover(sim).walled) {
     const theirs = marchMen(sim), ours = levyPeople(sim).length;
-    if (theirs < ours * 2.2) {
+    if (theirs < ours * (stoneUp(sim) ? 3 : 2.2)) { // stone walls: only a much bigger army tries them straight away
       w.phase = 'siege'; w.siege = { day: 0, of: 2 + Math.floor(sim.rand() * 3) };
       sim.stopSkip(`${n.name} lays siege to the town`);
-      sim.log(`${n.name}'s army finds the gates shut. They camp outside the palisade and lay siege.`, true);
+      sim.log(`${n.name}'s army finds the gates shut. They camp outside the ${stoneUp(sim) ? 'walls' : 'palisade'} and lay siege, and begin building siege works.`, true);
       return;
     }
     w.walls = true;
@@ -330,14 +339,17 @@ export function arrive(sim: Sim) {
 function siegeDay(sim: Sim) {
   const w = war(sim)!, n = town(sim, w.town), s = sim.s, sg = w.siege!;
   sg.day++;
+  // Siege works: ladders, one set a day; a ram once they have felled a big enough tree (day two on).
+  sg.ladders = Math.min(3, (sg.ladders ?? 0) + 1);
+  if (!sg.ram && sg.day >= 2 && sim.rand() < 0.7) { sg.ram = true; sim.log(`${n.name}'s men have built a ram: a roofed log on wheels, to break the gate.`, true); }
   const ring = palisade(sim)?.ring;
   const outside = s.buildings.filter((b) => b.built >= 1 && !NO_BURN.includes(b.kind) && ring && !insideRing(ring, b.x, b.z));
-  if (outside.length && sim.rand() < 0.5) { const b = outside[Math.floor(sim.rand() * outside.length)]; s.region!.raidFx = { town: n.id, x: b.x, z: b.z, t: s.t }; burnFor(sim, b, `The besiegers set fire to the ${b.name} outside the palisade!`); }
+  if (outside.length && sim.rand() < 0.5) { const b = outside[Math.floor(sim.rand() * outside.length)]; s.region!.raidFx = { town: n.id, x: b.x, z: b.z, t: s.t }; burnFor(sim, b, `The besiegers set fire to the ${b.name} outside the ${stoneUp(sim) ? "walls" : "palisade"}!`); }
   const food = s.stock.bread[0] + s.stock.bread[1] + s.stock.bread[2] + s.stock.veg + s.stock.flour + s.stock.wheat * 0.5;
   const starving = food < sim.present().length * 1.5;
   if (starving || sg.day >= sg.of) {
     const theirs = marchMen(sim), ours = levyPeople(sim).length;
-    if (starving || theirs >= ours * 1.4) {
+    if (starving || theirs >= ours * (stoneUp(sim) ? 1.8 : 1.4)) {
       w.walls = true; w.phase = 'preview'; setup(sim);
       sim.stopSkip(starving ? 'The town is starving behind its walls' : `${n.name} storms the palisade`);
       sim.log(starving ? `Food runs out behind the palisade. ${n.name}'s army comes at the walls.` : `${n.name}'s supplies run low; they storm the palisade.`, true);

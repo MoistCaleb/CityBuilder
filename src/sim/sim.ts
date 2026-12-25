@@ -1,5 +1,5 @@
 // The town simulation. Runs inside a Web Worker; the main thread only draws and sends commands.
-import { raisePalisade, wallSpot, wallsSeason } from './walls';
+import { raisePalisade, wallSpot, wallsSeason, stoneWork, buildStone, stoneWalls } from './walls';
 import { drillSeason, drillView, drillWork, eveningDrill, planSoldier, soldierWork } from './drill';
 import { arrive, decideWar, warDaily, warAct, warHolds, warTick } from './war';
 import { decideRegion, envoyHome, regionDaily, regionLoad, regionNewGame, regionSeason, regionView, sendEnvoy } from './region';
@@ -155,6 +155,7 @@ export class Sim {
       const after = i > 0 ? s.jobOrder.indexOf(DEFAULT_JOB_ORDER[i - 1]) : -1;
       s.jobOrder.splice(after + 1, 0, j);
     });
+    s.stock.stone ??= 0;
     s.policies.prices ??= 'fair';
     s.policies.toll ??= 'low';
     s.stage ??= STAGES.length - 1; // saves from before progression keep everything
@@ -448,7 +449,7 @@ export class Sim {
         }
         break;
       case 'builder':
-        if (b && b.built < 1) {
+        if (b && (b.built < 1 || stoneWork(b))) {
           if (b.kind === 'palisade' && b.ring) { const w: Step = { t: 'work', b: b.id, secs: 6, op: 'build' }; v.plan = [this.walkTo(...wallSpot(this, b, v)), w, { ...w }, { ...w }]; return; } // a stretch of stakes at a time
           const target: Step = b.kind === 'field' ? this.walkTo(...this.randInField(b)) : this.walkB(b);
           v.plan = [target, { t: 'work', b: b.id, secs: 6, op: 'build' }];
@@ -548,7 +549,7 @@ export class Sim {
         if (b.built < 1) {
           b.built = Math.min(1, b.built + (6 * this.speedFactor(v)) / (b.work ?? DEFS[b.kind].work));
           if (b.built >= 1) this.completeBuilding(b);
-        }
+        } else if (stoneWork(b)) buildStone(this, b, 6 * this.speedFactor(v));
         break;
       case 'plant':
         b.field!.planted = Math.min(1, b.field!.planted + 5 / FIELD.plantWork);
@@ -742,13 +743,14 @@ export class Sim {
       woodcutter: () => { for (const b of built('woodcutter')) fill(b, 'woodcutter', short ? DEFS.woodcutter.slots : b.quota); }, // short of wood: past "Wanted", to every place
       builder: () => {
         let builders = MAX_BUILDERS;
-        for (const b of s.buildings.filter((o) => o.built < 1)) { const n = Math.min(builders, b.kind === 'palisade' ? 3 : 2); fill(b, 'builder', n); builders -= n; if (builders <= 0) break; }
+        for (const b of s.buildings.filter((o) => o.built < 1 || stoneWork(o))) { const n = Math.min(builders, b.kind === 'palisade' ? 3 : 2); fill(b, 'builder', n); builders -= n; if (builders <= 0) break; }
       },
       gravedigger: () => assignServices(this, fill), // only while someone waits for burial
       smith: () => { for (const b of built('smithy')) fill(b, 'smith', b.quota, bestSmith(this)); },
       smelter: () => { for (const b of built('bloomery')) fill(b, 'smelter', b.quota); },
       burner: () => { for (const b of built('charcoal')) fill(b, 'burner', b.quota); },
       digger: () => { for (const b of built('diggings')) fill(b, 'digger', b.quota); },
+      quarrier: () => { for (const b of built('quarry')) fill(b, 'quarrier', b.quota); },
       miner: () => { for (const b of built('silvermine')) fill(b, 'miner', b.quota); },
       carter: () => { const st = this.nearestStore(0, 0); if (st) fill(st, 'carter', carterPlaces(this)); },
       brewer: () => { for (const b of built('brewhouse')) fill(b, 'brewer', b.quota); },
@@ -1169,7 +1171,7 @@ export class Sim {
         break;
       }
       case 'sendBread': this.sendBread(); break;
-      case 'palisade': raisePalisade(this); break;
+      case 'palisade': if (msg.stone) stoneWalls(this); else raisePalisade(this); break;
       case 'envoy': sendEnvoy(this, msg.town, msg.aim, msg.who); break;
       case 'war': warAct(this, msg.act, msg.id, msg.v, msg.town); break;
       case 'policy': setPolicy(this, msg.key, msg.value); break;
@@ -1435,7 +1437,7 @@ export class Sim {
       if (event.has(v.id)) flags |= FLAG_NOTABLE;
       const c = v.carry;
       const code = !c ? 0 : c.bread ? CARRY_CODES.bread : c.tools ? CARRY_CODES.tools : c.iron ? CARRY_CODES.iron : c.ore ? CARRY_CODES.ore : c.charcoal ? CARRY_CODES.charcoal
-        : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : 0;
+        : c.flour ? CARRY_CODES.flour : c.wheat ? CARRY_CODES.wheat : c.wood ? CARRY_CODES.wood : c.veg ? CARRY_CODES.veg : c.stone ? CARRY_CODES.stone : 0;
       flags |= code << 2;
       if (v.age < 8) flags |= FLAG_CHILD; else if (v.age < 14) flags |= FLAG_YOUTH;
       if (v.job === 'carter' && v.carry && !v.inside) flags |= FLAG_CART;
@@ -1473,14 +1475,14 @@ export class Sim {
       farmer: s.season % 4 === 3 ? 0 : quota('field'), woodcutter: quota('woodcutter'),
       builder: Math.min(MAX_BUILDERS, s.buildings.filter((b) => b.built < 1).length * 2),
       gravedigger: built('cemetery').length && s.burials.length ? 1 : 0,
-      smith: quota('smithy'), smelter: quota('bloomery'), burner: quota('charcoal'), digger: quota('diggings'), miner: quota('silvermine'),
+      smith: quota('smithy'), smelter: quota('bloomery'), burner: quota('charcoal'), digger: quota('diggings'), quarrier: quota('quarry'), miner: quota('silvermine'),
       carter: carterPlaces(this), brewer: quota('brewhouse'), taverner: built('tavern').length, soldier: quota('barracks'),
     };
     // A job shows in the list only once the town has its kind of work (builders and millers, who can grind by hand, always).
     const has = (k: Kind) => built(k).length > 0;
     const shown: Record<WorkJob, boolean> = {
       priest: has('chapel'), healer: has('healer'), gravedigger: has('cemetery'), builder: true, farmer: has('field'), baker: has('bakehouse'), miller: true,
-      woodcutter: has('woodcutter'), smith: has('smithy'), smelter: has('bloomery'), burner: has('charcoal'), digger: has('diggings'), miner: has('silvermine'), carter: hasWorkshops(this), brewer: has('brewhouse'), taverner: has('tavern'), soldier: has('barracks'),
+      woodcutter: has('woodcutter'), smith: has('smithy'), smelter: has('bloomery'), burner: has('charcoal'), digger: has('diggings'), quarrier: has('quarry'), miner: has('silvermine'), carter: hasWorkshops(this), brewer: has('brewhouse'), taverner: has('tavern'), soldier: has('barracks'),
     };
     const count: Record<string, number> = {};
     for (const v of this.present()) if (v.job && v.masterId == null) count[v.job] = (count[v.job] ?? 0) + 1;

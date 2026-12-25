@@ -305,7 +305,7 @@ export interface PersonInfo { id: number; familyId: number; age?: number; male?:
 /** Per instance: style = summer pieces, winter pieces, head scale, stoop; look = packed palette indices (see COLOR_GLSL). */
 interface Look { style: [number, number, number, number]; look: [number, number, number, number]; tool: number }
 
-const ROLE_TOOL: Record<string, number> = { soldier: G.axe, woodcutter: G.axe, builder: G.hammer, miner: G.pick, digger: G.pick, burner: G.axe, gravedigger: G.spade };
+const ROLE_TOOL: Record<string, number> = { soldier: G.axe, woodcutter: G.axe, builder: G.hammer, miner: G.pick, digger: G.pick, quarrier: G.pick, burner: G.axe, gravedigger: G.spade };
 
 /** How someone looks, from who they are (deterministic by id). */
 function lookOf(id: number, p: PersonInfo | undefined, flags: number): Look {
@@ -342,7 +342,7 @@ function lookOf(id: number, p: PersonInfo | undefined, flags: number): Look {
     case 'woodcutter': case 'burner': case 'gravedigger': head = G.hood; if (role !== 'woodcutter') { hat = 26; legs = 27; } break;
     case 'builder': head = G.cap; m |= bit(G.apron); apron = 23; break;
     case 'smith': case 'smelter': m |= bit(G.apron) | bit(G.bib); apron = 24; if (male) head = r() < 0.5 ? 0 : G.cap; hat = 17; break;
-    case 'miner': case 'digger': head = G.cap; hat = 24; m |= bit(G.apron); apron = 23; legs = 28; break;
+    case 'miner': case 'digger': case 'quarrier': head = G.cap; hat = 24; m |= bit(G.apron); apron = 23; legs = 28; break;
     case 'baker': case 'miller': m |= bit(G.apron) | bit(G.bib); apron = 20; head = male ? G.cap : G.coif; hat = 20; break;
     case 'healer': m |= bit(G.apron); apron = 20; if (!male) { head = G.veil; hat = 20; } break;
     case 'priest': gown = true; body = r() < 0.6 ? 25 : 26; head = G.hood; hat = 0; m &= ~bit(G.beard); break;

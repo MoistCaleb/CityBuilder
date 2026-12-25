@@ -468,7 +468,55 @@ function silvermine(b: Building, ctx: MeshCtx) {
   ctx.view.extra = { ind: { smoke, glow, spin: { o: spin, axis: 'x', speed: 1.6 } } satisfies Ind };
 }
 
-export const build: KitBuilders = { woodcutter, diggings, charcoal, bloomery, smithy, silvermine };
+// ------------------------------------------------------------------ quarry (6 × 6)
+/** A stepped pit cut into pale rock: ledges at the back, rubble, squared blocks stacked by the way out, sheerlegs with a
+ *  hoist over the pit, and a mason's bench with a half-dressed block. */
+const ROCK = [std(0xa9a294, 0.95, true, 0.14), std(0x9a9385, 0.95, true, 0.14), std(0xbab3a3, 0.95, true, 0.12)];
+const DUST = std(0xc2baa8, 1);
+function quarry(b: Building, ctx: MeshCtx) {
+  const r = rng(b.id * 17 + 3), k = new Kit();
+  // The floor of the pit: pale dust, and the trodden way out at the front.
+  const floor = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2); floor.scale(2.5, 1, 2.2); roughen(floor, 0.08, b.id, 0);
+  k.add(DUST, floor.translate(0, 0.03, -0.3));
+  k.box(DUST, 1.4, 0.03, 1.6, 0, 0.02, 2.0);
+  // The rock face: stepped ledges round the back and sides, each cut square, higher toward the back.
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (-0.15 + i * 0.1625), rr = 2.55 + r() * 0.2;
+    const x = Math.cos(a) * rr, z = -0.3 - Math.sin(a) * rr * 0.9;
+    const back = Math.sin(a), h = 0.5 + back * 1.0 + r() * 0.3;
+    for (let step = 0; step < 2; step++) {
+      const hh = h * (step ? 0.55 : 1), off = step ? 0.55 : 0;
+      k.box(ROCK[(i + step) % 3], 1.25, hh, 0.9, x - Math.cos(a) * off, hh / 2, z + Math.sin(a) * off * 0.9, -a + Math.PI / 2 + (r() - 0.5) * 0.15);
+    }
+  }
+  // Rubble about the floor.
+  for (let i = 0; i < 9; i++) { const g = new THREE.DodecahedronGeometry(0.12 + r() * 0.12, 0); k.add(ROCK[i % 3], g.translate((r() - 0.5) * 3.2, 0.08, -0.6 + (r() - 0.5) * 2)); }
+  // Squared blocks stacked by the way out, ready for the carters.
+  const sx = 1.75, sz = 1.9;
+  for (let row = 0; row < 3; row++) for (let i = 0; i < 3 - row; i++) k.box(ROCK[(row + i) % 3], 0.55, 0.36, 0.42, sx - 0.3 + i * 0.6 + row * 0.3 - 0.3, 0.18 + row * 0.37, sz);
+  k.box(ROCK[2], 0.55, 0.36, 0.42, sx - 0.4, 0.18, sz + 0.5);
+  // Sheerlegs over the pit: two legs splayed and lashed, a rope and a hanging block.
+  const hx = -0.6, hz = -0.6;
+  k.beam(KIT.timberLight, [hx - 1.0, 0, hz - 0.4], [hx, 3.2, hz], 0.1);
+  k.beam(KIT.timberLight, [hx + 1.0, 0, hz - 0.4], [hx, 3.2, hz], 0.1);
+  k.beam(KIT.timberLight, [hx, 0, hz + 1.5], [hx, 3.2, hz], 0.09); // the back stay
+  k.beam(KIT.timber, [hx, 3.1, hz], [hx, 1.2, hz], 0.025); // the rope
+  k.box(ROCK[0], 0.5, 0.34, 0.4, hx, 1.0, hz);
+  // A windlass at the foot of the stay.
+  k.cyl(KIT.log, 0.11, 0.11, 0.9, hx, 0.55, hz + 1.3, 8, 0, Math.PI / 2);
+  for (const s2 of [-0.5, 0.5]) k.beam(KIT.timber, [hx + s2, 0, hz + 1.3], [hx + s2, 0.65, hz + 1.3], 0.08);
+  // The mason's bench: a half-dressed block, a mallet.
+  const mx = -1.8, mz = 1.7;
+  k.box(KIT.timberLight, 1.1, 0.08, 0.5, mx, 0.55, mz);
+  for (const s2 of [-0.45, 0.45]) for (const t of [-0.18, 0.18]) k.beam(KIT.timber, [mx + s2, 0, mz + t], [mx + s2, 0.52, mz + t], 0.06);
+  k.box(ROCK[2], 0.5, 0.32, 0.38, mx, 0.75, mz);
+  tool(k, [mx + 0.35, 0.61, mz + 0.1], [mx + 0.62, 0.61, mz - 0.05], 'pick');
+  barrow(k, 0.6, 1.6, Math.PI * 0.85, ROCK);
+  k.build(ctx.body);
+  ctx.view.extra = { ind: { smoke: [] } satisfies Ind };
+}
+
+export const build: KitBuilders = { woodcutter, diggings, charcoal, bloomery, smithy, silvermine, quarry };
 
 // ------------------------------------------------------------------ per frame
 /** Fires flare while worked and die down after; smoke, bellows, wheels and the spade move with the work. */
@@ -506,4 +554,4 @@ function animate(b: Building, view: BView, t: number) {
   }
 }
 
-export const update: KitUpdaters = { woodcutter: animate, diggings: animate, charcoal: animate, bloomery: animate, smithy: animate, silvermine: animate };
+export const update: KitUpdaters = { woodcutter: animate, diggings: animate, charcoal: animate, bloomery: animate, smithy: animate, silvermine: animate, quarry: animate };

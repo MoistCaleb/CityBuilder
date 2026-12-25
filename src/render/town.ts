@@ -19,7 +19,7 @@ const MAX_VILLAGERS = 1500;
 const flameMat = new THREE.MeshStandardMaterial({ color: 0xff7a1a, emissive: 0xff5a00, emissiveIntensity: 1.6, transparent: true, opacity: 0.85, depthWrite: false });
 const flameCoreMat = new THREE.MeshStandardMaterial({ color: 0xffd060, emissive: 0xffb020, emissiveIntensity: 2, transparent: true, opacity: 0.9, depthWrite: false });
 const fireSmokeMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 1, transparent: true, opacity: 0.7, depthWrite: false });
-const CARRY_COLORS = [0, 0xc8904a, 0xf0ead8, 0xd9b648, 0x6b4a2e, 0x7aa03a, 0x8a4a3a, 0x2a2622, 0x7c8590, 0x9aa3ad];
+const CARRY_COLORS = [0, 0xc8904a, 0xf0ead8, 0xd9b648, 0x6b4a2e, 0x7aa03a, 0x8a4a3a, 0x2a2622, 0x7c8590, 0x9aa3ad, 0xb4ad9e];
 
 /** What people carry, by shape: each carried good (CARRY_CODES) is drawn as one of these, in the good's colour. */
 type LoadShape = { geo: () => THREE.BufferGeometry; fixed?: number; codes: number[] };
@@ -34,6 +34,8 @@ const LOAD_SHAPES: LoadShape[] = [
   { codes: [1, 5], geo: () => mergeGeos([[-0.08, 0.02], [0.09, -0.04], [0, 0.08]].map(([x, z]) => new THREE.SphereGeometry(0.11, 6, 4).scale(1, 0.75, 1.3).translate(x, 0.98, 0.3 + z))) },
   // Ore: a lump hugged to the chest.
   { codes: [6], geo: () => new THREE.DodecahedronGeometry(0.22).translate(0, 1.0, 0.28) },
+  // Stone: a squared block hugged to the chest.
+  { codes: [10], geo: () => new THREE.BoxGeometry(0.4, 0.28, 0.3).translate(0, 0.98, 0.3) },
   // Iron: two bars on the shoulder.
   { codes: [8], geo: () => mergeGeos([0, 1].map((i) => new THREE.BoxGeometry(0.11, 0.08, 0.75).translate(0.2 + i * 0.12, 1.36, 0))) },
   // Tools: a bundle of handles with iron heads, slung over the shoulder.
@@ -194,7 +196,7 @@ export class TownView {
       let v = this.views.get(b.id);
       const famColor = fams.find((f) => f.id === b.familyId)?.color ?? null;
       const owner = b.kind === 'house' && b.ownerId != null && b.ownerId !== b.familyId ? b.ownerId : null;
-      const wallSig = b.kind === 'palisade' ? JSON.stringify([b.ring, b.gates, b.wet, b.x, b.z]) : null;
+      const wallSig = b.kind === 'palisade' ? JSON.stringify([b.ring, b.gates, b.wet, b.x, b.z, b.stone == null ? null : Math.round(b.stone * 20)]) : null;
       if (v && wallSig != null && v.wallSig !== wallSig) { this.root.remove(v.group); this.views.delete(b.id); v = undefined; }
       if (v && v.kind === 'house' && (v.fam !== b.familyId || (v.owner ?? null) !== owner || (v.yard ?? null) !== (b.yard ?? null))) { this.root.remove(v.group); this.views.delete(b.id); v = undefined; }
       if (!v) {

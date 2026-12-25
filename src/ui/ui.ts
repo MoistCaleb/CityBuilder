@@ -33,6 +33,7 @@ export interface UIHandlers {
   speed(v: number): void;
   skip(): void;
   build(kind: Kind): void;
+  stoneWalls(): void; // rebuild the palisade in stone
   /** Open the housing-zone tool. */
   zone(): void;
   unzone(id: number): void;
@@ -102,6 +103,7 @@ export class UI {
         case 'speed': h.speed(Number(v)); break;
         case 'skip': h.skip(); break;
         case 'tip': this.toast(el.dataset.tip ?? ''); break;
+        case 'stonewall': h.stoneWalls(); break;
         case 'build': {
           const k = v as Kind, s = this.state;
           if (s && s.stock.wood < DEFS[k].cost) { this.toast(`${DEFS[k].label} needs ${DEFS[k].cost} wood; the town has ${Math.floor(s.stock.wood)}.`); break; }

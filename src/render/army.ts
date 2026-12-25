@@ -27,6 +27,8 @@ export class ArmyView {
   private banner: THREE.MeshStandardMaterial;
   private col = new THREE.Color();
   private infoSet = false;
+  private ram = new THREE.Group();
+  private ladders: THREE.Group[] = [];
   private cleared = '';
   /** Called once per camp: the army clears its ground (trees cut for firewood and tent room). */
   onCamp: (x: number, z: number) => void = () => {};
@@ -58,6 +60,24 @@ export class ArmyView {
     // The banner on its pole, toward the town.
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 4.2, 6), wood); pole.position.set(0, 2.1, -3.2); pole.castShadow = true; this.camp.add(pole);
     const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8, 3, 1), this.banner); flag.position.set(0.62, 3.7, -3.2); flag.name = 'flag'; this.camp.add(flag);
+    // Siege works, shown as they are built: a ram (a log slung under a roofed frame on four wheels) on the town side,
+    // and ladders laid in the grass beside it.
+    const plank = new THREE.MeshStandardMaterial({ color: 0x7a5a3c, roughness: 1, flatShading: true });
+    const hide = new THREE.MeshStandardMaterial({ color: 0x6e5238, roughness: 1, flatShading: true });
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, into: THREE.Object3D) => { const o = new THREE.Mesh(g, m); o.castShadow = true; into.add(o); return o; };
+    for (const sx of [-0.75, 0.75]) for (const sz of [-1.3, 1.3]) add(new THREE.CylinderGeometry(0.42, 0.42, 0.14, 10).rotateZ(Math.PI / 2).translate(sx, 0.42, sz), wood, this.ram);
+    for (const sx of [-0.68, 0.68]) add(new THREE.BoxGeometry(0.14, 0.14, 3.2).translate(sx, 0.55, 0), plank, this.ram);
+    for (const sx of [-0.68, 0.68]) for (const sz of [-1.4, 0, 1.4]) add(new THREE.BoxGeometry(0.12, 1.4, 0.12).translate(sx, 1.25, sz), plank, this.ram);
+    for (const s2 of [-1, 1]) { const roof = add(new THREE.BoxGeometry(1.0, 0.08, 3.4), hide, this.ram); roof.position.set(s2 * 0.4, 2.1, 0); roof.rotation.z = s2 * -0.55; }
+    add(new THREE.CylinderGeometry(0.22, 0.24, 3.8, 8).rotateX(Math.PI / 2).translate(0, 1.05, -0.3), wood, this.ram); // the log, its iron-capped end forward
+    add(new THREE.ConeGeometry(0.26, 0.4, 8).rotateX(-Math.PI / 2).translate(0, 1.05, -2.4), new THREE.MeshStandardMaterial({ color: 0x55585c, roughness: 0.6, flatShading: true }), this.ram);
+    this.ram.position.set(-3.5, 0, -7); this.camp.add(this.ram);
+    for (let i = 0; i < 3; i++) {
+      const g = new THREE.Group();
+      for (const sx of [-0.25, 0.25]) add(new THREE.BoxGeometry(0.08, 0.08, 5.2).translate(sx, 0, 0), plank, g);
+      for (let r = 0; r < 12; r++) add(new THREE.BoxGeometry(0.5, 0.05, 0.05).translate(0, 0, -2.4 + r * 0.42), plank, g);
+      g.position.set(3 + i * 0.9, 0.06 + i * 0.09, -7); g.rotation.y = 0.15 * i; this.camp.add(g); this.ladders.push(g);
+    }
   }
 
   /** From each state: where the army is, if it is anywhere near the town. */
@@ -81,6 +101,8 @@ export class ArmyView {
       target: raiding ? [raiding.x, raiding.z] : undefined, age: raiding?.age ?? 0, at: performance.now(), speed: Math.max(1, s.speed || 1),
     };
     this.camp.visible = mode === 'siege';
+    this.ram.visible = !!siege?.ram;
+    this.ladders.forEach((l, i) => { l.visible = i < (siege?.ladders ?? 0); });
     if (mode === 'siege' && this.cleared !== `${camp[0]},${camp[1]}`) { this.cleared = `${camp[0]},${camp[1]}`; this.onCamp(camp[0], camp[1]); }
     this.camp.position.set(camp[0], 0, camp[1]);
     this.camp.rotation.y = Math.atan2(dir[0], dir[1]); // the banner side (-z) faces the town

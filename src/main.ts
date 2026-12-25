@@ -67,6 +67,7 @@ const ZONE_MIN = 6, ZONE_MAX = 60;
 const ui = new UI({
   speed: (v) => { speed = v; send({ type: 'speed', value: v }); },
   skip: () => send({ type: 'skip', on: !state?.skipping }),
+  stoneWalls: () => { closeInfo(); send({ type: 'palisade', stone: true }); },
   build: (k) => {
     closeInfo();
     if (k === 'palisade') { send({ type: 'palisade' }); return; } // the town plans the ring itself

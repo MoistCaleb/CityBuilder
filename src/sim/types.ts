@@ -1,13 +1,13 @@
 // Shared types between the simulation worker and the main thread.
 // Everything in SimState is plain data so it can be saved as JSON.
 
-export type Good = 'wheat' | 'flour' | 'wood' | 'veg' | 'ore' | 'charcoal' | 'iron';
+export type Good = 'wheat' | 'flour' | 'wood' | 'veg' | 'ore' | 'charcoal' | 'iron' | 'stone';
 /** Numeric goods kept in the stock and carried (bread and tools are tracked by quality instead). */
-export const GOODS: Good[] = ['wheat', 'flour', 'wood', 'veg', 'ore', 'charcoal', 'iron'];
+export const GOODS: Good[] = ['wheat', 'flour', 'wood', 'veg', 'ore', 'charcoal', 'iron', 'stone'];
 /** Bread is tracked by quality: [crude, fine, masterwork]. */
 export type BreadQ = [number, number, number];
 export type Kind = 'house' | 'storehouse' | 'field' | 'mill' | 'bakehouse' | 'woodcutter'
-  | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' | 'silvermine' // tools chain and silver (src/sim/industry.ts)
+  | 'diggings' | 'charcoal' | 'bloomery' | 'smithy' | 'silvermine' | 'quarry' // tools chain, silver and stone (src/sim/industry.ts)
   | 'well' | 'cemetery' | 'healer' // services (src/sim/services.ts)
   | 'shrine' | 'chapel' | 'green' // faith and festivals (src/sim/faith.ts)
   | 'market' // market day: families' stalls (src/sim/market.ts)
@@ -24,6 +24,7 @@ export type Job = 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'ga
   | 'priest' // chapel (faith.ts)
   | 'carter' // moves goods between the stores and the workshops (carting.ts)
   | 'brewer' | 'taverner' // ale and the tavern (tavern.ts)
+  | 'quarrier' // the quarry (industry.ts)
   | 'soldier'; // the barracks (drill.ts): full-time men-at-arms
 /** Skills grow with work and are taught master → apprentice. */
 export type Trade = 'baking' | 'milling' | 'farming' | 'woodcutting' | 'building' | 'smithing' | 'healing';
@@ -37,6 +38,7 @@ export interface Stock {
   ore: number;
   charcoal: number;
   iron: number;
+  stone: number; // cut stone from the quarry (stone walls)
   bread: BreadQ;
   tools: BreadQ; // spare tools in store by quality [crude, fine, masterwork]
   ale?: number; // casks of ale (tavern.ts)
@@ -50,6 +52,7 @@ export interface Carry {
   ore?: number;
   charcoal?: number;
   iron?: number;
+  stone?: number;
   bread?: BreadQ;
   tools?: BreadQ;
 }
@@ -70,10 +73,10 @@ export interface Grave {
 
 /** Laws the player sets (6: policies run the masses). */
 /** Jobs the player can rank (everyone else gardens, plays or follows a master). */
-export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner' | 'carter' | 'brewer' | 'taverner' | 'soldier';
+export type WorkJob = 'priest' | 'healer' | 'baker' | 'miller' | 'farmer' | 'woodcutter' | 'builder' | 'gravedigger' | 'smith' | 'smelter' | 'burner' | 'digger' | 'miner' | 'carter' | 'brewer' | 'taverner' | 'soldier' | 'quarrier';
 // Every workplace stands idle when it has nothing to do (enough in store, or nothing to work with),
 // so its workers drop down the list; whoever is left tends their gardens.
-export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'soldier', 'taverner', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'brewer', 'carter', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'miner'];
+export const DEFAULT_JOB_ORDER: WorkJob[] = ['priest', 'healer', 'soldier', 'taverner', 'gravedigger', 'builder', 'farmer', 'baker', 'miller', 'brewer', 'carter', 'woodcutter', 'smith', 'smelter', 'burner', 'digger', 'quarrier', 'miner'];
 /** One row of the Work list: workers now and places that want workers. */
 export interface WorkRow { job: WorkJob; workers: number; places: number; shown: boolean; keep: boolean } // shown: the town has this kind of work at all
 
@@ -147,6 +150,7 @@ export interface Building {
   cartWait?: number; // workshops: game time it started waiting for a carter (carting.ts)
   timeNow?: import('./carting').TimeUse; // workshops: its workers' time this season: working, fetching, waiting
   timeLast?: import('./carting').TimeUse; // the same, last season
+  stone?: number; // palisade: rebuilding in stone, 0..1 (1 = stone walls; the stakes stand until then) (walls.ts)
   ring?: number[]; // palisade: the line of stakes, a closed polygon (flat world x,z) (walls.ts)
   gates?: number[]; // palisade: gates as [from, to] distances along the ring
   wet?: number[]; // palisade: gaps where the river runs
@@ -292,9 +296,9 @@ export interface NeighbourView {
   pacts: string[]; plan: string | null; envoy: string | null; news: string[]; aims: AimView[]; war: string | null; // why war can't be declared, or null
 }
 export interface RegionView { towns: NeighbourView[]; levy: number; march?: { town: TownId; frac: number; days: number; men: number };
-  siege?: { town: TownId; day: number; of: number; men: number; ask: number; canPay: boolean };
+  siege?: { town: TownId; day: number; of: number; men: number; ask: number; canPay: boolean; ram: boolean; ladders: number };
   raid?: { town: TownId; x: number; z: number; age: number }; // raiders in the town just now (drawn by render/army.ts)
-  walls?: { built: number; share: number; walled: boolean; outside: number; length: number; gates: number } | null; envoys: { id: number; name: string; traits: string[]; score: number }[] }
+  walls?: { built: number; share: number; walled: boolean; outside: number; length: number; gates: number; stone: number | null; stoneNeed: number } | null; envoys: { id: number; name: string; traits: string[]; score: number }[] }
 
 // ---- war (war.ts): one war at a time; a battle on three lanes
 export type UnitKind = 'levy' | 'archers' | 'warriors' | 'allies';
@@ -309,12 +313,13 @@ export interface Unit {
 export interface Battle {
   name: string; t: number; sunset: number; lanes: Terrain[]; units: Unit[]; paused: boolean; msg: string; seed: number;
   over: null | { winner: 0 | 1; why: string }; home: 0 | 1; // home: the side defending its own ground
+  gear?: { stone: boolean; ram: boolean; ladders: number }; // an assault on the walls: stone or stakes, and the siege works they built
 }
 export interface WarResult { winner: 0 | 1; lines: string[]; killed: string[]; wounded: string[]; taken: string[]; theirLoss: number; captives: number }
 export interface War {
   town: TownId; attacker: 0 | 1; phase: 'march' | 'siege' | 'preview' | 'battle' | 'after';
   walls?: boolean; // the battle is an assault on the palisade (lanes: wall, gate, wall)
-  siege?: { day: number; of: number }; // days camped outside, and how long their supplies last
+  siege?: { day: number; of: number; ram?: boolean; ladders?: number }; // ram and ladders: siege works, built while they wait // days camped outside, and how long their supplies last
   exempt: number[]; ask: number;
   arrive?: number; from?: number; // march: when the army set out and when it reaches the town (sim time)
   mercs?: { men: number; price: number; hired: boolean };
@@ -434,7 +439,7 @@ export type ToSim =
   | { type: 'policy'; key: PolicyKey; value: string }
   | { type: 'gov'; act: 'calm' | 'council' | 'assembly' }
   | { type: 'envoy'; town: TownId; aim: EnvoyAim; who: number }
-  | { type: 'palisade' }
+  | { type: 'palisade'; stone?: boolean } // stone: rebuild the palisade in stone
   | { type: 'war'; act: 'fight' | 'hire' | 'sally' | 'pay' | 'yield' | 'exempt' | 'order' | 'ability' | 'commit' | 'auto' | 'pause' | 'close' | 'declare'; id?: number; v?: string; town?: TownId }
   | { type: 'newGame' };
 
@@ -573,7 +578,7 @@ export interface Moment {
   tone: 'joy' | 'sad' | 'news';
 }
 // carried good code is stored in bits 2..5 (value << 2)
-export const CARRY_CODES = { none: 0, bread: 1, flour: 2, wheat: 3, wood: 4, veg: 5, ore: 6, charcoal: 7, iron: 8, tools: 9 } as const;
+export const CARRY_CODES = { none: 0, bread: 1, flour: 2, wheat: 3, wood: 4, veg: 5, ore: 6, charcoal: 7, iron: 8, tools: 9, stone: 10 } as const;
 
 // ---- The steward: what's happening and what to do (computed in the worker, shown in the side panel)
 export type StewardAct =

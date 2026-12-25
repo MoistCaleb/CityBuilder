@@ -5,6 +5,7 @@ import { noteMade } from './market';
 import { SHELF, carting, waitForCarter } from './carting';
 import { tally } from './production';
 import { orePace, richOf } from './geology';
+import { groundHeight } from './terrain';
 import { onToolTaken } from './economy';
 import { CARRY_MAX, DEFS, LIFE, WINTER_WOOD_PER_HOUSE, toWorldAt } from './data';
 import type { Fill, Sim } from './sim';
@@ -27,11 +28,12 @@ const START_WEAR: [number, number] = [0.1, 0.6];
 const START_SPARE = 2;
 
 export const DIG = { secs: 10, out: 3 }; // diggings: one dig = 3 ore
+export const QUARRY = { secs: 14, out: 3 }; // quarry: one cut = 3 stone (heavier, slower than ore)
 export const BURN = { wood: 4, out: 4, secs: 24 }; // charcoal pile: 4 wood → 4 charcoal (slow, outdoors)
 export const SMELT = { ore: 4, charcoal: 3, out: 2, secs: 18 }; // bloomery: → 2 iron
 export const FORGE = { iron: 2, wood: 1, secs: 16 }; // smithy: → 1 tool
 /** Stop making a good when this much is waiting in store (the worker gardens instead). */
-const ENOUGH = { ore: 30, charcoal: 24, iron: 12 };
+const ENOUGH = { ore: 30, charcoal: 24, iron: 12, stone: 240 };
 /** Spare tools wanted in store: a third of the workers, at least this many. */
 const MIN_SPARE = 3;
 /** Wood the charcoal burner leaves in store (more before winter: houses need firewood). */
@@ -40,7 +42,7 @@ const WOOD_KEEP = 15;
 const INSIDE: Step = { t: 'wait', secs: 1.5, hide: true };
 const QN = ['crude', 'fine', 'masterwork'] as const;
 const sum = (q: BreadQ | undefined) => (q ? q[0] + q[1] + q[2] : 0);
-const CHAIN = new Set(['diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine']);
+const CHAIN = new Set(['diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'quarry']);
 /** Silver: a dig brings up ore (less as the vein runs out); ore + charcoal refined at the mine give silver for the treasury. */
 export const MINE = { secs: 12, ore: 3, vein: 1200, pile: 30 };
 export const REFINE = { ore: 6, charcoal: 2, silver: 6, secs: 16 };
@@ -52,6 +54,7 @@ export function spareTarget(sim: Sim) { return Math.max(MIN_SPARE, Math.ceil(wor
 export function industryIdle(sim: Sim, b: Building): string | null {
   const st = sim.s.stock;
   if (b.kind === 'diggings' && st.ore >= ENOUGH.ore) return 'Enough ore in store';
+  if (b.kind === 'quarry' && st.stone >= ENOUGH.stone) return 'Enough stone in store';
   if (b.kind === 'charcoal' && st.charcoal >= ENOUGH.charcoal && !b.inp.wood) return 'Enough charcoal in store';
   if (b.kind === 'bloomery' && st.iron >= ENOUGH.iron && !((b.inp.ore ?? 0) >= SMELT.ore && (b.inp.charcoal ?? 0) >= SMELT.charcoal)) return 'Enough iron in store';
   if (b.kind === 'smithy' && sum(st.tools) >= spareTarget(sim) && !((b.inp.iron ?? 0) >= FORGE.iron)) return 'Enough tools in store';
@@ -94,7 +97,7 @@ export function fetchTool(sim: Sim, v: Villager): boolean {
 export function planIndustry(sim: Sim, v: Villager, b: Building | undefined): boolean {
   if (!b || b.built < 1 || !CHAIN.has(b.kind)) return false;
   switch (v.job) {
-    case 'digger': return planDig(sim, v, b);
+    case 'digger': case 'quarrier': return planDig(sim, v, b);
     case 'burner': return planBurn(sim, v, b);
     case 'smelter': return planSmelt(sim, v, b);
     case 'smith': return planForge(sim, v, b);
@@ -108,14 +111,18 @@ export function industryWork(sim: Sim, v: Villager, op: WorkOp, b: Building | un
   if (!b) return false;
   const s = sim.s;
   switch (op) {
-    case 'digpile': // with carters about: onto the pile by the diggings
-      goods(b).ore = outN(b, 'ore') + DIG.out;
-      b.made += DIG.out; tally(s, b, 'ore', DIG.out);
+    case 'digpile': { // with carters about: onto the pile by the diggings (or the quarry)
+      const g = dug(b), n = digOf(b).out;
+      goods(b)[g] = outN(b, g) + n;
+      b.made += n; tally(s, b, g, n);
       return true;
-    case 'dig':
-      v.carry = { ...(v.carry ?? {}), ore: (v.carry?.ore ?? 0) + DIG.out };
-      b.made += DIG.out; tally(s, b, 'ore', DIG.out);
+    }
+    case 'dig': {
+      const g = dug(b), n = digOf(b).out;
+      v.carry = { ...(v.carry ?? {}), [g]: (v.carry?.[g] ?? 0) + n };
+      b.made += n; tally(s, b, g, n);
       return true;
+    }
     case 'burn': {
       const wood = b.inp.wood;
       if (wood < BURN.wood) return true;
@@ -175,6 +182,7 @@ export function assignIndustry(sim: Sim, fill: Fill) {
   for (const b of built('silvermine')) fill(b, 'miner', b.quota);
   for (const b of built('charcoal')) fill(b, 'burner', b.quota);
   for (const b of built('diggings')) fill(b, 'digger', b.quota);
+  for (const b of built('quarry')) fill(b, 'quarrier', b.quota);
 }
 
 /** End of season: tool wear. (Runs before seasonLearning resets v.workT.) */
@@ -233,20 +241,28 @@ function besideB(sim: Sim, b: Building): [number, number] {
   return toWorldAt(b.x, b.z, b.rot, sx * (w / 2 + 0.9), along * (d - 1));
 }
 
+/** What a pit yields: ore from the diggings, stone from the quarry. */
+const dug = (b: Building): 'ore' | 'stone' => (b.kind === 'quarry' ? 'stone' : 'ore');
+const digOf = (b: Building) => (b.kind === 'quarry' ? QUARRY : DIG);
+/** How fast stone comes out: better on high, rocky ground (the low meadows are deep soil over it). */
+export const quarryPace = (b: Building) => 0.75 + Math.min(0.6, Math.max(0, groundHeight(b.x, b.z)) / 5);
+const pitPace = (b: Building) => (b.kind === 'quarry' ? quarryPace(b) : orePace(b));
+
 function planDig(sim: Sim, v: Villager, b: Building): boolean {
-  const s = sim.s;
-  const pile = outN(b, 'ore'), carted = carting(sim);
-  if (pile >= MINE.pile || (pile > 0 && !carted)) { v.plan = haul(sim, b, { t: 'take', from: b.id, want: { ore: CARRY_MAX } }); b.status = 'Carrying ore'; return true; }
-  if (s.stock.ore + pile >= ENOUGH.ore) { b.status = 'Enough ore in store'; return false; }
+  const s = sim.s, g = dug(b), what = g === 'stone' ? 'stone' : 'ore', verb = g === 'stone' ? 'Cutting stone' : 'Digging ore';
+  const pile = outN(b, g), carted = carting(sim);
+  if (pile >= MINE.pile || (pile > 0 && !carted)) { v.plan = haul(sim, b, { t: 'take', from: b.id, want: { [g]: CARRY_MAX } }); b.status = `Carrying ${what}`; return true; }
+  if (s.stock[g] + pile >= ENOUGH[g]) { b.status = `Enough ${what} in store`; return false; }
   const store = sim.nearestStore(b.x, b.z);
   const [x, z] = besideB(sim, b);
+  const secs = digOf(b).secs / (sim.speedFactor(v) * pitPace(b));
   if (carted) {
-    v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: DIG.secs / (sim.speedFactor(v) * orePace(b)), op: 'digpile' }];
-    b.status = 'Digging ore (the carters take it)';
+    v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs, op: 'digpile' }];
+    b.status = `${verb} (the carters take it)`;
     return true;
   }
-  v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs: DIG.secs / (sim.speedFactor(v) * orePace(b)), op: 'dig' }, sim.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
-  b.status = 'Digging ore';
+  v.plan = [sim.walkTo(x, z), { t: 'work', b: b.id, secs, op: 'dig' }, sim.walkB(store), INSIDE, { t: 'put', to: 'stock' }];
+  b.status = verb;
   return true;
 }
 

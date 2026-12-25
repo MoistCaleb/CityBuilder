@@ -553,7 +553,7 @@ export function regionView(sim: Sim): RegionView {
   const w = s.war, wt = w?.phase === 'march' ? town(sim, w.town) : null;
   const march = w && wt && w.arrive != null && w.from != null ? { town: wt.id, frac: Math.min(1, (s.t - w.from) / Math.max(1, w.arrive - w.from)), days: Math.max(1, Math.ceil((w.arrive - s.t) / DAY_SECS)), men: marchMen(sim) } : undefined;
   const sw = w?.phase === 'siege' && w.siege ? w : null;
-  const siege = sw ? { town: sw.town, day: sw.siege!.day, of: sw.siege!.of, men: marchMen(sim), ask: sw.ask, canPay: s.treasury >= sw.ask } : undefined;
+  const siege = sw ? { town: sw.town, day: sw.siege!.day, of: sw.siege!.of, men: marchMen(sim), ask: sw.ask, canPay: s.treasury >= sw.ask, ram: !!sw.siege!.ram, ladders: sw.siege!.ladders ?? 0 } : undefined;
   const wc = wallCover(sim), walls = palisade(sim) ? wc : null;
   const fx = r.raidFx, raid = fx && s.t - fx.t < 30 ? { town: fx.town, x: fx.x, z: fx.z, age: s.t - fx.t } : undefined;
   return { towns, levy: levy(sim), march, siege, walls, raid, envoys: envoyCandidates(sim).map((v) => ({ id: v.id, name: sim.fullName(v), traits: v.traits, score: envoyScore(v) })) };

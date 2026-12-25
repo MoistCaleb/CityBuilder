@@ -41,6 +41,7 @@ const FLOWS: Partial<Record<Kind, Flow>> = {
   woodcutter: { out: ['wood'], chain: 'iron' },
   charcoal: { inp: ['wood'], out: ['charcoal'], chain: 'iron' },
   diggings: { out: ['ore'], chain: 'iron' },
+  quarry: { out: ['stone'], chain: 'iron' },
   bloomery: { inp: ['ore', 'charcoal'], out: ['iron'], chain: 'iron' },
   smithy: { inp: ['iron', 'wood'], out: ['tools'], chain: 'iron' },
   silvermine: { inp: ['charcoal'], chain: 'iron' }, // refined silver goes straight to the treasury

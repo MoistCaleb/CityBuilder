@@ -67,17 +67,25 @@ function siegeHtml(s: UIState) {
   const g = s.region!.siege;
   if (!g) return '';
   const n = s.region!.towns.find((x) => x.id === g.town)!;
-  return `<div class="siege"><b>${n.name} besieges the town</b> <span class="dim">· day ${g.day} · about ${g.men} men camped outside the palisade</span>
+  const works = [g.ram ? 'a ram' : '', g.ladders ? `${g.ladders} set${g.ladders === 1 ? '' : 's'} of ladders` : ''].filter(Boolean).join(' and ');
+  return `<div class="siege"><b>${n.name} besieges the town</b> <span class="dim">· day ${g.day} · about ${g.men} men camped outside the walls${works ? ` · they have built ${works}` : ''}</span>
     <p class="dim">They burn what lies outside the walls and wait for hunger to open the gates. When their own food runs low they storm the walls, or go home.</p>
     <div class="btns"><button data-act="war" data-v="sally">Sally out and fight</button><button data-act="war" data-v="pay" ${g.canPay ? '' : 'disabled'}>Pay them off (${g.ask} ◎)</button></div></div>`;
+}
+
+/** Rebuild the palisade in stone: what it takes, and whether the town has it. */
+export function stoneBtn(s: UIState, need: number) {
+  const have = Math.floor(s.stock.stone ?? 0);
+  return `<button class="ghost sm" data-act="stonewall" ${have >= need ? '' : 'disabled'}>Rebuild in stone · ${need} stone</button> <span class="dim">${have >= need ? 'Far harder to storm; rams and ladders do less.' : `The town has ${have}. A quarry cuts stone.`}</span>`;
 }
 
 function defenceHtml(s: UIState) {
   const w = s.region!.walls;
   const line = !w ? 'No palisade. A ring of stakes round the houses makes the town fight at its walls, and lets it sit out a siege.'
     : w.built < 1 ? `Palisade going up: ${Math.round(w.built * 100)}% of ${w.length} m.`
-    : `Palisade: ${w.length} m, ${w.gates} gate${w.gates === 1 ? '' : 's'}, ${Math.round(w.share * 100)}% of houses inside${w.walled ? '' : ' <span class="bad">(too many outside to count as walled)</span>'}.`;
-  const btn = !w ? '<button class="ghost sm" data-act="build" data-v="palisade">Raise a palisade</button>' : w.built >= 1 && w.outside > 0 ? `<button class="ghost sm" data-act="build" data-v="palisade">Extend it round ${w.outside} house${w.outside === 1 ? '' : 's'}</button>` : '';
+    : `${w.stone != null && w.stone >= 1 ? 'Stone walls' : 'Palisade'}: ${w.length} m, ${w.gates} gate${w.gates === 1 ? '' : 's'}, ${Math.round(w.share * 100)}% of houses inside${w.walled ? '' : ' <span class="bad">(too many outside to count as walled)</span>'}.${w.stone != null && w.stone < 1 ? ` Rebuilding in stone: ${Math.round(w.stone * 100)}%.` : ''}`;
+  const btn = !w ? '<button class="ghost sm" data-act="build" data-v="palisade">Raise a palisade</button>' : w.built >= 1 && w.outside > 0 ? `<button class="ghost sm" data-act="build" data-v="palisade">Extend it round ${w.outside} house${w.outside === 1 ? '' : 's'}</button>`
+    : w.built >= 1 && w.stone == null && !s.stage.locked.quarry ? stoneBtn(s, w.stoneNeed) : '';
   return `<div class="sect">The town's defences</div><div class="row">${line}</div>${btn ? `<div class="row">${btn}</div>` : ''}`;
 }
 

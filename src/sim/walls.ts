@@ -14,7 +14,9 @@ const MARGIN = 3.5; // metres between the outermost walls and the stakes
 const NEAR_HOUSE = 28; // workshops within this of a house come inside
 export const WOOD_PER_M = 0.5;
 export const WORK_PER_M = 1.3;
-export const WALLED = 0.75; // share of houses inside for the town to count as walled
+export const WALLED = 0.75;
+export const STONE_PER_M = 0.5; // cut stone per metre of stone wall
+export const STONE_WORK_PER_M = 2.4; // stone is slower to lay than stakes are to raise // share of houses inside for the town to count as walled
 
 export const palisade = (sim: Sim) => sim.s.buildings.find((b) => b.kind === 'palisade');
 
@@ -107,7 +109,12 @@ export function raisePalisade(sim: Sim) {
   if (old && old.built < 1) { sim.toast('The palisade is still going up.'); return; }
   if (old && L - oldL < 8 && houses(sim).every((h) => inside(old.ring!, h.x, h.z))) { sim.toast('Every house is already inside the palisade.'); return; }
   if (s.stock.wood < wood) { sim.toast(`A palisade this long (${Math.round(L)} m) needs ${wood} wood; the town has ${Math.floor(s.stock.wood)}.`); return; }
-  s.stock.wood -= wood;
+  // Stone walls go round the new ring too: the stretch that is new needs stone as well.
+  const stoneOld = old?.stone != null ? old.stone : null;
+  const stone = stoneOld != null ? Math.ceil(Math.max(0, L - oldL * stoneOld) * STONE_PER_M) : 0;
+  if (stone && s.stock.stone < stone) { sim.toast(`Extending the stone walls (${Math.round(L)} m) needs ${stone} stone; the town has ${Math.floor(s.stock.stone)}.`); return; }
+  s.stock.wood -= wood; s.stock.stone -= stone;
+  if (old && stoneOld != null) old.stone = Math.max(0, Math.min(0.95, (oldL * stoneOld) / L));
   const { gates, wet } = ringOpenings(sim, ring);
   // The palisade's own spot: the gate on the road east if there is one (tap it to see the palisade).
   const main = mainGate(sim, ring, gates);
@@ -162,10 +169,36 @@ export function wallSpot(sim: Sim, b: Building, near?: { x: number; z: number })
 }
 
 /** How well the palisade covers the town: share of houses inside, and whether the town counts as walled. */
-export function wallCover(sim: Sim) {
+export function wallCover(sim: Sim): { built: number; share: number; walled: boolean; outside: number; length: number; gates: number; stone: number | null; stoneNeed: number } {
   const b = palisade(sim), hs = houses(sim);
-  if (!b?.ring || !hs.length) return { built: b?.built ?? 0, share: 0, walled: false, outside: hs.length, length: b?.ring ? Math.round(ringLength(b.ring)) : 0, gates: (b?.gates?.length ?? 0) / 2 };
+  if (!b?.ring || !hs.length) return { built: b?.built ?? 0, share: 0, walled: false, outside: hs.length, length: b?.ring ? Math.round(ringLength(b.ring)) : 0, gates: (b?.gates?.length ?? 0) / 2, stone: null as number | null, stoneNeed: 0 };
   const inn = hs.filter((h) => inside(b.ring!, h.x, h.z)).length;
   const share = inn / hs.length;
-  return { built: b.built, share, walled: b.built >= 1 && share >= WALLED, outside: hs.length - inn, length: Math.round(ringLength(b.ring)), gates: (b.gates?.length ?? 0) / 2 };
+  return { built: b.built, share, walled: b.built >= 1 && share >= WALLED, outside: hs.length - inn, length: Math.round(ringLength(b.ring)), gates: (b.gates?.length ?? 0) / 2, stone: b.stone ?? null, stoneNeed: b.stone == null && b.built >= 1 ? stoneCost(b).stone : 0 };
+}
+
+// ------------------------------------------------------------------ stone walls
+/** The palisade is being rebuilt in stone (builders work on it; the stakes still stand meanwhile). */
+export const stoneWork = (b: Building) => b.kind === 'palisade' && b.built >= 1 && b.stone != null && b.stone < 1;
+/** What rebuilding the palisade in stone takes. */
+export function stoneCost(b: Building) { const L = b.ring ? ringLength(b.ring) : 0; return { stone: Math.ceil(L * (1 - (b.stone ?? 0)) * STONE_PER_M), length: Math.round(L) }; }
+
+/** Begin rebuilding the palisade in stone: the stone is set aside at once (as wood is for the stakes). */
+export function stoneWalls(sim: Sim) {
+  const b = palisade(sim), s = sim.s;
+  if (!b?.ring || b.built < 1) { sim.toast('Finish the palisade first: the stone walls follow its line.'); return; }
+  if (b.stone != null) { sim.toast(b.stone >= 1 ? 'The walls are already stone.' : 'The stone walls are already going up.'); return; }
+  const { stone, length } = stoneCost(b);
+  if (s.stock.stone < stone) { sim.toast(`Stone walls round the town (${length} m) need ${stone} cut stone; the town has ${Math.floor(s.stock.stone)}. A quarry cuts it.`); return; }
+  s.stock.stone -= stone;
+  b.stone = 0;
+  sim.log(`The town begins rebuilding its palisade in stone: ${length} m of wall (${stone} stone). The stakes stand until the stone is up.`, true);
+  sim.assignJobs();
+}
+
+/** A builder lays a stretch of stone. */
+export function buildStone(sim: Sim, b: Building, work: number) {
+  const L = b.ring ? ringLength(b.ring) : 1;
+  b.stone = Math.min(1, (b.stone ?? 0) + work / (L * STONE_WORK_PER_M));
+  if (b.stone >= 1) { b.name = 'Town walls'; sim.log('The stone walls are finished. The town stands behind stone.', true); sim.assignJobs(); }
 }

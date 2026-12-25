@@ -31,7 +31,7 @@ const inputs = (): Partial<Record<Kind, [InGood, number][]>> => ({ // a function
   silvermine: [['charcoal', REFINE.charcoal]],
   brewhouse: [['wheat', BREW.wheat]],
 });
-export const CARTED: Kind[] = ['mill', 'bakehouse', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'diggings', 'brewhouse'];
+export const CARTED: Kind[] = ['mill', 'bakehouse', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'diggings', 'quarry', 'brewhouse'];
 const BATCHES = 8; // a carter tops a workshop up to eight batches of each input (a cart's worth)
 
 const sum3 = (a?: number[]) => (a ? a[0] + a[1] + a[2] : 0);
@@ -45,6 +45,7 @@ export function shelf(b: Building): Carry {
     case 'bloomery': return g.iron ? { iron: g.iron } : {};
     case 'smithy': return sum3(b.out.tools) ? { tools: [...b.out.tools!] as [number, number, number] } : {};
     case 'diggings': return g.ore ? { ore: g.ore } : {};
+    case 'quarry': return g.stone ? { stone: g.stone } : {};
   }
   return {};
 }

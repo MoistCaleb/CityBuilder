@@ -911,6 +911,32 @@ Soldiers are villagers; battle deaths take skills and family futures with them, 
   - About a third of turns are spent standing guard at a gate of the palisade.
 - **In war:** they form their own **Men-at-arms** unit (warriors, quality from their drill, Shield wall unless their captain has a trait), first into the line. The levy is made from everyone else.
 
+### Quarry and stone [DECIDED 2026-12-25, built]
+- **Stone:** a new good from the **quarry** (town stage, 6×6, cost 10), worked by the new **Quarriers** job.
+  - One cut gives 3 stone in 14 s, faster on high ground (pace 0.75–1.35).
+  - The carters take it from the pile. Quarriers stop at 240 stone in store.
+- **Uses:** stone walls, for now. The Goods page lists it under Fuel and iron.
+
+### Stone walls [DECIDED 2026-12-25, built]
+- **Building them:** a finished palisade can be **rebuilt in stone** (button on the palisade card and the Region page).
+  - Cost: 0.5 stone a metre, set aside at once. For example, 157 stone for a 312 m ring.
+  - Builders lay it at 2.4 work a metre (about a week). The stakes stand and defend until the stone is done.
+  - When finished the palisade is renamed "Town walls".
+  - Extending the ring also needs stone for the new stretch.
+- **Look:** a stone curtain with merlons, laid from the main gate round, replacing the stakes as it goes. A round tower every ~30 m, and two gate towers with an arch at each gate.
+- **In war:**
+  - Climbing the wall: ×0.3 instead of ×0.45. At the gate: ×0.55 instead of ×0.75.
+  - An army storms on arrival only if 3× ours (2.2× for stakes). When its supplies run low it assaults only if 1.8× ours (1.4× for stakes).
+  - The battle is "the Assault on the Walls".
+
+### Siege works [DECIDED 2026-12-25, built]
+- **What they build:** each day of a siege the attackers make a set of ladders (up to 3). From day two, a **ram** (70% chance a day).
+  - Both show in their camp. The Region page siege banner and the battle preview name them.
+- **Ladders:** each set adds +0.05 to their climbing.
+- **Ram:** ×1.35 at the gate, and our men lose the gate-holding bonus.
+- **Overall:** a palisade with no gear is still about even against Brackwater. Stone with no gear: "we should carry the day". Stone against a ram and three ladders: "about even" again.
+- **The gap they don't close:** a much bigger, better army still wins. In the test, Wulfstead's 14 against our 6-man levy won behind stone.
+
 ### 12.8 Captives [PROPOSED]
 - Double-edged: captives bring skills and knowledge from their homeland, but carry loyalty to it.
 - Integration over generations (intermarriage, shared faith, fair treatment) reduces restoration risk; mistreatment or segregation raises it.

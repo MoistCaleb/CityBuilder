@@ -21,13 +21,14 @@ const LINES: { title: string; links: Link[] }[] = [
     { good: 'ore', label: 'Iron ore', ic: 'ore', from: ['diggings'] },
     { good: 'iron', label: 'Iron', ic: 'iron', from: ['bloomery'], needs: ['ore', 'charcoal'] },
     { good: 'tools', label: 'Tools', ic: 'tools', from: ['smithy'], needs: ['iron', 'wood'] },
+    { good: 'stone', label: 'Stone', ic: 'quarry', from: ['quarry'], note: 'for stone walls' },
   ] },
   { title: 'Silver', links: [
     { good: 'ale', label: 'Ale', ic: 'tavern', from: ['brewhouse'], needs: ['wheat'], note: 'casks go straight to the store; poured at the tavern' },
     { good: 'silver', label: 'Silver', ic: 'silver', from: ['silvermine'], needs: ['charcoal'], note: 'refined at the mine, straight to the treasury' },
   ] },
 ];
-const GOOD_LABEL: Record<ProdGood, string> = { wheat: 'wheat', flour: 'flour', bread: 'bread', veg: 'vegetables', wood: 'wood', charcoal: 'charcoal', ore: 'ore', iron: 'iron', tools: 'tools', silver: 'silver', ale: 'ale' };
+const GOOD_LABEL: Record<ProdGood, string> = { wheat: 'wheat', flour: 'flour', bread: 'bread', veg: 'vegetables', wood: 'wood', charcoal: 'charcoal', ore: 'ore', iron: 'iron', tools: 'tools', silver: 'silver', ale: 'ale', stone: 'stone' };
 
 const n = (v?: number) => Math.round(v ?? 0);
 /** How a workshop's workers spent their time: last season's book, or this season's once it has a few minutes in it. */

@@ -39,6 +39,7 @@ export const DEFS: Record<Kind, Def> = {
   bakehouse: { label: 'Bakehouse', w: 6, d: 5, cost: 20, work: 30, slots: 2, desc: 'Bakes flour and firewood into bread. Quality depends on the baker.' },
   woodcutter: { label: 'Woodcutter', w: 4, d: 4, cost: 5, work: 15, slots: 2, quota: 1, desc: 'Cuts wood for building, ovens and winter fires.' },
   // Tools chain (src/sim/industry.ts) — numbers are starting values for that work to tune
+  quarry: { label: 'Stone quarry', w: 6, d: 6, cost: 10, work: 20, slots: 3, quota: 1, desc: 'Quarriers cut building stone out of the ground: heavy, slow work. Stone is for walls (the palisade can be rebuilt in stone). Faster on high, rocky ground.' },
   diggings: { label: 'Bog iron diggings', w: 5, d: 5, cost: 5, work: 15, slots: 2, quota: 1, desc: 'Digs iron ore out of the wet ground. Slow, muddy work.' },
   charcoal: { label: 'Charcoal pile', w: 4, d: 4, cost: 5, work: 10, slots: 1, desc: 'Burns wood slowly into charcoal for smelting and smithing.' },
   silvermine: { label: 'Silver mine', w: 5, d: 5, cost: 25, work: 40, slots: 2, quota: 2, desc: 'Miners dig silver ore and refine it with charcoal at the mine. The silver goes to the treasury. Every vein runs out in the end.' },
@@ -64,11 +65,11 @@ export const DEFS: Record<Kind, Def> = {
 };
 
 /** What the player can place. Houses aren't here: families build them in housing zones (housing.ts). */
-export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost', 'market', 'brewhouse', 'tavern', 'drillyard', 'palisade', 'watchtower', 'barracks'];
+export const BUILDABLE: Kind[] = ['field', 'mill', 'bakehouse', 'woodcutter', 'storehouse', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine', 'well', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'granary', 'firepost', 'market', 'brewhouse', 'tavern', 'drillyard', 'palisade', 'watchtower', 'barracks', 'quarry'];
 /** Build menu groups. */
 export const BUILD_GROUPS: { label: string; kinds: Kind[] }[] = [
   { label: 'Food & stores', kinds: ['field', 'mill', 'bakehouse', 'storehouse', 'granary', 'market', 'brewhouse'] },
-  { label: 'Wood & iron', kinds: ['woodcutter', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
+  { label: 'Wood & iron', kinds: ['woodcutter', 'quarry', 'diggings', 'charcoal', 'bloomery', 'smithy', 'silvermine'] },
   { label: 'Services', kinds: ['well', 'firepost', 'cemetery', 'healer', 'shrine', 'chapel', 'green', 'tavern', 'drillyard', 'watchtower', 'palisade', 'barracks'] },
 ];
 
@@ -204,7 +205,7 @@ export const START_ROADS: number[][] = [
   [16, 0, 18, 7, 20, 13],
 ];
 
-export const START_STOCK = { wheat: 110, flour: 25, wood: 120, veg: 50, ore: 0, charcoal: 0, iron: 0, bread: [25, 80, 0] as [number, number, number], tools: [4, 0, 0] as [number, number, number] };
+export const START_STOCK = { wheat: 110, flour: 25, wood: 120, veg: 50, ore: 0, charcoal: 0, iron: 0, stone: 0, bread: [25, 80, 0] as [number, number, number], tools: [4, 0, 0] as [number, number, number] };
 export const EAST_REQUESTS = [40, 55, 55];
 export const ALLIANCE_WHEAT = 55;
 

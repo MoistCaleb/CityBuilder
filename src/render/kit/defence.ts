@@ -39,8 +39,12 @@ function makePalisade(b: Building, ctx: MeshCtx) {
       }
     }
   };
+  // Stone walls: laid from the main gate round (d < stoneTo); the stakes stand on the rest of the ring.
+  const stoneTo = b.stone != null ? b.stone * L : 0;
+  if (stoneTo > 0) stoneWall(k, b, local, L, stoneTo);
   for (let i = 0; i <= n; i++) {
     const d = i * (L / n);
+    if (d < stoneTo) { if (runStart >= 0 && d - runStart > 0.5) rail(runStart, d - STAKE / 2); runStart = -1; continue; }
     const open = inRuns(b.gates, d, L) || inRuns(b.wet, d, L);
     if (open || i === n) { if (runStart >= 0 && d - runStart > 0.5) rail(runStart, d - STAKE / 2); runStart = -1; if (open) continue; }
     if (runStart < 0) runStart = d;
@@ -49,9 +53,10 @@ function makePalisade(b: Building, ctx: MeshCtx) {
     k.cyl(rand() < 0.5 ? KIT.log : KIT.timber, rad, rad * 1.05, h, x, y + h / 2 - 0.15, z, 6);
     k.add(KIT.timberLight, new THREE.ConeGeometry(rad, 0.35, 6).translate(x, y + h - 0.15 + 0.17, z));
   }
-  // Gates: two tall posts, a lintel, and a gate leaf swung open.
+  // Gates: two tall posts, a lintel, and a gate leaf swung open (in stone: a gatehouse, drawn by stoneWall).
   const gates = b.gates ?? [];
   for (let i = 0; i < gates.length; i += 2) {
+    if ((gates[i] + gates[i + 1]) / 2 < stoneTo) continue;
     const a = local(gates[i]), c = local(gates[i + 1]);
     for (const p of [a, c]) { k.cyl(KIT.log, 0.2, 0.22, 3.6, p[0], p[1] + 1.65, p[2], 8); k.add(KIT.timber, new THREE.ConeGeometry(0.21, 0.4, 8).translate(p[0], p[1] + 3.65, p[2])); }
     if (Math.hypot(c[0] - a[0], c[2] - a[2]) < 9) k.beam(KIT.timber, [a[0], a[1] + 3.2, a[2]], [c[0], c[1] + 3.2, c[2]], 0.18);
@@ -62,6 +67,46 @@ function makePalisade(b: Building, ctx: MeshCtx) {
     for (const y of [-0.7, 0, 0.7]) k.beam(KIT.timberLight, [p0[0], p0[1] + y, p0[2]], [p1[0], p1[1] + y, p1[2]], 0.12);
   }
   finish(k, ctx);
+}
+
+const WALL_STONE = [new THREE.MeshStandardMaterial({ color: 0x9b958a, roughness: 0.95, flatShading: true }), new THREE.MeshStandardMaterial({ color: 0x8c867b, roughness: 0.95, flatShading: true })];
+const WALL_H = 3.4, WALL_T = 1.0;
+/** Stone curtain wall along the ring up to `to`: 2 m courses with a walkway and merlons, a round tower every ~30 m,
+ *  and a gatehouse (two towers and an arch) at each gate along it. */
+function stoneWall(k: Kit, b: Building, local: (d: number) => [number, number, number], L: number, to: number) {
+  const SEG = 2;
+  const segs = Math.ceil(to / SEG);
+  for (let i = 0; i < segs; i++) {
+    const d0 = i * SEG, d1 = Math.min(to, d0 + SEG), dm = (d0 + d1) / 2;
+    if (inRuns(b.gates, dm, L) || inRuns(b.wet, dm, L)) continue;
+    const a = local(d0), c = local(d1), len = Math.hypot(c[0] - a[0], c[2] - a[2]);
+    if (len < 0.05) continue;
+    const ang = Math.atan2(c[0] - a[0], c[2] - a[2]), y = Math.min(a[1], c[1]);
+    const mx = (a[0] + c[0]) / 2, mz = (a[2] + c[2]) / 2, mat = WALL_STONE[i % 2];
+    k.box(mat, WALL_T, WALL_H + 0.4, len + 0.06, mx, y - 0.4 + (WALL_H + 0.4) / 2, mz, ang);
+    // Merlons along the outer edge, one every metre.
+    const nx = Math.cos(ang), nz = -Math.sin(ang); // across the wall
+    for (let m = 0; m < Math.max(1, Math.round(len)); m++) {
+      const f = (m + 0.5) / Math.max(1, Math.round(len));
+      k.box(WALL_STONE[(i + m) % 2], 0.28, 0.5, 0.5, a[0] + (c[0] - a[0]) * f + nx * 0.36, y + WALL_H + 0.25, a[2] + (c[2] - a[2]) * f + nz * 0.36, ang);
+    }
+  }
+  const tower = (d: number, r: number, h: number) => {
+    const [x, y, z] = local(d);
+    k.cyl(WALL_STONE[0], r, r * 1.08, h + 0.5, x, y - 0.5 + (h + 0.5) / 2, z, 10);
+    for (let m = 0; m < 8; m++) { const a = (m / 8) * Math.PI * 2; k.box(WALL_STONE[1], 0.32, 0.5, 0.32, x + Math.cos(a) * (r - 0.12), y + h + 0.25, z + Math.sin(a) * (r - 0.12), -a); }
+  };
+  for (let d = 6; d < to - 3; d += 30) if (!inRuns(b.gates, d, L) && !inRuns(b.wet, d, L)) tower(d, 1.3, WALL_H + 1.4);
+  const gates = b.gates ?? [];
+  for (let i = 0; i < gates.length; i += 2) {
+    if ((gates[i] + gates[i + 1]) / 2 >= to) continue;
+    tower(gates[i] - 0.6, 1.5, WALL_H + 2.2); tower(gates[i + 1] + 0.6, 1.5, WALL_H + 2.2);
+    const a = local(gates[i]), c = local(gates[i + 1]), len = Math.hypot(c[0] - a[0], c[2] - a[2]);
+    if (len < 10) { // the arch over the gate, with a walkway
+      const ang = Math.atan2(c[0] - a[0], c[2] - a[2]), y = Math.max(a[1], c[1]);
+      k.box(WALL_STONE[1], WALL_T + 0.3, 1.2, len + 0.4, (a[0] + c[0]) / 2, y + WALL_H + 0.2, (a[2] + c[2]) / 2, ang);
+    }
+  }
 }
 
 function makeWatchtower(b: Building, ctx: MeshCtx) {

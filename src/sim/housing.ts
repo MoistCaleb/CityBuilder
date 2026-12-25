@@ -50,12 +50,12 @@ const SMOKE_TRADES = ['smith', 'smelter', 'burner'];
 /** Buildings a family's trade wants to be near. */
 const TRADE_KINDS: Record<string, Kind[]> = {
   baker: ['bakehouse', 'mill'], miller: ['mill', 'field'], farmer: ['field'], woodcutter: ['woodcutter'], builder: [],
-  smith: ['smithy', 'bloomery'], smelter: ['bloomery', 'charcoal'], burner: ['charcoal'], digger: ['diggings'], brewer: ['brewhouse'], soldier: ['barracks'], taverner: ['tavern'],
+  smith: ['smithy', 'bloomery'], smelter: ['bloomery', 'charcoal'], burner: ['charcoal'], digger: ['diggings'], quarrier: ['quarry'], brewer: ['brewhouse'], soldier: ['barracks'], taverner: ['tavern'],
   miner: ['silvermine'], healer: ['healer'], priest: ['chapel'], gravedigger: ['cemetery'],
 };
 const KIND_WORDS: Partial<Record<Kind, string>> = {
   bakehouse: 'the bakehouse', mill: 'the mill', field: 'the fields', woodcutter: "the woodcutter's camp", smithy: 'the smithy',
-  bloomery: 'the bloomery', charcoal: 'the charcoal piles', diggings: 'the iron diggings', silvermine: 'the silver mine',
+  bloomery: 'the bloomery', charcoal: 'the charcoal piles', diggings: 'the iron diggings', quarry: 'the quarry', silvermine: 'the silver mine',
   healer: "the healer's hut", chapel: 'the chapel', cemetery: 'the churchyard',
 };
 

@@ -10,7 +10,7 @@ const ABILITY_HINT: Record<string, string> = { Charge: 'Hits much harder for a f
 
 type Send = (act: string, id?: number, v?: string) => void;
 const W = 10;
-const TERRAIN: Record<string, string> = { open: 'Open ground', hill: 'Hill: the defenders hold it', forest: 'Forest: arrows do half', ford: 'Ford: attackers wade slowly', wall: 'Palisade: they climb, our archers shoot from above', gate: 'The gate: they must force it' };
+const TERRAIN: Record<string, string> = { open: 'Open ground', hill: 'Hill: the defenders hold it', forest: 'Forest: arrows do half', ford: 'Ford: attackers wade slowly', wall: 'The wall: they climb, our archers shoot from above', gate: 'The gate: they must force it' };
 const KIND: Record<string, string> = { levy: 'Levy', archers: 'Archers', warriors: 'Warriors', allies: 'Allies' };
 const kindOf = (u: Unit) => (u.name === 'Sellswords' ? 'Hired' : KIND[u.kind]);
 const ORDERS: [string, string][] = [['advance', 'Advance'], ['hold', 'Hold'], ['flank', 'Flank'], ['retreat', 'Retreat']];
@@ -72,11 +72,12 @@ export class BattleView {
     const risk = w.atRisk.length ? `<div class="sect">Who's at risk</div><div class="risk">${w.atRisk.map((r) => `<button data-w="exempt" data-id="${r.id}" class="${w.exempt.includes(r.id) ? 'on' : ''}"><b>${r.name}</b><small>${r.why}</small><i>${w.exempt.includes(r.id) ? 'Stays home' : 'Marches'}</i></button>`).join('')}</div><p class="dim sm">Tap to keep someone home: the army is weaker, and other families may resent it.</p>` : '';
     const defending = w.attacker === 1;
     return `<div class="bbox">
-      <h2>${w.walls ? 'They come at the palisade' : defending ? 'An army marches on the town' : 'The town marches to war'}</h2>
+      <h2>${w.walls ? (b.gear?.stone ? 'They come at the walls' : 'They come at the palisade') : defending ? 'An army marches on the town' : 'The town marches to war'}</h2>
       <p class="dim">${b.name.charAt(0).toUpperCase() + b.name.slice(1)} · ${defending ? 'they must break us by sunset, or go home' : 'we must break them by sunset, or turn back'}</p>
       <div class="cols"><div><div class="sect">Our army · ${n(ours)}</div>${ours.map(row).join('') || '<p class="dim">Nobody to fight.</p>'}</div>
       <div><div class="sect">Theirs · ${n(theirs)}</div>${theirs.map(row).join('')}</div></div>
       <div class="sect">The ground</div><div class="lanes">${b.lanes.map((t, i) => `<span class="chip">${LANE_NAMES[i]}: ${TERRAIN[t]}</span>`).join('')}</div>
+      ${b.gear ? `<p class="dim sm">${b.gear.stone ? 'Stone walls: hard to climb, and the gate is oak and iron.' : 'A palisade of stakes.'} ${b.gear.ram ? '<span class="bad">They bring a ram to the gate: it will not hold shut.</span>' : 'They have no ram.'} ${b.gear.ladders ? `${b.gear.ladders} set${b.gear.ladders === 1 ? '' : 's'} of siege ladders.` : 'Only the ladders they carried.'}</p>` : ''}
       ${risk}
       ${w.mercs && !w.mercs.hired ? `<div class="merc"><button data-w="hire">Hire ${w.mercs.men} sellswords · ${w.mercs.price} ◎</button><span class="dim">Hard men from the road, seasoned (●●○). They fight for silver, not the town: their dead are not ours.</span></div>` : ''}
       ${w.mercs?.hired ? `<p class="dim">${w.mercs.men} sellswords stand with the levy.</p>` : ''}
